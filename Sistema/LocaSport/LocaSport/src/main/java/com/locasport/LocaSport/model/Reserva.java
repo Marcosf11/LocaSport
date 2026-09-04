@@ -1,0 +1,128 @@
+package com.locasport.LocaSport.model;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+
+
+@Entity 
+public class Reserva {
+    
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+
+    private Long id;
+    private LocalDate data;
+    private LocalTime Hora_Inicio;
+    private LocalTime Hora_Fim;
+    private BigDecimal valor;
+    private BigDecimal taxa_Cancelamento;
+    private boolean reserva;
+    private boolean Status_Pagamento;
+    private LocalDate Data_Criacao;
+
+    @ManyToOne 
+    @JoinColumn(name = "usuario_id")
+    private Usuario usuario;
+
+    @ManyToOne 
+    @JoinColumn(name = "quadra_id")
+    private Quadra quadra;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public LocalDate getData() {
+        return data;
+    }
+
+    public void setData(LocalDate data) {
+        this.data = data;
+    }
+
+    public LocalTime getHora_Inicio() {
+        return Hora_Inicio;
+    }
+
+    public void setHora_Inicio(LocalTime hora_Inicio) {
+        Hora_Inicio = hora_Inicio;
+    }
+
+    public LocalTime getHora_Fim() {
+        return Hora_Fim;
+    }
+
+    public void setHora_Fim(LocalTime hora_Fim) {
+        Hora_Fim = hora_Fim;
+    }
+
+    public BigDecimal getValor() {
+        return valor;
+    }
+
+    public void setValor(BigDecimal valor) {
+        this.valor = valor;
+    }
+
+    public BigDecimal getTaxa_Cancelamento() {
+        return taxa_Cancelamento;
+    }
+
+    public void setTaxa_Cancelamento(BigDecimal taxa_Cancelamento) {
+        this.taxa_Cancelamento = taxa_Cancelamento;
+    }
+
+    public boolean isReserva() {
+        return reserva;
+    }
+
+    public void setReserva(boolean reserva) {
+        this.reserva = reserva;
+    }
+
+    public boolean isStatus_Pagamento() {
+        return Status_Pagamento;
+    }
+
+    public void setStatus_Pagamento(boolean status_Pagamento) {
+        Status_Pagamento = status_Pagamento;
+    }
+
+    public LocalDate getData_Criacao() {
+        return Data_Criacao;
+    }
+
+    public void setData_Criacao(LocalDate data_Criacao) {
+        Data_Criacao = data_Criacao;
+    }
+
+    public Usuario getUsuario() {
+        return usuario;
+    }
+
+    public void setUsuario(Usuario usuario) {
+        this.usuario = usuario;
+    }
+
+    public Quadra getQuadra() {
+        return quadra;
+    }
+
+    public void setQuadra(Quadra quadra) {
+        this.quadra = quadra;
+    }
+
+    
+}

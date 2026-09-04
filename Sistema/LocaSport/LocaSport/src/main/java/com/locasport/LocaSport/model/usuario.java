@@ -6,7 +6,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
 @Entity 
-public class usuario {
+public class Usuario {
     @Id 
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     
@@ -17,7 +17,7 @@ public class usuario {
     private String perfil;
     private boolean status;
 
-    public usuario() {
+    public Usuario() {
 
     }
 
