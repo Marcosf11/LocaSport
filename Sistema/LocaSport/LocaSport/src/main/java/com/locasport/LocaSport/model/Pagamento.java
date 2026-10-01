@@ -1,5 +1,6 @@
 package com.locasport.LocaSport.model;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import jakarta.persistence.Entity;
@@ -9,25 +10,26 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
-import java.math.BigDecimal;
-
-@Entity 
+@Entity
 public class Pagamento {
-    @Id 
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     private BigDecimal Valor;
     private LocalDate Data_Pagamento;
-    private boolean status;
     private LocalDate Data_Estorno;
 
-    @ManyToOne 
+    @ManyToOne
     @JoinColumn(name = "Reserva_Id")
     private Reserva reserva;
 
-    public Pagamento() {
+    @ManyToOne
+    @JoinColumn(name = "status_id")
+    private PagamentoStatus status;
 
+    public Pagamento() {
     }
 
     public Long getId() {
@@ -54,14 +56,6 @@ public class Pagamento {
         Data_Pagamento = data_Pagamento;
     }
 
-    public boolean isStatus() {
-        return status;
-    }
-
-    public void setStatus(boolean status) {
-        this.status = status;
-    }
-
     public LocalDate getData_Estorno() {
         return Data_Estorno;
     }
@@ -78,6 +72,11 @@ public class Pagamento {
         this.reserva = reserva;
     }
 
-    
+    public PagamentoStatus getStatus() {
+        return status;
+    }
 
+    public void setStatus(PagamentoStatus status) {
+        this.status = status;
+    }
 }

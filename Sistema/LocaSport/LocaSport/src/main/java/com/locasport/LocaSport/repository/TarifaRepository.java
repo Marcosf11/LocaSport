@@ -1,4 +1,4 @@
-import com.locasport.LocaSport.repository;
+package com.locasport.LocaSport.repository;
 import com.locasport.LocaSport.model.Tarifa;
 import org.springframework.data.jpa.repository.JpaRepository;
 

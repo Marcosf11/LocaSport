@@ -5,18 +5,18 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
-@Entity 
+@Entity
 public class Modalidade {
-    @Id 
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     private String nome;
     private String descricao;
-    private boolean status;
+    private boolean flAtivo;
 
     public Modalidade() {
-
     }
 
     public Long getId() {
@@ -43,13 +43,11 @@ public class Modalidade {
         this.descricao = descricao;
     }
 
-    public boolean isStatus() {
-        return status;
+    public boolean isFlAtivo() {
+        return flAtivo;
     }
 
-    public void setStatus(boolean status) {
-        this.status = status;
+    public void setFlAtivo(boolean flAtivo) {
+        this.flAtivo = flAtivo;
     }
-
-    
 }

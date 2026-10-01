@@ -7,39 +7,40 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
-@Entity 
+@Entity
 public class Quadra {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-
     private Long id;
-    private String descricao;
-    private boolean status;
 
-    @ManyToOne 
+    private String descricao;
+
+    @ManyToOne
     @JoinColumn(name = "arena_id")
     private Arena arena;
-    public Quadra() {
 
+    @ManyToOne
+    @JoinColumn(name = "status_id")
+    private QuadraStatus status;
+
+    public Quadra() {
     }
 
     public Long getId() {
         return id;
     }
+
     public void setId(Long id) {
         this.id = id;
     }
+
     public String getDescricao() {
         return descricao;
     }
+
     public void setDescricao(String descricao) {
         this.descricao = descricao;
-    }
-    public boolean isStatus() {
-        return status;
-    }
-    public void setStatus(boolean status) {
-        this.status = status;
     }
 
     public Arena getArena() {
@@ -50,4 +51,11 @@ public class Quadra {
         this.arena = arena;
     }
 
+    public QuadraStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(QuadraStatus status) {
+        this.status = status;
+    }
 }

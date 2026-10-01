@@ -4,21 +4,33 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Column;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 
-@Entity 
+@Entity
 public class Usuario {
-    @Id 
+
+    @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    
     private Long id;
+
     private String nome;
+
     private String email;
+
     private String senha;
+
     private String perfil;
-    private boolean status;
+
+    @Column(unique = true)
+    private String cpf;
+
+    @ManyToOne
+    @JoinColumn(name = "status_id")
+    private UsuarioStatus status;
 
     public Usuario() {
-
     }
 
     public Long getId() {
@@ -61,13 +73,19 @@ public class Usuario {
         this.perfil = perfil;
     }
 
-    public boolean isStatus() {
+    public String getCpf() {
+        return cpf;
+    }
+
+    public void setCpf(String cpf) {
+        this.cpf = cpf;
+    }
+
+    public UsuarioStatus getStatus() {
         return status;
     }
 
-    public void setStatus(boolean status) {
+    public void setStatus(UsuarioStatus status) {
         this.status = status;
     }
-
-    
 }

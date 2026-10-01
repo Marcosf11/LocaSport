@@ -11,30 +11,35 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
-
-@Entity 
+@Entity
 public class Reserva {
-    
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-
     private Long id;
+
     private LocalDate data;
     private LocalTime Hora_Inicio;
     private LocalTime Hora_Fim;
     private BigDecimal valor;
     private BigDecimal taxa_Cancelamento;
-    private boolean reserva;
     private boolean Status_Pagamento;
     private LocalDate Data_Criacao;
 
-    @ManyToOne 
+    @ManyToOne
     @JoinColumn(name = "usuario_id")
     private Usuario usuario;
 
-    @ManyToOne 
+    @ManyToOne
     @JoinColumn(name = "quadra_id")
     private Quadra quadra;
+
+    @ManyToOne
+    @JoinColumn(name = "status_id")
+    private ReservaStatus status;
+
+    public Reserva() {
+    }
 
     public Long getId() {
         return id;
@@ -84,14 +89,6 @@ public class Reserva {
         this.taxa_Cancelamento = taxa_Cancelamento;
     }
 
-    public boolean isReserva() {
-        return reserva;
-    }
-
-    public void setReserva(boolean reserva) {
-        this.reserva = reserva;
-    }
-
     public boolean isStatus_Pagamento() {
         return Status_Pagamento;
     }
@@ -124,5 +121,11 @@ public class Reserva {
         this.quadra = quadra;
     }
 
-    
+    public ReservaStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(ReservaStatus status) {
+        this.status = status;
+    }
 }

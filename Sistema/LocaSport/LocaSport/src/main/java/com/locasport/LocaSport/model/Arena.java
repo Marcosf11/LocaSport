@@ -1,24 +1,36 @@
 package com.locasport.LocaSport.model;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 
-@Entity 
+@Entity
 public class Arena {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-
     private Long id;
+
     private String nome;
+
     private String endereco;
+
     private String telefone;
+
     private String descricao;
-    private boolean status;
+
+    @Column(unique = true)
+    private String cnpj;
+
+    @ManyToOne
+    @JoinColumn(name = "status_id")
+    private ArenaStatus status;
 
     public Arena() {
-
     }
 
     public Long getId() {
@@ -61,15 +73,19 @@ public class Arena {
         this.descricao = descricao;
     }
 
-    public boolean isStatus() {
+    public String getCnpj() {
+        return cnpj;
+    }
+
+    public void setCnpj(String cnpj) {
+        this.cnpj = cnpj;
+    }
+
+    public ArenaStatus getStatus() {
         return status;
     }
 
-    public void setStatus(boolean status) {
+    public void setStatus(ArenaStatus status) {
         this.status = status;
     }
-
-    
-
 }
-
