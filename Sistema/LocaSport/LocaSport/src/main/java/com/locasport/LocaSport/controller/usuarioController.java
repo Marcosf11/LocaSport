@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.locasport.LocaSport.Service.UsuarioService;
 import com.locasport.LocaSport.model.Usuario;
@@ -33,17 +34,29 @@ public class usuarioController {
     }
 
     @PostMapping
-    public Usuario salvar(@RequestBody Usuario usuario) {
-        return usuarioService.salvar(usuario);
-    }
+    public Usuario salvar(@RequestBody Usuario usuario, @RequestParam Long usuarioOrigem) {
+        Usuario origem = usuarioService.buscarporId(usuarioOrigem);
 
-    @PutMapping("/{id}")
-    public Usuario atualiza(@PathVariable Long id, @RequestBody Usuario usuario) {
-        return usuarioService.atualizar(id, usuario);
+        return usuarioService.salvar(usuario, origem);
+    }
+     @PutMapping("/{id}")
+    public Usuario atualiza(
+            @PathVariable Long id,
+            @RequestBody Usuario usuario,
+            @RequestParam Long usuarioOrigem) {
+
+        Usuario origem = usuarioService.buscarporId(usuarioOrigem);
+
+        return usuarioService.atualizar(id, usuario, origem);
     }
 
     @DeleteMapping("/{id}")
-    public void excluir(@PathVariable Long id) {
-        usuarioService.excluir(id);
+    public void excluir(
+            @PathVariable Long id,
+            @RequestParam Long usuarioOrigem) {
+
+        Usuario origem = usuarioService.buscarporId(usuarioOrigem);
+
+        usuarioService.excluir(id, origem);
     }
 }

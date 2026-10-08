@@ -1,4 +1,4 @@
-import com.locasport.LocaSport.model;
+package com.locasport.LocaSport.model;
 
 import java.time.LocalDateTime;
 

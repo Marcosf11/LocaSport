@@ -2,6 +2,7 @@ package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.model.LogPagamento;
 import com.locasport.LocaSport.model.Pagamento;
+import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.LogPagamentoRepository;
 import com.locasport.LocaSport.repository.PagamentoRepository;
 

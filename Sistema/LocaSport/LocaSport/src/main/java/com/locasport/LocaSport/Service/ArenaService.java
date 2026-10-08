@@ -21,7 +21,7 @@ public class ArenaService {
 
     }
 
-    public ArenaSalvar(Arena arena, Usuario usuario) {
+    public Arena Salvar(Arena arena, Usuario usuario) {
 
         Arena arenaSalva = arenaRepository.save(arena);
 

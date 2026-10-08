@@ -1,8 +1,6 @@
-import com.locasport.LocaSport.model;
+package com.locasport.LocaSport.model;
 
 import java.time.LocalDateTime;
-
-import javax.annotation.Generated;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -26,7 +24,7 @@ public class LogArena {
     private Usuario usuario;
 
     @ManyToOne
-    @JoinColumn(name = "quadra_id")
+    @JoinColumn(name = "arena_id")
     private Arena arena;
 
 
@@ -34,11 +32,11 @@ public class LogArena {
     }
 
     public Long getId() {
-        return id;
+        return Id;
     }
 
     public void setId(Long id) {
-        this.id = id;
+        this.Id = id;
     }
 
     public String getAcao() {

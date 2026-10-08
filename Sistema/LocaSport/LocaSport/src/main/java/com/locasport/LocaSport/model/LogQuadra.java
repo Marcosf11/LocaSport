@@ -1,8 +1,6 @@
-import com.locasport.LocaSport.model;
+package com.locasport.LocaSport.model;
 
 import java.time.LocalDateTime;
-
-import javax.annotation.Generated;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -34,11 +32,11 @@ public class LogQuadra {
     }
 
     public Long getId() {
-        return id;
+        return Id;
     }
 
     public void setId(Long id) {
-        this.id = id;
+        this.Id = id;
     }
 
     public String getAcao() {

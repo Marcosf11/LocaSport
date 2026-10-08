@@ -31,6 +31,6 @@ public class ArenaController {
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow();
 
-        return arenaService.salvar(arena, usuario);
+        return arenaService.Salvar(arena, usuario);
     }
 }

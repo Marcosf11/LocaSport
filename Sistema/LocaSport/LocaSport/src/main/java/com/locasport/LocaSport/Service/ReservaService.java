@@ -23,7 +23,7 @@ public ReservaService(ReservaRepository reservaRepository, LogReservaRepository 
 public Reserva salvar(Reserva reserva, Usuario usuario) {
     Reserva reservaSalva = reservaRepository.save(reserva);
 
-    logReserva log = new LogReserva();
+    LogReserva log = new LogReserva();
     log.setAcao("Criacao");
     log.setData_hora(LocalDateTime.now());
     log.setUsuario(usuario);
