@@ -42,4 +42,54 @@ public class DisponibilidadeService {
 
         return disponibilidadeSalva;
     }
+
+    public Disponibilidade atualizar(Long id, Disponibilidade dadosatualizados, Usuario usuario) {
+        Disponibilidade disponibilidade = disponibilidadeRepository.findById(id)
+            .orElseThrow(() ->
+                new RuntimeException("Disponibilidade não encontrada"));
+
+        disponibilidade.setDia_semana(dadosatualizados.getDia_semana());
+        disponibilidade.setHora_Inicio(dadosatualizados.getHora_Inicio());
+        disponibilidade.setHoraFim(dadosatualizados.getHoraFim());
+        disponibilidade.setDisponivel(dadosatualizados.isDisponivel());
+        disponibilidade.setQuadra(dadosatualizados.getQuadra());
+        
+        Disponibilidade atualizada = disponibilidadeRepository.save(disponibilidade);
+        
+        LogDisponibilidade log = new LogDisponibilidade();
+        log.setAcao("Atualizacao");
+        log.setData_hora(LocalDateTime.now());
+        log.setUsuario(usuario);
+        log.setDisponibilidade(atualizada);
+
+        logDisponibilidadeRepository.save(log);
+
+        return atualizada;
+    }
+
+    public void excluir(Long id, Usuario usuario) {
+
+        Disponibilidade disponibilidade = disponibilidadeRepository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Disponibilidade não encontrada"));
+    
+        if (!disponibilidade.isFlAtivo()) {
+            throw new RuntimeException("Disponibilidade já está inativa");
+        }
+    
+        disponibilidade.setFlAtivo(false);
+        disponibilidadeRepository.save(disponibilidade);
+    
+        LogDisponibilidade log = new LogDisponibilidade();
+        log.setAcao("Exclusao");
+        log.setData_hora(LocalDateTime.now());
+        log.setUsuario(usuario);
+        log.setDisponibilidade(disponibilidade);
+    
+        logDisponibilidadeRepository.save(log);
+    }
+
+    public java.util.List<Disponibilidade> listarDisponibilidades() {
+        return disponibilidadeRepository.findByFlAtivoTrueAndDisponivelTrue();
+    }
 }

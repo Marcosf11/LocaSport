@@ -2,6 +2,7 @@ package com.locasport.LocaSport.model;
 
 import java.time.LocalTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -24,6 +25,9 @@ public class Disponibilidade {
     @ManyToOne
     @JoinColumn(name = "quadra_id")
     private Quadra quadra;
+
+    @Column(name = "fl_ativo", nullable = false)
+    private boolean flAtivo = true;
 
     public Disponibilidade() {
 
@@ -77,5 +81,12 @@ public class Disponibilidade {
         this.quadra = quadra;
     }
 
+    public boolean isFlAtivo() {
+        return flAtivo;
+    }
+    
+    public void setFlAtivo(boolean flAtivo) {
+        this.flAtivo = flAtivo;
+    }
     
 }

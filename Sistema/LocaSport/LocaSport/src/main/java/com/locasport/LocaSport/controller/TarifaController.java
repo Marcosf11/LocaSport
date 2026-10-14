@@ -1,0 +1,83 @@
+
+package com.locasport.LocaSport.controller;
+
+import com.locasport.LocaSport.Service.TarifaService;
+import com.locasport.LocaSport.model.DiaSemana;
+import com.locasport.LocaSport.model.Tarifa;
+import com.locasport.LocaSport.model.Usuario;
+import com.locasport.LocaSport.repository.UsuarioRepository;
+
+import java.time.LocalTime;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+
+@RestController
+@RequestMapping("/tarifas")
+public class TarifaController {
+
+    private final TarifaService tarifaService;
+    private final UsuarioRepository usuarioRepository;
+
+    public TarifaController(
+            TarifaService tarifaService,
+            UsuarioRepository usuarioRepository) {
+        this.tarifaService = tarifaService;
+        this.usuarioRepository = usuarioRepository;
+    }
+
+    @PostMapping("/usuario/{usuarioId}")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Tarifa salvar(
+            @PathVariable Long usuarioId,
+            @RequestBody Tarifa tarifa) {
+
+        Usuario usuario = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Usuário não encontrado"));
+
+        return tarifaService.salvar(tarifa, usuario);
+    }
+
+    @PutMapping("/{id}/usuario/{usuarioId}")
+    public Tarifa atualizar(@PathVariable Long id, @PathVariable Long usuarioId, @RequestBody Tarifa tarifa) {
+        
+        Usuario usuario = usuarioRepository.findById(usuarioId)
+            .orElseThrow(() -> 
+                new RuntimeException("Usuário não encontrado"));
+        
+        return tarifaService.atualizar(id, tarifa, usuario);
+    }
+
+    @DeleteMapping("/{id}/usuario/{usuarioId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void excluir(@PathVariable Long id, @PathVariable Long usuarioId) {
+        Usuario usuario =  usuarioRepository.findById(usuarioId)
+            .orElseThrow(() ->
+                new RuntimeException("Usuário não encontrado"));
+
+        tarifaService.excluir(id, usuario);
+    }
+
+    @GetMapping("/quadra/{quadraId}")
+    public List<Tarifa> listarPorQuadra(@PathVariable Long quadraId) {
+        return tarifaService.listarPorQuadra(quadraId);
+    }
+    
+    @GetMapping("/quadra/{quadraId}/dia/{Dia_semana}")
+    public List<Tarifa> listarPorQuadraEDia(@PathVariable Long quadraId, @PathVariable DiaSemana diaSemana){
+        return tarifaService.listarPorQuadraEDia(quadraId, diaSemana);
+    }
+
+    @GetMapping("/quadra/{quadraId}/horarios")
+    public List<LocalTime> listarHorariosDeInicio(@PathVariable Long quadraId, @RequestParam DiaSemana diaSemana, @RequestParam int duracaoHoras) {
+        return tarifaService.listarHorariosDeInicio(
+            quadraId,
+            diaSemana,
+            duracaoHoras
+        );
+    }
+}

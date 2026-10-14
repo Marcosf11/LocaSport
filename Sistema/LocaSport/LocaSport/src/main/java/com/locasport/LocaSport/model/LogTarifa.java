@@ -1,7 +1,9 @@
+
 package com.locasport.LocaSport.model;
 
 import java.time.LocalDateTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -18,7 +20,8 @@ public class LogTarifa {
 
     private String acao;
 
-    private LocalDateTime data_hora;
+    @Column(name = "data_hora")
+    private LocalDateTime dataHora;
 
     @ManyToOne
     @JoinColumn(name = "usuario_id")
@@ -47,12 +50,12 @@ public class LogTarifa {
         this.acao = acao;
     }
 
-    public LocalDateTime getData_hora() {
-        return data_hora;
+    public LocalDateTime getDataHora() {
+        return dataHora;
     }
 
-    public void setData_hora(LocalDateTime data_hora) {
-        this.data_hora = data_hora;
+    public void setDataHora(LocalDateTime dataHora) {
+        this.dataHora = dataHora;
     }
 
     public Usuario getUsuario() {

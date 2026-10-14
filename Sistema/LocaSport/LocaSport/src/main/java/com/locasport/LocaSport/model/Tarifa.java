@@ -3,12 +3,15 @@ package com.locasport.LocaSport.model;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 
 @Entity 
 public class Tarifa {
@@ -16,14 +19,30 @@ public class Tarifa {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
 
     private Long id;
-    private String Dia_semana;
     private LocalTime Hora_Inicio;
     private LocalTime HoraFim;
     private BigDecimal Valor;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dia_semana", nullable = false)
+    private DiaSemana diaSemana;
+
     @ManyToOne 
     @JoinColumn(name = "quadra_Id")
     private Quadra quadra;
+ 
+    // Indica se a tarifa está disponível para uso pela arena.
+    // Tarifas inativas são mantidas para preservar o histórico.
+    @Column(name = "fl_ativo", nullable = false)
+    private boolean flAtivo = true;
+
+    public boolean isFlAtivo() {
+        return flAtivo;
+    }
+
+    public void setFlAtivo(boolean flAtivo) {
+        this.flAtivo = flAtivo;
+    }
 
     public Long getId() {
         return id;
@@ -33,12 +52,12 @@ public class Tarifa {
         this.id = id;
     }
 
-    public String getDia_semana() {
-        return Dia_semana;
+    public DiaSemana getDiaSemana() {
+        return diaSemana;
     }
-
-    public void setDia_semana(String dia_semana) {
-        Dia_semana = dia_semana;
+    
+    public void setDiaSemana(DiaSemana diaSemana) {
+        this.diaSemana = diaSemana;
     }
 
     public LocalTime getHora_Inicio() {
