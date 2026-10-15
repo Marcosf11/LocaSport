@@ -1,11 +1,16 @@
+
 package com.locasport.LocaSport.Service;
 
-import com.locasport.LocaSport.repository.LogArenaRepository;
 import com.locasport.LocaSport.model.Arena;
+import com.locasport.LocaSport.model.ArenaStatus;
 import com.locasport.LocaSport.model.LogArena;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.ArenaRepository;
+import com.locasport.LocaSport.repository.ArenaStatusRepository;
+import com.locasport.LocaSport.repository.LogArenaRepository;
+
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
@@ -14,14 +19,36 @@ public class ArenaService {
 
     private final LogArenaRepository logArenaRepository;
     private final ArenaRepository arenaRepository;
+    private final ArenaStatusRepository arenaStatusRepository;
 
-    public ArenaService(LogArenaRepository logArenaRepository, ArenaRepository arenaRepository){
+    public ArenaService(
+            LogArenaRepository logArenaRepository,
+            ArenaRepository arenaRepository,
+            ArenaStatusRepository arenaStatusRepository) {
+
         this.logArenaRepository = logArenaRepository;
         this.arenaRepository = arenaRepository;
-
+        this.arenaStatusRepository = arenaStatusRepository;
     }
 
-    public Arena Salvar(Arena arena, Usuario usuario) {
+    @Transactional
+    public Arena salvar(Arena arena, Usuario usuario) {
+
+        if (arena.getStatus() == null
+                || arena.getStatus().getId() == null) {
+            throw new IllegalArgumentException(
+                    "Selecione o status da arena.");
+        }
+
+        ArenaStatus status = arenaStatusRepository
+                .findById(arena.getStatus().getId())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "O status selecionado não existe."));
+
+        // Verifica se o status pertence ao enum definido
+        status.getTipo();
+
+        arena.setStatus(status);
 
         Arena arenaSalva = arenaRepository.save(arena);
 

@@ -1,3 +1,4 @@
+
 package com.locasport.LocaSport.model;
 
 import jakarta.persistence.Entity;
@@ -7,6 +8,21 @@ import jakarta.persistence.Id;
 
 @Entity
 public class ArenaStatus {
+
+    public enum Tipo {
+        ATIVA("Ativa"),
+        INATIVA("Inativa");
+
+        private final String descricao;
+
+        Tipo(String descricao) {
+            this.descricao = descricao;
+        }
+
+        public String getDescricao() {
+            return descricao;
+        }
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -31,5 +47,21 @@ public class ArenaStatus {
 
     public void setDescricao(String descricao) {
         this.descricao = descricao;
+    }
+
+    public Tipo getTipo() {
+        if (descricao == null) {
+            return null;
+        }
+
+        for (Tipo tipo : Tipo.values()) {
+            if (tipo.getDescricao()
+                    .equalsIgnoreCase(descricao.trim())) {
+                return tipo;
+            }
+        }
+
+        throw new IllegalArgumentException(
+                "Status de arena desconhecido: " + descricao);
     }
 }

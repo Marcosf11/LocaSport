@@ -2,12 +2,14 @@ package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.model.Disponibilidade;
 import com.locasport.LocaSport.model.LogDisponibilidade;
+import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.DisponibilidadeRepository;
 import com.locasport.LocaSport.repository.LogDisponibilidadeRepository;
-
+import java.util.List;
 import org.springframework.stereotype.Service;
 
+import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 
 @Service
@@ -87,6 +89,41 @@ public class DisponibilidadeService {
         log.setDisponibilidade(disponibilidade);
     
         logDisponibilidadeRepository.save(log);
+    }
+
+    public void validarDisponibilidade(Reserva reserva) {
+        if(reserva.getQuadra() == null
+                || reserva.getQuadra().getId() == null
+                || reserva.getData() == null
+                || reserva.getHora_Inicio() == null
+                || reserva.getHora_Fim() == null
+                || reserva.getHora_Fim().isAfter(reserva.getHora_Inicio())) {
+                    throw new IllegalArgumentException("Informe a quadra, a data e um período válido.");
+                }
+
+                DayOfWeek dia = reserva.getData().getDayOfWeek();
+
+                String diaSemana = switch (dia) {
+                    case MONDAY -> "SEGUNDA_FEIRA";
+                    case TUESDAY -> "TERCA_FEIRA";
+                    case WEDNESDAY -> "QUARTA_FEIRA";
+                    case THURSDAY -> "QUINTA_FEIRA";
+                    case FRIDAY -> "SEXTA_FEIRA";
+                    case SATURDAY -> "SABADO";
+                    case SUNDAY -> "DOMINGO";
+                };
+
+                List<Disponibilidade> intervalos = 
+                    disponibilidadeRepository.buscarIntervalosDisponiveis(
+                        reserva.getQuadra().getId(), diaSemana);
+                
+                boolean disponivel = intervalos.stream().anyMatch(d -> 
+                    !reserva.getHora_Inicio().isBefore(d.getHora_Inicio())
+                    && !reserva.getHora_Fim().isAfter(d.getHoraFim()));
+
+                if(!disponivel) {
+                    throw new IllegalArgumentException("Quadra não disponível nesse dia e horario.");
+                }    
     }
 
     public java.util.List<Disponibilidade> listarDisponibilidades() {

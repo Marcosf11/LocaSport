@@ -2,11 +2,22 @@ package com.locasport.LocaSport.repository;
 import com.locasport.LocaSport.model.Disponibilidade;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
-
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Query;
 
 public interface DisponibilidadeRepository extends JpaRepository<Disponibilidade, Long>{
 
-    List<Disponibilidade> findByFlAtivoTrueAndDisponivelTrue();
 
+    @Query("""
+            SELECT d FROM Disponibilidade d
+            WHERE d.quadra.id = :quadraId;
+                AND LOWER(d.Dia_semana) = LOWER(:diaSemana)
+                AND d.flAtivo = true
+                AND d.disponivel = true """)
+            
+    List<Disponibilidade> buscarIntervalosDisponiveis(@Param("quadraId") Long quadraId, @Param("diaSemana") String diaSemana);
+
+    List<Disponibilidade> 
+        findByFlAtivoTrueAndDisponivelTrue();
 }
 

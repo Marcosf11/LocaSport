@@ -1,8 +1,10 @@
+
 package com.locasport.LocaSport.model;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -17,16 +19,32 @@ public class Pagamento {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private BigDecimal Valor;
-    private LocalDate Data_Pagamento;
-    private LocalDate Data_Estorno;
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal valorTotal;
+
+    @Column(nullable = false, precision = 5, scale = 2)
+    private BigDecimal percentualTaxa;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal valorTaxa;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal valorRestante;
+
+    private String metodoPagamento;
+
+    private LocalDateTime dataCriacao;
+
+    private LocalDateTime dataConfirmacao;
+
+    private LocalDateTime dataEstorno;
 
     @ManyToOne
-    @JoinColumn(name = "Reserva_Id")
+    @JoinColumn(name = "Reserva_Id", nullable = false)
     private Reserva reserva;
 
     @ManyToOne
-    @JoinColumn(name = "status_id")
+    @JoinColumn(name = "status_id", nullable = false)
     private PagamentoStatus status;
 
     public Pagamento() {
@@ -40,28 +58,68 @@ public class Pagamento {
         this.id = id;
     }
 
-    public BigDecimal getValor() {
-        return Valor;
+    public BigDecimal getValorTotal() {
+        return valorTotal;
     }
 
-    public void setValor(BigDecimal valor) {
-        Valor = valor;
+    public void setValorTotal(BigDecimal valorTotal) {
+        this.valorTotal = valorTotal;
     }
 
-    public LocalDate getData_Pagamento() {
-        return Data_Pagamento;
+    public BigDecimal getPercentualTaxa() {
+        return percentualTaxa;
     }
 
-    public void setData_Pagamento(LocalDate data_Pagamento) {
-        Data_Pagamento = data_Pagamento;
+    public void setPercentualTaxa(BigDecimal percentualTaxa) {
+        this.percentualTaxa = percentualTaxa;
     }
 
-    public LocalDate getData_Estorno() {
-        return Data_Estorno;
+    public BigDecimal getValorTaxa() {
+        return valorTaxa;
     }
 
-    public void setData_Estorno(LocalDate data_Estorno) {
-        Data_Estorno = data_Estorno;
+    public void setValorTaxa(BigDecimal valorTaxa) {
+        this.valorTaxa = valorTaxa;
+    }
+
+    public BigDecimal getValorRestante() {
+        return valorRestante;
+    }
+
+    public void setValorRestante(BigDecimal valorRestante) {
+        this.valorRestante = valorRestante;
+    }
+
+    public String getMetodoPagamento() {
+        return metodoPagamento;
+    }
+
+    public void setMetodoPagamento(String metodoPagamento) {
+        this.metodoPagamento = metodoPagamento;
+    }
+
+    public LocalDateTime getDataCriacao() {
+        return dataCriacao;
+    }
+
+    public void setDataCriacao(LocalDateTime dataCriacao) {
+        this.dataCriacao = dataCriacao;
+    }
+
+    public LocalDateTime getDataConfirmacao() {
+        return dataConfirmacao;
+    }
+
+    public void setDataConfirmacao(LocalDateTime dataConfirmacao) {
+        this.dataConfirmacao = dataConfirmacao;
+    }
+
+    public LocalDateTime getDataEstorno() {
+        return dataEstorno;
+    }
+
+    public void setDataEstorno(LocalDateTime dataEstorno) {
+        this.dataEstorno = dataEstorno;
     }
 
     public Reserva getReserva() {

@@ -7,8 +7,10 @@ import com.locasport.LocaSport.model.QuadraStatus;
 import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Tarifa;
 import com.locasport.LocaSport.model.Usuario;
+import com.locasport.LocaSport.model.ArenaStatus;
 import com.locasport.LocaSport.repository.LogReservaRepository;
 import com.locasport.LocaSport.repository.ReservaRepository;
+import com.locasport.LocaSport.Service.DisponibilidadeService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,15 +28,18 @@ public class ReservaService {
     private final ReservaRepository reservaRepository;
     private final LogReservaRepository logReservaRepository;
     private final TarifaService tarifaService;
+    private final DisponibilidadeService disponibilidadeService;
 
     public ReservaService(
             ReservaRepository reservaRepository,
             LogReservaRepository logReservaRepository,
-            TarifaService tarifaService) {
+            TarifaService tarifaService,
+            DisponibilidadeService disponibilidadeService) {
 
         this.reservaRepository = reservaRepository;
         this.logReservaRepository = logReservaRepository;
         this.tarifaService = tarifaService;
+        this.disponibilidadeService = disponibilidadeService;
     }
 
     @Transactional
@@ -47,13 +52,16 @@ public class ReservaService {
                     "A quadra deve ser informada.");
         }
 
-        // 2. Verifica se a quadra está ativa
-        if (reserva.getQuadra().getStatus() == null
-                || reserva.getQuadra().getStatus().getTipo()
-                        != QuadraStatus.Tipo.ATIVA) {
+        
+        // 2. Verifica se a arena vinculada à quadra está ativa
+        if (reserva.getQuadra().getArena() == null
+                || reserva.getQuadra().getArena().getStatus() == null
+                || reserva.getQuadra().getArena().getStatus().getTipo()
+                        != ArenaStatus.Tipo.ATIVA) {
             throw new IllegalArgumentException(
-                    "Não é possível reservar uma quadra que não esteja ativa.");
+                    "Não é possível reservar uma quadra de uma arena inativa.");
         }
+
 
         // 3. Valida a data e o período
         if (reserva.getData() == null
@@ -65,6 +73,8 @@ public class ReservaService {
                     "Informe uma data e um período válido.");
         }
 
+        disponibilidadeService.validarDisponibilidade(reserva);
+        
         // 4. Impede reservas em datas passadas
         if (reserva.getData().isBefore(
                 java.time.LocalDate.now())) {
