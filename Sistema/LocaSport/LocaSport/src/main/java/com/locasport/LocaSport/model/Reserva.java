@@ -3,7 +3,9 @@ package com.locasport.LocaSport.model;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.LocalDateTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -37,6 +39,9 @@ public class Reserva {
     @ManyToOne
     @JoinColumn(name = "status_id")
     private ReservaStatus status;
+
+    @Column(name = "data_expiracao")
+    private LocalDateTime dataExpiracao;
 
     public Reserva() {
     }
@@ -127,5 +132,13 @@ public class Reserva {
 
     public void setStatus(ReservaStatus status) {
         this.status = status;
+    }
+
+    public LocalDateTime getDataExpiracao() {
+        return dataExpiracao;
+    }
+    
+    public void setDataExpiracao(LocalDateTime dataExpiracao) {
+        this.dataExpiracao = dataExpiracao;
     }
 }

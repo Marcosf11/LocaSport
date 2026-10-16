@@ -2,11 +2,18 @@
 package com.locasport.LocaSport.repository;
 
 import com.locasport.LocaSport.model.Reserva;
+
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
+import java.util.List;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 public interface ReservaRepository extends JpaRepository<Reserva, Long> {
@@ -18,12 +25,27 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
           AND r.data = :data
           AND r.Hora_Inicio < :horaFim
           AND r.Hora_Fim > :horaInicio
-          AND LOWER(r.status.descricao) = 'ativo'
+          AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo')
         """)
     boolean existeConflito(
             @Param("quadraId") Long quadraId,
             @Param("data") LocalDate data,
             @Param("horaInicio") LocalTime horaInicio,
             @Param("horaFim") LocalTime horaFim
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Reserva r WHERE r.id = :id")
+    Optional<Reserva> buscarPorIdComBloqueio(@Param("id") Long id);
+
+    @Query("""
+    SELECT r
+    FROM Reserva r
+    WHERE LOWER(r.status.descricao) = 'pendente'
+      AND r.dataExpiracao IS NOT NULL
+      AND r.dataExpiracao <= :agora
+    """)
+    List<Reserva> buscarReservasExpiradas(
+            @Param("agora") LocalDateTime agora
     );
 }

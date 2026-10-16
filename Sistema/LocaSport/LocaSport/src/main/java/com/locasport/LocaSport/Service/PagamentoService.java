@@ -23,6 +23,7 @@ public class PagamentoService {
     private final PagamentoStatusRepository pagamentoStatusRepository;
     private final ReservaRepository reservaRepository;
     private final ReservaStatusRepository reservaStatusRepository;
+    private final LogReservaRepository logReservaRepository;
 
     public PagamentoService(
             PagamentoRepository pagamentoRepository,
@@ -36,6 +37,7 @@ public class PagamentoService {
         this.pagamentoStatusRepository = pagamentoStatusRepository;
         this.reservaRepository = reservaRepository;
         this.reservaStatusRepository = reservaStatusRepository;
+        this.logReservaRepository = logReservaRepository;
     }
 
     @Transactional
@@ -49,12 +51,34 @@ public class PagamentoService {
 
         validarUsuario(usuario);
 
-        Reserva reserva = reservaRepository.findById(
+        Reserva reserva = reservaRepository.buscarPorIdComBloqueio(
                 pagamento.getReserva().getId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Reserva não encontrada."));
 
         validarProprietarioReserva(reserva, usuario);
+
+        if(reserva.getStatus() == null || !"Pendente".equalsIgnoreCase(reserva.getStatus().getDescricao())) {
+                throw new IllegalArgumentException("Só é possível pagar uma reserva pendente");
+        }
+
+        boolean pagamentoPendente =
+        pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(
+        reserva.getId(), "Pendente");
+
+        boolean pagamentoAprovado =
+                pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(
+                        reserva.getId(), "Aprovado");
+
+        if (pagamentoPendente) {
+        throw new IllegalArgumentException(
+                "Esta reserva já possui um pagamento pendente.");
+        }
+
+        if (pagamentoAprovado) {
+        throw new IllegalArgumentException(
+                "Esta reserva já possui um pagamento aprovado.");
+        }
 
         if (reserva.getValor() == null
                 || reserva.getValor().compareTo(BigDecimal.ZERO) <= 0) {
@@ -126,9 +150,11 @@ public class PagamentoService {
         return salvo;
     }
 
-    @Transactional
-    public Pagamento simularResultado(
-            Long pagamentoId, Usuario usuario, boolean aprovado) {
+    
+        
+        @Transactional
+        public Pagamento simularResultado(
+                Long pagamentoId, Usuario usuario, boolean aprovado) {
 
         validarUsuario(usuario);
 
@@ -136,49 +162,62 @@ public class PagamentoService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Pagamento não encontrado."));
 
-        Reserva reserva = reservaRepository.findById(
-                pagamento.getReserva().getId())
+        Reserva reserva = reservaRepository.buscarPorIdComBloqueio(
+        pagamento.getReserva().getId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Reserva não encontrada."));
 
         validarProprietarioReserva(reserva, usuario);
 
+        // A reserva precisa continuar pendente
+        if (reserva.getStatus() == null
+                || !"Pendente".equalsIgnoreCase(
+                        reserva.getStatus().getDescricao())) {
+                throw new IllegalArgumentException(
+                        "Só é possível processar pagamentos de reservas pendentes.");
+        }
+
+        // A tentativa de pagamento precisa estar pendente
         if (pagamento.getStatus() == null
                 || !"Pendente".equalsIgnoreCase(
                         pagamento.getStatus().getDescricao())) {
-            throw new IllegalArgumentException(
-                    "Somente pagamentos pendentes podem ser processados.");
+                throw new IllegalArgumentException(
+                        "Somente pagamentos pendentes podem ser processados.");
         }
 
+        // Define o resultado da tentativa de pagamento
         String descricaoPagamento = aprovado ? "Aprovado" : "Recusado";
+
         PagamentoStatus novoStatus =
                 buscarStatusPagamento(descricaoPagamento);
-
-        String descricaoReserva = aprovado ? "Confirmada" : "Recusada";
-        ReservaStatus statusReserva = reservaStatusRepository
-                .findByDescricaoIgnoreCase(descricaoReserva)
-                .orElseThrow(() -> new IllegalStateException(
-                        "Status de reserva " + descricaoReserva
-                                + " não cadastrado."));
 
         pagamento.setStatus(novoStatus);
 
         if (aprovado) {
-            pagamento.setDataConfirmacao(LocalDateTime.now());
+                // Confirma o pagamento e a reserva
+                pagamento.setDataConfirmacao(LocalDateTime.now());
+
+                ReservaStatus confirmada = reservaStatusRepository
+                        .findByDescricaoIgnoreCase("Confirmada")
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Status de reserva Confirmada não cadastrado."));
+
+                reserva.setStatus(confirmada);
+                reservaRepository.save(reserva);
         }
 
-        reserva.setStatus(statusReserva);
-        reservaRepository.save(reserva);
-
+        // Salva o resultado da tentativa
         Pagamento atualizado = pagamentoRepository.save(pagamento);
 
+        // Registra a auditoria da tentativa
         registrarLog(
                 atualizado,
                 usuario,
                 aprovado ? "PagamentoAprovado" : "PagamentoRecusado");
 
         return atualizado;
-    }
+        }
+
 
     @Transactional
     public Reserva confirmarReservaSemTaxa(
@@ -212,9 +251,19 @@ public class PagamentoService {
                 .orElseThrow(() -> new IllegalStateException(
                         "Status de reserva Confirmada não cadastrado."));
 
-        reserva.setStatus(confirmada);
+                        reserva.setStatus(confirmada);
 
-        return reservaRepository.save(reserva);
+                        Reserva reservaSalva = reservaRepository.save(reserva);
+                        
+                        LogReserva log = new LogReserva();
+                        log.setAcao("ConfirmacaoSemTaxa");
+                        log.setData_hora(LocalDateTime.now());
+                        log.setUsuario(usuario);
+                        log.setReserva(reservaSalva);
+                        
+                        logReservaRepository.save(log);
+                        
+                        return reservaSalva;
     }
 
     private PagamentoStatus buscarStatusPagamento(String descricao) {

@@ -10,6 +10,9 @@ import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.model.ArenaStatus;
 import com.locasport.LocaSport.repository.LogReservaRepository;
 import com.locasport.LocaSport.repository.ReservaRepository;
+import com.locasport.LocaSport.model.ReservaStatus;
+import com.locasport.LocaSport.repository.ReservaStatusRepository;
+import com.locasport.LocaSport.repository.QuadraRepository;
 import com.locasport.LocaSport.Service.DisponibilidadeService;
 
 import org.springframework.stereotype.Service;
@@ -29,17 +32,23 @@ public class ReservaService {
     private final LogReservaRepository logReservaRepository;
     private final TarifaService tarifaService;
     private final DisponibilidadeService disponibilidadeService;
+    private final ReservaStatusRepository reservaStatusRepository;
+    private final QuadraRepository quadraRepository;
 
     public ReservaService(
             ReservaRepository reservaRepository,
             LogReservaRepository logReservaRepository,
             TarifaService tarifaService,
-            DisponibilidadeService disponibilidadeService) {
+            DisponibilidadeService disponibilidadeService,
+            ReservaStatusRepository reservaStatusRepository,
+            QuadraRepository quadraRepository) {
 
         this.reservaRepository = reservaRepository;
         this.logReservaRepository = logReservaRepository;
         this.tarifaService = tarifaService;
         this.disponibilidadeService = disponibilidadeService;
+        this.reservaStatusRepository = reservaStatusRepository;
+        this.quadraRepository = quadraRepository;
     }
 
     @Transactional
@@ -52,6 +61,15 @@ public class ReservaService {
                     "A quadra deve ser informada.");
         }
 
+        // 2. Busca a quadra com bloqueio
+        Long quadraId = reserva.getQuadra().getId();
+
+        var quadraBloqueada = quadraRepository
+        .buscarPorIdComBloqueio(quadraId)
+        .orElseThrow(() -> new IllegalArgumentException(
+                "Quadra não encontrada."));
+
+        reserva.setQuadra(quadraBloqueada);
         
         // 2. Verifica se a arena vinculada à quadra está ativa
         if (reserva.getQuadra().getArena() == null
@@ -94,11 +112,31 @@ public class ReservaService {
         );
 
         if (existeConflito) {
-            throw new IllegalArgumentException(
-                    "A quadra já possui uma reserva ativa nesse horário.");
+                throw new IllegalArgumentException(
+                        "A quadra já possui uma reserva nesse horário.");
+            }
+
+        // 7. Define o usuário e o status inicial da reserva
+        ReservaStatus pendente = reservaStatusRepository
+        .findByDescricaoIgnoreCase("Pendente")
+        .orElseThrow(() -> new IllegalStateException(
+                "Status de reserva Pendente não cadastrado."));
+
+        reserva.setUsuario(usuario);
+        reserva.setStatus(pendente);
+
+        BigDecimal percentualTaxa = reserva.getQuadra()
+        .getArena()
+        .getPercentualTaxaReserva();
+
+        if (percentualTaxa != null
+                && percentualTaxa.compareTo(BigDecimal.ZERO) > 0) {
+        reserva.setDataExpiracao(LocalDateTime.now().plusMinutes(10));
+        } else {
+        reserva.setDataExpiracao(null);
         }
 
-        // 7. Salva a reserva
+        // Salva a reserva
         Reserva reservaSalva = reservaRepository.save(reserva);
 
         // 8. Registra a auditoria
@@ -196,4 +234,32 @@ public class ReservaService {
                 reserva.getHora_Fim()
         );
     }
+
+    
+        @Transactional
+        public void cancelarReservasExpiradas() {
+
+        List<Reserva> expiradas =
+                reservaRepository.buscarReservasExpiradas(
+                        LocalDateTime.now());
+
+        ReservaStatus cancelada = reservaStatusRepository
+                .findByDescricaoIgnoreCase("Cancelada")
+                .orElseThrow(() -> new IllegalStateException(
+                        "Status de reserva Cancelada não cadastrado."));
+
+        for (Reserva reserva : expiradas) {
+                reserva.setStatus(cancelada);
+                reservaRepository.save(reserva);
+
+                LogReserva log = new LogReserva();
+                log.setAcao("ExpiracaoAutomatica");
+                log.setData_hora(LocalDateTime.now());
+                log.setUsuario(reserva.getUsuario());
+                log.setReserva(reserva);
+
+                logReservaRepository.save(log);
+        }
+        }
+
 }

@@ -31,6 +31,21 @@ public class Pagamento {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal valorRestante;
 
+    @Column(name = "mercado_pago_order_id", unique = true)
+    private String mercadoPagoOrderId;
+
+    @Column(name = "mercado_pago_payment_id")
+    private String mercadoPagoPaymentId;
+
+    @Column(name = "data_expiracao")
+    private LocalDateTime dataExpiracao;
+
+    @Column(name = "qr_code_pix", columnDefinition = "TEXT")
+    private String qrCodePix;
+
+    @Column(name = "qr_code_base64", columnDefinition = "TEXT")
+    private String qrCodeBase64;
+
     private String metodoPagamento;
 
     private LocalDateTime dataCriacao;
@@ -136,5 +151,45 @@ public class Pagamento {
 
     public void setStatus(PagamentoStatus status) {
         this.status = status;
+    }
+
+    public String getMercadoPagoOrderId() {
+        return mercadoPagoOrderId;
+    }
+    
+    public void setMercadoPagoOrderId(String mercadoPagoOrderId) {
+        this.mercadoPagoOrderId = mercadoPagoOrderId;
+    }
+    
+    public String getMercadoPagoPaymentId() {
+        return mercadoPagoPaymentId;
+    }
+    
+    public void setMercadoPagoPaymentId(String mercadoPagoPaymentId) {
+        this.mercadoPagoPaymentId = mercadoPagoPaymentId;
+    }
+    
+    public LocalDateTime getDataExpiracao() {
+        return dataExpiracao;
+    }
+    
+    public void setDataExpiracao(LocalDateTime dataExpiracao) {
+        this.dataExpiracao = dataExpiracao;
+    }
+    
+    public String getQrCodePix() {
+        return qrCodePix;
+    }
+    
+    public void setQrCodePix(String qrCodePix) {
+        this.qrCodePix = qrCodePix;
+    }
+    
+    public String getQrCodeBase64() {
+        return qrCodeBase64;
+    }
+    
+    public void setQrCodeBase64(String qrCodeBase64) {
+        this.qrCodeBase64 = qrCodeBase64;
     }
 }
