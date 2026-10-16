@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import java.math.BigDecimal;
 
 @Entity
 public class Arena {
@@ -29,6 +30,9 @@ public class Arena {
     @ManyToOne
     @JoinColumn(name = "status_id")
     private ArenaStatus status;
+
+    @Column(name = "percentual_taxa_reserva", nullable = false, precision = 5, scale = 2)
+    private BigDecimal percentualTaxaReserva = BigDecimal.ZERO;
 
     public Arena() {
     }
@@ -87,5 +91,13 @@ public class Arena {
 
     public void setStatus(ArenaStatus status) {
         this.status = status;
+    }
+
+    public BigDecimal getPercentualTaxaReserva() {
+    return percentualTaxaReserva;
+    }
+
+    public void setPercentualTaxaReserva(BigDecimal percentualTaxaReserva) {
+        this.percentualTaxaReserva = percentualTaxaReserva;
     }
 }
