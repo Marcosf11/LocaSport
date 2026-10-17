@@ -1,9 +1,10 @@
+
 package com.locasport.LocaSport.Service;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -12,9 +13,6 @@ import org.springframework.web.client.RestClient;
 public class MercadoPagoService {
 
     private final RestClient mercadoPagoRestClient;
-
-    @Value("${mercadopago.access-token:}")
-    private String accessToken;
 
     public MercadoPagoService(RestClient mercadoPagoRestClient) {
         this.mercadoPagoRestClient = mercadoPagoRestClient;
@@ -25,12 +23,6 @@ public class MercadoPagoService {
             BigDecimal valor,
             String emailPagador,
             String chaveIdempotencia) {
-
-        if (accessToken == null || accessToken.isBlank()) {
-            throw new IllegalStateException(
-                    "Token do Mercado Pago não configurado."
-            );
-        }
 
         if (pagamentoId == null || valor == null
                 || valor.compareTo(BigDecimal.ZERO) <= 0) {
@@ -45,8 +37,7 @@ public class MercadoPagoService {
             );
         }
 
-        if (chaveIdempotencia == null
-                || chaveIdempotencia.isBlank()) {
+        if (chaveIdempotencia == null || chaveIdempotencia.isBlank()) {
             throw new IllegalArgumentException(
                     "A chave de idempotência é obrigatória."
             );
@@ -67,7 +58,7 @@ public class MercadoPagoService {
                 "external_reference", "locasport-pagamento-" + pagamentoId,
                 "processing_mode", "automatic",
                 "transactions", Map.of(
-                        "payments", java.util.List.of(pagamentoPix)
+                        "payments", List.of(pagamentoPix)
                 ),
                 "payer", Map.of(
                         "email", emailPagador
@@ -77,10 +68,23 @@ public class MercadoPagoService {
         return mercadoPagoRestClient.post()
                 .uri("/v1/orders")
                 .contentType(MediaType.APPLICATION_JSON)
-                .header("Authorization", "Bearer " + accessToken)
                 .header("X-Idempotency-Key", chaveIdempotencia)
                 .body(dadosOrder)
                 .retrieve()
                 .body(Map.class);
     }
+    
+public Map<?, ?> consultarOrder(String orderId) {
+    if (orderId == null || orderId.isBlank()) {
+        throw new IllegalArgumentException(
+                "O ID do pedido do Mercado Pago é obrigatório."
+        );
+    }
+
+    return mercadoPagoRestClient.get()
+            .uri("/v1/orders/{id}", orderId)
+            .retrieve()
+            .body(Map.class);
+}
+
 }
