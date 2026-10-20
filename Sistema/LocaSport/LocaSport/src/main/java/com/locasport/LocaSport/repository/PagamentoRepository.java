@@ -3,9 +3,13 @@ package com.locasport.LocaSport.repository;
 
 import com.locasport.LocaSport.model.Pagamento;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
 
@@ -13,8 +17,23 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
 
     boolean existsByReserva_IdAndStatus_DescricaoIgnoreCase(
             Long reservaId,
-            String descricao
-    );
+            String descricao);
 
     Optional<Pagamento> findByMercadoPagoOrderId(String mercadoPagoOrderId);
+
+    Optional<Pagamento> findFirstByReserva_Id(Long reservaId);
+
+    @Query("""
+            SELECT p
+            FROM Pagamento p
+            WHERE LOWER(p.status.descricao) = 'pendente'
+              AND (
+                  (p.dataExpiracao IS NOT NULL AND p.dataExpiracao <= :agora)
+                  OR
+                  (p.reserva.dataExpiracao IS NOT NULL
+                      AND p.reserva.dataExpiracao <= :agora)
+              )
+            """)
+    List<Pagamento> buscarPagamentosPendentesExpirados(
+            @Param("agora") LocalDateTime agora);
 }

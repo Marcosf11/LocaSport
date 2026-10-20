@@ -1,4 +1,3 @@
-
 package com.locasport.LocaSport.controller;
 
 import com.locasport.LocaSport.Service.PagamentoService;
@@ -8,6 +7,7 @@ import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -39,6 +39,11 @@ public class PagamentoController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Não foi possível criar o pagamento Pix no Mercado Pago.",
+                    e);
         }
     }
 
@@ -59,6 +64,23 @@ public class PagamentoController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    @PostMapping("/mercado-pago/{orderId}/processar")
+    public Pagamento processarOrderMercadoPago(
+            @PathVariable String orderId) {
+
+        try {
+            return pagamentoService.processarOrderMercadoPago(orderId);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Não foi possível consultar o Mercado Pago.",
+                    e);
         }
     }
 }

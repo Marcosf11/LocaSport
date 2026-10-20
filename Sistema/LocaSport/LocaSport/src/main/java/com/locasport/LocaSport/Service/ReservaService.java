@@ -2,13 +2,17 @@
 package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.model.DiaSemana;
+import com.locasport.LocaSport.model.LogPagamento;
 import com.locasport.LocaSport.model.LogReserva;
+import com.locasport.LocaSport.model.Pagamento;
 import com.locasport.LocaSport.model.QuadraStatus;
 import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Tarifa;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.model.ArenaStatus;
 import com.locasport.LocaSport.repository.LogReservaRepository;
+import com.locasport.LocaSport.repository.LogPagamentoRepository;
+import com.locasport.LocaSport.repository.PagamentoRepository;
 import com.locasport.LocaSport.repository.ReservaRepository;
 import com.locasport.LocaSport.model.ReservaStatus;
 import com.locasport.LocaSport.repository.ReservaStatusRepository;
@@ -34,6 +38,8 @@ public class ReservaService {
         private final DisponibilidadeService disponibilidadeService;
         private final ReservaStatusRepository reservaStatusRepository;
         private final QuadraRepository quadraRepository;
+        private final PagamentoRepository pagamentoRepository;
+        private final LogPagamentoRepository logPagamentoRepository;
 
         public ReservaService(
                         ReservaRepository reservaRepository,
@@ -41,7 +47,9 @@ public class ReservaService {
                         TarifaService tarifaService,
                         DisponibilidadeService disponibilidadeService,
                         ReservaStatusRepository reservaStatusRepository,
-                        QuadraRepository quadraRepository) {
+                        QuadraRepository quadraRepository,
+                        PagamentoRepository pagamentoRepository,
+                        LogPagamentoRepository logPagamentoRepository) {
 
                 this.reservaRepository = reservaRepository;
                 this.logReservaRepository = logReservaRepository;
@@ -49,6 +57,8 @@ public class ReservaService {
                 this.disponibilidadeService = disponibilidadeService;
                 this.reservaStatusRepository = reservaStatusRepository;
                 this.quadraRepository = quadraRepository;
+                this.pagamentoRepository = pagamentoRepository;
+                this.logPagamentoRepository = logPagamentoRepository;
         }
 
         @Transactional
@@ -232,44 +242,94 @@ public class ReservaService {
         @Transactional
         public void cancelarReservasExpiradas() {
 
-                List<Reserva> expiradas = reservaRepository.buscarReservasExpiradas(
-                                LocalDateTime.now());
+                LocalDateTime agora = LocalDateTime.now();
+
+                List<Reserva> expiradas = reservaRepository.buscarReservasExpiradas(agora);
 
                 ReservaStatus cancelada = reservaStatusRepository
                                 .findByDescricaoIgnoreCase("Cancelada")
                                 .orElseThrow(() -> new IllegalStateException(
                                                 "Status de reserva Cancelada não cadastrado."));
 
-                for (Reserva reserva : expiradas) {
+                for (Reserva reservaEncontrada : expiradas) {
+
+                        Reserva reserva = reservaRepository
+                                        .buscarPorIdComBloqueio(reservaEncontrada.getId())
+                                        .orElse(null);
+
+                        if (reserva == null
+                                        || reserva.getStatus() == null
+                                        || reserva.getStatus().getDescricao() == null) {
+                                continue;
+                        }
+
+                        if (!"Pendente".equalsIgnoreCase(
+                                        reserva.getStatus().getDescricao())) {
+                                continue;
+                        }
+
+                        if (reserva.getDataExpiracao() == null
+                                        || reserva.getDataExpiracao().isAfter(agora)) {
+                                continue;
+                        }
+
+                        Pagamento pagamento = pagamentoRepository
+                                        .findFirstByReserva_Id(reserva.getId())
+                                        .orElse(null);
+
                         reserva.setStatus(cancelada);
                         reservaRepository.save(reserva);
 
-                        LogReserva log = new LogReserva();
-                        log.setAcao("ExpiracaoAutomatica");
-                        log.setData_hora(LocalDateTime.now());
-                        log.setUsuario(reserva.getUsuario());
-                        log.setReserva(reserva);
+                        LogReserva logReserva = new LogReserva();
+                        logReserva.setAcao("ExpiracaoAutomatica");
+                        logReserva.setData_hora(agora);
+                        logReserva.setUsuario(reserva.getUsuario());
+                        logReserva.setReserva(reserva);
 
-                        logReservaRepository.save(log);
+                        logReservaRepository.save(logReserva);
+
+                        if (pagamento == null || pagamento.getStatus() == null) {
+                                continue;
+                        }
+
+                        String statusPagamento = pagamento.getStatus().getDescricao();
+
+                        String acaoLog = null;
+
+                        if ("Pendente".equalsIgnoreCase(statusPagamento)) {
+                                acaoLog = "ReservaExpiradaPagamentoPendente";
+                        } else if ("Aprovado".equalsIgnoreCase(statusPagamento)) {
+                                acaoLog = "ReservaExpiradaPagamentoAprovado";
+                        }
+
+                        if (acaoLog != null) {
+                                LogPagamento logPagamento = new LogPagamento();
+                                logPagamento.setAcao(acaoLog);
+                                logPagamento.setData_hora(agora);
+                                logPagamento.setUsuario(reserva.getUsuario());
+                                logPagamento.setPagamento(pagamento);
+
+                                logPagamentoRepository.save(logPagamento);
+                        }
                 }
         }
-
         // Cancelamento de reservas
 
         @Transactional
         public Reserva cancelarReserva(Long reservaId, Usuario usuario) {
 
                 if (usuario == null || usuario.getId() == null) {
-                        throw new IllegalArgumentException("Usuário não informado");
+                        throw new IllegalArgumentException("Usuário não informado.");
                 }
 
                 Reserva reserva = reservaRepository.findById(reservaId)
-                                .orElseThrow(() -> new IllegalArgumentException("Reserva não encontrada."));
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Reserva não encontrada."));
 
-                // Verifica se a reserva pertence ao usuário
-                if (reserva.getUsuario() == null ||
-                                !reserva.getUsuario().getId().equals(usuario.getId())) {
-                        throw new IllegalArgumentException("Você não tem permissão para cancelar esta reserva.");
+                if (reserva.getUsuario() == null
+                                || !reserva.getUsuario().getId().equals(usuario.getId())) {
+                        throw new IllegalArgumentException(
+                                        "Você não tem permissão para cancelar esta reserva.");
                 }
 
                 if (reserva.getStatus() == null
@@ -278,8 +338,7 @@ public class ReservaService {
                                         "A reserva não possui status válido.");
                 }
 
-                String statusAtual = reserva.getStatus()
-                                .getDescricao();
+                String statusAtual = reserva.getStatus().getDescricao();
 
                 if (!statusAtual.equalsIgnoreCase("Pendente")
                                 && !statusAtual.equalsIgnoreCase("Confirmada")) {
@@ -287,7 +346,6 @@ public class ReservaService {
                                         "Esta reserva não pode ser cancelada.");
                 }
 
-                // Calcula o tempo até o início da reserva
                 LocalDateTime inicioReserva = LocalDateTime.of(
                                 reserva.getData(),
                                 reserva.getHora_Inicio());
@@ -301,7 +359,10 @@ public class ReservaService {
 
                 boolean elegivelParaEstornoFuturo = !agora.isAfter(inicioReserva.minusHours(24));
 
-                // Altera o status da reserva
+                Pagamento pagamento = pagamentoRepository
+                                .findFirstByReserva_Id(reservaId)
+                                .orElse(null);
+
                 ReservaStatus cancelada = reservaStatusRepository
                                 .findByDescricaoIgnoreCase("Cancelada")
                                 .orElseThrow(() -> new IllegalStateException(
@@ -309,18 +370,40 @@ public class ReservaService {
 
                 reserva.setStatus(cancelada);
 
-                // Registra o motivo do cancelamento na auditoria
-                LogReserva log = new LogReserva();
-
-                log.setAcao(elegivelParaEstornoFuturo
+                LogReserva logReserva = new LogReserva();
+                logReserva.setAcao(elegivelParaEstornoFuturo
                                 ? "CancelamentoComAntecedencia24h"
                                 : "CancelamentoSemAntecedencia24h");
+                logReserva.setData_hora(agora);
+                logReserva.setUsuario(usuario);
+                logReserva.setReserva(reserva);
 
-                log.setData_hora(agora);
-                log.setUsuario(usuario);
-                log.setReserva(reserva);
+                logReservaRepository.save(logReserva);
 
-                logReservaRepository.save(log);
+                if (pagamento != null && pagamento.getStatus() != null) {
+
+                        String statusPagamento = pagamento.getStatus().getDescricao();
+
+                        String acaoLog = null;
+
+                        if ("Pendente".equalsIgnoreCase(statusPagamento)) {
+                                acaoLog = "ReservaCanceladaPagamentoPendente";
+                        } else if ("Aprovado".equalsIgnoreCase(statusPagamento)) {
+                                acaoLog = elegivelParaEstornoFuturo
+                                                ? "ReservaCanceladaPagamentoAprovadoElegivelEstorno"
+                                                : "ReservaCanceladaPagamentoAprovadoSemElegibilidadeEstorno";
+                        }
+
+                        if (acaoLog != null) {
+                                LogPagamento logPagamento = new LogPagamento();
+                                logPagamento.setAcao(acaoLog);
+                                logPagamento.setData_hora(agora);
+                                logPagamento.setUsuario(usuario);
+                                logPagamento.setPagamento(pagamento);
+
+                                logPagamentoRepository.save(logPagamento);
+                        }
+                }
 
                 return reservaRepository.save(reserva);
         }
