@@ -1,4 +1,3 @@
-
 package com.locasport.LocaSport.controller;
 
 import com.locasport.LocaSport.Service.ReservaService;
@@ -6,13 +5,10 @@ import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -30,15 +26,12 @@ public class ReservaController {
         this.usuarioRepository = usuarioRepository;
     }
 
-    @PostMapping("/usuario/{usuarioId}")
+    @PostMapping
     public Reserva criar(
             @RequestBody Reserva reserva,
-            @PathVariable Long usuarioId) {
+            @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado."));
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
 
         try {
             return reservaService.salvar(reserva, usuario);
@@ -46,18 +39,19 @@ public class ReservaController {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     e.getMessage());
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Não foi possível criar a reserva.");
         }
     }
 
-    @DeleteMapping("/{reservaId}/usuario/{usuarioId}")
+    @DeleteMapping("/{reservaId}")
     public Reserva cancelar(
             @PathVariable Long reservaId,
-            @PathVariable Long usuarioId) {
+            @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado."));
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
 
         try {
             return reservaService.cancelarReserva(reservaId, usuario);
@@ -68,7 +62,31 @@ public class ReservaController {
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    e.getMessage());
+                    "Não foi possível cancelar a reserva.");
         }
+    }
+
+    private Usuario buscarUsuarioAutenticado(Jwt jwt) {
+
+        if (jwt == null || jwt.getSubject() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Usuário não autenticado.");
+        }
+
+        final Long usuarioId;
+
+        try {
+            usuarioId = Long.valueOf(jwt.getSubject());
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Token de autenticação inválido.");
+        }
+
+        return usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Usuário autenticado não encontrado."));
     }
 }

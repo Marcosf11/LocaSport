@@ -1,12 +1,17 @@
 package com.locasport.LocaSport.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Column;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.FetchType;
 
 @Entity
 public class Usuario {
@@ -19,16 +24,29 @@ public class Usuario {
 
     private String email;
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String senha;
 
     private String perfil;
 
-    @Column(unique = true)
+    // Armazena o CPF criptografado.
+    @Column(name = "cpf", length = 100)
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String cpf;
+
+    // Índice HMAC para pesquisar o CPF sem descriptografar os registros.
+    @Column(name = "cpf_indice", unique = true, length = 64)
+    @JsonIgnore
+    private String cpfIndice;
 
     @ManyToOne
     @JoinColumn(name = "status_id")
     private UsuarioStatus status;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "administrador_id")
+    @JsonIgnore
+    private Usuario administrador;
 
     public Usuario() {
     }
@@ -57,6 +75,7 @@ public class Usuario {
         this.email = email;
     }
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     public String getSenha() {
         return senha;
     }
@@ -73,6 +92,7 @@ public class Usuario {
         this.perfil = perfil;
     }
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     public String getCpf() {
         return cpf;
     }
@@ -81,11 +101,28 @@ public class Usuario {
         this.cpf = cpf;
     }
 
+    @JsonIgnore
+    public String getCpfIndice() {
+        return cpfIndice;
+    }
+
+    public void setCpfIndice(String cpfIndice) {
+        this.cpfIndice = cpfIndice;
+    }
+
     public UsuarioStatus getStatus() {
         return status;
     }
 
     public void setStatus(UsuarioStatus status) {
         this.status = status;
+    }
+
+    public Usuario getAdministrador() {
+        return administrador;
+    }
+
+    public void setAdministrador(Usuario administrador) {
+        this.administrador = administrador;
     }
 }

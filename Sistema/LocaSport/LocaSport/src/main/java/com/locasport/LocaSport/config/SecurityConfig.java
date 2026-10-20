@@ -1,0 +1,103 @@
+
+package com.locasport.LocaSport.config;
+
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.web.SecurityFilterChain;
+
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+
+import java.util.Base64;
+
+@Configuration
+public class SecurityConfig {
+
+    @Value("${JWT_SECRET:}")
+    private String jwtSecret;
+
+    @Bean
+    public SecretKey jwtSecretKey() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException(
+                    "A variável JWT_SECRET não foi configurada."
+            );
+        }
+
+        byte[] chave;
+
+        try {
+            chave = Base64.getDecoder().decode(jwtSecret);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "JWT_SECRET deve estar codificada em Base64.", e
+            );
+        }
+
+        if (chave.length != 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET deve representar exatamente 32 bytes."
+            );
+        }
+
+        return new SecretKeySpec(chave, "HmacSHA256");
+    }
+
+    @Bean
+    public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
+        return new NimbusJwtEncoder(
+                new ImmutableSecret<>(jwtSecretKey)
+        );
+    }
+
+    @Bean
+    public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
+        return NimbusJwtDecoder
+                .withSecretKey(jwtSecretKey)
+                .macAlgorithm(MacAlgorithm.HS256)
+                .build();
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            UsuarioAtivoFilter usuarioAtivoFilter
+    ) throws Exception {
+
+        http
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session
+                .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+            )
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers(
+                    org.springframework.http.HttpMethod.POST,
+                    "/auth/login",
+                    "/usuarios",
+                    "/api/webhooks/mercado-pago"
+                ).permitAll()
+                .anyRequest().authenticated()
+            )
+            .oauth2ResourceServer(oauth2 ->
+                oauth2.jwt(Customizer.withDefaults())
+            )
+            .addFilterAfter(
+                usuarioAtivoFilter,
+                BearerTokenAuthenticationFilter.class
+            );
+
+        return http.build();
+    }
+}

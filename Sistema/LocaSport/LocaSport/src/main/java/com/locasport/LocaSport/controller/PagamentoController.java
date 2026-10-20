@@ -3,9 +3,12 @@ package com.locasport.LocaSport.controller;
 import com.locasport.LocaSport.Service.PagamentoService;
 import com.locasport.LocaSport.model.Pagamento;
 import com.locasport.LocaSport.model.Usuario;
+import com.locasport.LocaSport.repository.PagamentoRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,29 +19,33 @@ public class PagamentoController {
 
     private final PagamentoService pagamentoService;
     private final UsuarioRepository usuarioRepository;
+    private final PagamentoRepository pagamentoRepository;
 
     public PagamentoController(
             PagamentoService pagamentoService,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            PagamentoRepository pagamentoRepository) {
+
         this.pagamentoService = pagamentoService;
         this.usuarioRepository = usuarioRepository;
+        this.pagamentoRepository = pagamentoRepository;
     }
 
-    @PostMapping("/usuario/{usuarioId}")
+    @PostMapping
     public Pagamento criar(
             @RequestBody Pagamento pagamento,
-            @PathVariable Long usuarioId) {
+            @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado."));
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
 
         try {
             return pagamentoService.salvar(pagamento, usuario);
+
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, e.getMessage());
+                    HttpStatus.BAD_REQUEST,
+                    e.getMessage());
+
         } catch (RestClientException e) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
@@ -47,40 +54,85 @@ public class PagamentoController {
         }
     }
 
-    @PostMapping("/{pagamentoId}/usuario/{usuarioId}/simular")
+    @PostMapping("/{pagamentoId}/simular")
     public Pagamento simular(
             @PathVariable Long pagamentoId,
-            @PathVariable Long usuarioId,
-            @RequestParam boolean aprovado) {
+            @RequestParam boolean aprovado,
+            @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado."));
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
 
         try {
             return pagamentoService.simularResultado(
                     pagamentoId, usuario, aprovado);
+
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, e.getMessage());
+                    HttpStatus.BAD_REQUEST,
+                    e.getMessage());
         }
     }
 
     @PostMapping("/mercado-pago/{orderId}/processar")
     public Pagamento processarOrderMercadoPago(
-            @PathVariable String orderId) {
+            @PathVariable String orderId,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        Pagamento pagamento = pagamentoRepository
+                .findByMercadoPagoOrderId(orderId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Pagamento não encontrado."));
+
+        if (pagamento.getReserva() == null
+                || pagamento.getReserva().getUsuario() == null
+                || !pagamento.getReserva().getUsuario().getId()
+                        .equals(usuario.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Pagamento não encontrado.");
+        }
 
         try {
             return pagamentoService.processarOrderMercadoPago(orderId);
+
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, e.getMessage());
+                    HttpStatus.BAD_REQUEST,
+                    e.getMessage());
+
         } catch (RestClientException e) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
                     "Não foi possível consultar o Mercado Pago.",
                     e);
         }
+    }
+
+    private Usuario buscarUsuarioAutenticado(Jwt jwt) {
+
+        if (jwt == null || jwt.getSubject() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Usuário não autenticado.");
+        }
+
+        final Long usuarioId;
+
+        try {
+            usuarioId = Long.valueOf(jwt.getSubject());
+
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Token de autenticação inválido.");
+        }
+
+        return usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Usuário autenticado não encontrado."));
     }
 }

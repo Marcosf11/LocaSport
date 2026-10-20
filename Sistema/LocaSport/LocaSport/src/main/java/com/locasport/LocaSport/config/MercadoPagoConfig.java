@@ -1,3 +1,4 @@
+
 package com.locasport.LocaSport.config;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -15,7 +16,10 @@ public class MercadoPagoConfig {
     public RestClient mercadoPagoRestClient() {
         return RestClient.builder()
                 .baseUrl("https://api.mercadopago.com")
-                .defaultHeader("Authorization", "Bearer " + accessToken)
+                .defaultHeader(
+                        "Authorization",
+                        "Bearer " + accessToken
+                )
                 .build();
     }
 }

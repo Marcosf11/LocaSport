@@ -97,7 +97,7 @@ public class DisponibilidadeService {
                 || reserva.getData() == null
                 || reserva.getHora_Inicio() == null
                 || reserva.getHora_Fim() == null
-                || reserva.getHora_Fim().isAfter(reserva.getHora_Inicio())) {
+                || !reserva.getHora_Fim().isAfter(reserva.getHora_Inicio())) {
                     throw new IllegalArgumentException("Informe a quadra, a data e um período válido.");
                 }
 

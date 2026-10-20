@@ -1,62 +1,209 @@
-package com.locasport.LocaSport.controller;
 
-import java.util.List;
+package com.locasport.LocaSport.Service;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.RequestParam;
-
-import com.locasport.LocaSport.Service.UsuarioService;
+import com.locasport.LocaSport.model.LogUsuario;
 import com.locasport.LocaSport.model.Usuario;
+import com.locasport.LocaSport.model.UsuarioStatus;
+import com.locasport.LocaSport.repository.LogUsuarioRepository;
+import com.locasport.LocaSport.repository.UsuarioRepository;
+import com.locasport.LocaSport.repository.UsuarioStatusRepository;
 
-@RestController
-@RequestMapping("/usuarios")
-public class usuarioController {
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-    @Autowired
-    private UsuarioService usuarioService;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
 
-    @GetMapping
+@Service
+public class UsuarioService {
+
+    private final UsuarioRepository usuarioRepository;
+    private final LogUsuarioRepository logUsuarioRepository;
+    private final ProtecaoDadosService protecaoDadosService;
+    private final UsuarioStatusRepository usuarioStatusRepository;
+
+    public UsuarioService(
+            UsuarioRepository usuarioRepository,
+            LogUsuarioRepository logUsuarioRepository,
+            ProtecaoDadosService protecaoDadosService,
+            UsuarioStatusRepository usuarioStatusRepository) {
+
+        this.usuarioRepository = usuarioRepository;
+        this.logUsuarioRepository = logUsuarioRepository;
+        this.protecaoDadosService = protecaoDadosService;
+        this.usuarioStatusRepository = usuarioStatusRepository;
+    }
+
     public List<Usuario> listarTodos() {
-        return usuarioService.listarTodos();
+        return usuarioRepository.findAll();
     }
 
-    @GetMapping("/{id}")
-    public Usuario buscarporId(@PathVariable Long id) {
-        return usuarioService.buscarporId(id);
+    public Usuario buscarporId(Long id) {
+        return usuarioRepository.findById(id).orElse(null);
     }
 
-    @PostMapping
-    public Usuario salvar(@RequestBody Usuario usuario, @RequestParam Long usuarioOrigem) {
-        Usuario origem = usuarioService.buscarporId(usuarioOrigem);
+    @Transactional
+    public Usuario salvar(Usuario usuario, Usuario usuarioOrigem) {
 
-        return usuarioService.salvar(usuario, origem);
+        if (usuario == null) {
+            throw new IllegalArgumentException(
+                    "Os dados do usuário são obrigatórios.");
+        }
+
+        if (usuario.getSenha() == null
+                || usuario.getSenha().isBlank()) {
+            throw new IllegalArgumentException(
+                    "A senha é obrigatória.");
+        }
+
+        if (usuario.getCpf() == null
+                || usuario.getCpf().isBlank()) {
+            throw new IllegalArgumentException(
+                    "O CPF é obrigatório.");
+        }
+
+        String cpfIndice = protecaoDadosService.gerarIndiceCpf(
+                usuario.getCpf());
+
+        if (usuarioRepository.existsByCpfIndice(cpfIndice)) {
+            throw new IllegalArgumentException(
+                    "Já existe um usuário cadastrado com esse CPF.");
+        }
+
+        UsuarioStatus statusAtivo = usuarioStatusRepository
+                .findByDescricaoIgnoreCase("Ativo")
+                .orElseThrow(() -> new IllegalStateException(
+                        "O status 'Ativo' não está cadastrado no sistema."));
+
+        usuario.setCpfIndice(cpfIndice);
+        usuario.setCpf(
+                protecaoDadosService.criptografarCpf(usuario.getCpf()));
+        usuario.setSenha(
+                protecaoDadosService.hashSenha(usuario.getSenha()));
+        usuario.setStatus(statusAtivo);
+
+        if (usuarioOrigem == null) {
+            usuario.setPerfil("Cliente");
+        } else {
+            validarPerfil(usuario.getPerfil());
+        }
+
+        Usuario usuarioSalvo = usuarioRepository.save(usuario);
+
+        registrarLog(usuarioSalvo, usuarioOrigem, "Criacao");
+
+        return usuarioSalvo;
     }
-     @PutMapping("/{id}")
-    public Usuario atualiza(
-            @PathVariable Long id,
-            @RequestBody Usuario usuario,
-            @RequestParam Long usuarioOrigem) {
 
-        Usuario origem = usuarioService.buscarporId(usuarioOrigem);
+    @Transactional
+    public Usuario atualizar(
+            Long id, Usuario dados, Usuario usuarioOrigem) {
 
-        return usuarioService.atualizar(id, usuario, origem);
+        if (dados == null) {
+            throw new IllegalArgumentException(
+                    "Os dados do usuário são obrigatórios.");
+        }
+
+        Usuario existente = usuarioRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Usuário não encontrado."));
+
+        if (dados.getNome() != null) {
+            existente.setNome(dados.getNome());
+        }
+
+        if (dados.getEmail() != null) {
+            existente.setEmail(dados.getEmail());
+        }
+
+        if (dados.getPerfil() != null) {
+            validarPerfil(dados.getPerfil());
+            existente.setPerfil(dados.getPerfil());
+        }
+
+        if (dados.getStatus() != null) {
+            Long statusId = dados.getStatus().getId();
+
+            if (statusId == null) {
+                throw new IllegalArgumentException(
+                        "O ID do status é obrigatório.");
+            }
+
+            UsuarioStatus status = usuarioStatusRepository
+                    .findById(statusId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Status de usuário não encontrado."));
+
+            existente.setStatus(status);
+        }
+
+        if (dados.getCpf() != null
+                && !dados.getCpf().isBlank()) {
+
+            String novoIndice = protecaoDadosService.gerarIndiceCpf(
+                    dados.getCpf());
+
+            Optional<Usuario> usuarioComCpf =
+                    usuarioRepository.findByCpfIndice(novoIndice);
+
+            if (usuarioComCpf.isPresent()
+                    && !usuarioComCpf.get().getId().equals(id)) {
+                throw new IllegalArgumentException(
+                        "Esse CPF já está cadastrado em outra conta.");
+            }
+
+            existente.setCpfIndice(novoIndice);
+            existente.setCpf(
+                    protecaoDadosService.criptografarCpf(dados.getCpf()));
+        }
+
+        if (dados.getSenha() != null
+                && !dados.getSenha().isBlank()) {
+            existente.setSenha(
+                    protecaoDadosService.hashSenha(dados.getSenha()));
+        }
+
+        Usuario usuarioAtualizado = usuarioRepository.save(existente);
+
+        registrarLog(usuarioAtualizado, usuarioOrigem, "Atualizacao");
+
+        return usuarioAtualizado;
     }
 
-    @DeleteMapping("/{id}")
-    public void excluir(
-            @PathVariable Long id,
-            @RequestParam Long usuarioOrigem) {
+    @Transactional
+    public void excluir(Long id, Usuario usuarioOrigem) {
 
-        Usuario origem = usuarioService.buscarporId(usuarioOrigem);
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Usuário não encontrado."));
 
-        usuarioService.excluir(id, origem);
+        registrarLog(usuario, usuarioOrigem, "Exclusao");
+
+        usuarioRepository.delete(usuario);
+    }
+
+    private void validarPerfil(String perfil) {
+
+        if (perfil == null
+                || (!perfil.equalsIgnoreCase("Cliente")
+                && !perfil.equalsIgnoreCase("adm"))) {
+            throw new IllegalArgumentException(
+                    "Perfil inválido. Use Cliente ou adm.");
+        }
+    }
+
+    private void registrarLog(
+            Usuario usuario,
+            Usuario usuarioOrigem,
+            String acao) {
+
+        LogUsuario log = new LogUsuario();
+        log.setAcao(acao);
+        log.setData_hora(LocalDateTime.now());
+        log.setUsuario(usuario);
+        log.setUsuarioOrigem(usuarioOrigem);
+
+        logUsuarioRepository.save(log);
     }
 }
