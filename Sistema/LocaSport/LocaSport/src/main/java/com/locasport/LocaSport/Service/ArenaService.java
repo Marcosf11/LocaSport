@@ -49,6 +49,7 @@ public class ArenaService {
         status.getTipo();
 
         arena.setStatus(status);
+        arena.setAdministrador(usuario);
 
         Arena arenaSalva = arenaRepository.save(arena);
 

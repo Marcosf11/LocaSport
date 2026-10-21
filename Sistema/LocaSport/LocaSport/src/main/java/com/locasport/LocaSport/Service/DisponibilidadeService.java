@@ -1,132 +1,245 @@
+
 package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.model.Disponibilidade;
 import com.locasport.LocaSport.model.LogDisponibilidade;
+import com.locasport.LocaSport.model.Quadra;
 import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.DisponibilidadeRepository;
 import com.locasport.LocaSport.repository.LogDisponibilidadeRepository;
-import java.util.List;
-import org.springframework.stereotype.Service;
+import com.locasport.LocaSport.repository.QuadraRepository;
 
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class DisponibilidadeService {
 
     private final DisponibilidadeRepository disponibilidadeRepository;
     private final LogDisponibilidadeRepository logDisponibilidadeRepository;
+    private final QuadraRepository quadraRepository;
 
     public DisponibilidadeService(
             DisponibilidadeRepository disponibilidadeRepository,
-            LogDisponibilidadeRepository logDisponibilidadeRepository) {
+            LogDisponibilidadeRepository logDisponibilidadeRepository,
+            QuadraRepository quadraRepository) {
 
         this.disponibilidadeRepository = disponibilidadeRepository;
         this.logDisponibilidadeRepository = logDisponibilidadeRepository;
+        this.quadraRepository = quadraRepository;
     }
 
+    @Transactional
     public Disponibilidade salvar(
             Disponibilidade disponibilidade,
             Usuario usuario) {
 
-        Disponibilidade disponibilidadeSalva =
+        validarAdministrador(usuario);
+
+        if (disponibilidade == null
+                || disponibilidade.getQuadra() == null
+                || disponibilidade.getQuadra().getId() == null) {
+            throw new IllegalArgumentException(
+                    "Informe a quadra da disponibilidade.");
+        }
+
+        Quadra quadra = buscarQuadraDoAdministrador(
+                disponibilidade.getQuadra().getId(), usuario);
+
+        disponibilidade.setQuadra(quadra);
+
+        Disponibilidade salva =
                 disponibilidadeRepository.save(disponibilidade);
 
-        LogDisponibilidade log = new LogDisponibilidade();
+        registrarLog(salva, usuario, "Criacao");
 
-        log.setAcao("Criacao");
-        log.setData_hora(LocalDateTime.now());
-        log.setUsuario(usuario);
-        log.setDisponibilidade(disponibilidadeSalva);
-
-        logDisponibilidadeRepository.save(log);
-
-        return disponibilidadeSalva;
+        return salva;
     }
 
-    public Disponibilidade atualizar(Long id, Disponibilidade dadosatualizados, Usuario usuario) {
-        Disponibilidade disponibilidade = disponibilidadeRepository.findById(id)
-            .orElseThrow(() ->
-                new RuntimeException("Disponibilidade não encontrada"));
+    @Transactional
+    public Disponibilidade atualizar(
+            Long id,
+            Disponibilidade dadosAtualizados,
+            Usuario usuario) {
 
-        disponibilidade.setDia_semana(dadosatualizados.getDia_semana());
-        disponibilidade.setHora_Inicio(dadosatualizados.getHora_Inicio());
-        disponibilidade.setHoraFim(dadosatualizados.getHoraFim());
-        disponibilidade.setDisponivel(dadosatualizados.isDisponivel());
-        disponibilidade.setQuadra(dadosatualizados.getQuadra());
-        
-        Disponibilidade atualizada = disponibilidadeRepository.save(disponibilidade);
-        
-        LogDisponibilidade log = new LogDisponibilidade();
-        log.setAcao("Atualizacao");
-        log.setData_hora(LocalDateTime.now());
-        log.setUsuario(usuario);
-        log.setDisponibilidade(atualizada);
+        validarAdministrador(usuario);
 
-        logDisponibilidadeRepository.save(log);
+        if (dadosAtualizados == null) {
+            throw new IllegalArgumentException(
+                    "Os dados da disponibilidade são obrigatórios.");
+        }
+
+        Disponibilidade existente = disponibilidadeRepository
+                .findById(id)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Disponibilidade não encontrada."));
+
+        if (existente.getQuadra() == null
+                || existente.getQuadra().getId() == null) {
+            throw new IllegalStateException(
+                    "A disponibilidade não possui uma quadra válida.");
+        }
+
+        // Confere se o administrador tem acesso à quadra atual.
+        buscarQuadraDoAdministrador(
+                existente.getQuadra().getId(), usuario);
+
+        // Se uma nova quadra for informada, também verifica a propriedade.
+        Long quadraId = existente.getQuadra().getId();
+
+        if (dadosAtualizados.getQuadra() != null
+                && dadosAtualizados.getQuadra().getId() != null) {
+            quadraId = dadosAtualizados.getQuadra().getId();
+        }
+
+        Quadra quadra = buscarQuadraDoAdministrador(quadraId, usuario);
+
+        existente.setDia_semana(dadosAtualizados.getDia_semana());
+        existente.setHora_Inicio(dadosAtualizados.getHora_Inicio());
+        existente.setHoraFim(dadosAtualizados.getHoraFim());
+        existente.setDisponivel(dadosAtualizados.isDisponivel());
+        existente.setQuadra(quadra);
+
+        Disponibilidade atualizada =
+                disponibilidadeRepository.save(existente);
+
+        registrarLog(atualizada, usuario, "Atualizacao");
 
         return atualizada;
     }
 
+    @Transactional
     public void excluir(Long id, Usuario usuario) {
 
-        Disponibilidade disponibilidade = disponibilidadeRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("Disponibilidade não encontrada"));
-    
-        if (!disponibilidade.isFlAtivo()) {
-            throw new RuntimeException("Disponibilidade já está inativa");
+        validarAdministrador(usuario);
+
+        Disponibilidade disponibilidade = disponibilidadeRepository
+                .findById(id)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Disponibilidade não encontrada."));
+
+        if (disponibilidade.getQuadra() == null
+                || disponibilidade.getQuadra().getId() == null) {
+            throw new IllegalStateException(
+                    "A disponibilidade não possui uma quadra válida.");
         }
-    
+
+        buscarQuadraDoAdministrador(
+                disponibilidade.getQuadra().getId(), usuario);
+
+        if (!disponibilidade.isFlAtivo()) {
+            throw new IllegalArgumentException(
+                    "Disponibilidade já está inativa.");
+        }
+
         disponibilidade.setFlAtivo(false);
         disponibilidadeRepository.save(disponibilidade);
-    
-        LogDisponibilidade log = new LogDisponibilidade();
-        log.setAcao("Exclusao");
-        log.setData_hora(LocalDateTime.now());
-        log.setUsuario(usuario);
-        log.setDisponibilidade(disponibilidade);
-    
-        logDisponibilidadeRepository.save(log);
+
+        registrarLog(disponibilidade, usuario, "Exclusao");
     }
 
     public void validarDisponibilidade(Reserva reserva) {
-        if(reserva.getQuadra() == null
+
+        if (reserva == null
+                || reserva.getQuadra() == null
                 || reserva.getQuadra().getId() == null
                 || reserva.getData() == null
                 || reserva.getHora_Inicio() == null
                 || reserva.getHora_Fim() == null
-                || !reserva.getHora_Fim().isAfter(reserva.getHora_Inicio())) {
-                    throw new IllegalArgumentException("Informe a quadra, a data e um período válido.");
-                }
+                || !reserva.getHora_Fim()
+                        .isAfter(reserva.getHora_Inicio())) {
 
-                DayOfWeek dia = reserva.getData().getDayOfWeek();
+            throw new IllegalArgumentException(
+                    "Informe a quadra, a data e um período válido.");
+        }
 
-                String diaSemana = switch (dia) {
-                    case MONDAY -> "SEGUNDA_FEIRA";
-                    case TUESDAY -> "TERCA_FEIRA";
-                    case WEDNESDAY -> "QUARTA_FEIRA";
-                    case THURSDAY -> "QUINTA_FEIRA";
-                    case FRIDAY -> "SEXTA_FEIRA";
-                    case SATURDAY -> "SABADO";
-                    case SUNDAY -> "DOMINGO";
-                };
+        DayOfWeek dia = reserva.getData().getDayOfWeek();
 
-                List<Disponibilidade> intervalos = 
-                    disponibilidadeRepository.buscarIntervalosDisponiveis(
+        String diaSemana = switch (dia) {
+            case MONDAY -> "SEGUNDA_FEIRA";
+            case TUESDAY -> "TERCA_FEIRA";
+            case WEDNESDAY -> "QUARTA_FEIRA";
+            case THURSDAY -> "QUINTA_FEIRA";
+            case FRIDAY -> "SEXTA_FEIRA";
+            case SATURDAY -> "SABADO";
+            case SUNDAY -> "DOMINGO";
+        };
+
+        List<Disponibilidade> intervalos =
+                disponibilidadeRepository.buscarIntervalosDisponiveis(
                         reserva.getQuadra().getId(), diaSemana);
-                
-                boolean disponivel = intervalos.stream().anyMatch(d -> 
-                    !reserva.getHora_Inicio().isBefore(d.getHora_Inicio())
-                    && !reserva.getHora_Fim().isAfter(d.getHoraFim()));
 
-                if(!disponivel) {
-                    throw new IllegalArgumentException("Quadra não disponível nesse dia e horario.");
-                }    
+        boolean disponivel = intervalos.stream().anyMatch(d ->
+                !reserva.getHora_Inicio().isBefore(d.getHora_Inicio())
+                && !reserva.getHora_Fim().isAfter(d.getHoraFim()));
+
+        if (!disponivel) {
+            throw new IllegalArgumentException(
+                    "Quadra não disponível nesse dia e horário.");
+        }
     }
 
-    public java.util.List<Disponibilidade> listarDisponibilidades() {
-        return disponibilidadeRepository.findByFlAtivoTrueAndDisponivelTrue();
+    public List<Disponibilidade> listarDisponibilidades() {
+        return disponibilidadeRepository
+                .findByFlAtivoTrueAndDisponivelTrue();
+    }
+
+    private void validarAdministrador(Usuario usuario) {
+
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalArgumentException(
+                    "Usuário autenticado não informado.");
+        }
+
+        if (usuario.getPerfil() == null
+                || !"adm".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new IllegalArgumentException(
+                    "Somente administradores podem gerenciar disponibilidades.");
+        }
+    }
+
+    private Quadra buscarQuadraDoAdministrador(
+            Long quadraId,
+            Usuario usuario) {
+
+        if (quadraId == null) {
+            throw new IllegalArgumentException(
+                    "A quadra deve ser informada.");
+        }
+
+        Quadra quadra = quadraRepository.findById(quadraId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Quadra não encontrada."));
+
+        if (quadra.getArena() == null
+                || quadra.getArena().getAdministrador() == null
+                || !usuario.getId().equals(
+                        quadra.getArena().getAdministrador().getId())) {
+
+            throw new IllegalArgumentException(
+                    "Você não tem permissão para gerenciar "
+                    + "disponibilidades desta quadra.");
+        }
+
+        return quadra;
+    }
+
+    private void registrarLog(
+            Disponibilidade disponibilidade,
+            Usuario usuario,
+            String acao) {
+
+        LogDisponibilidade log = new LogDisponibilidade();
+        log.setAcao(acao);
+        log.setData_hora(LocalDateTime.now());
+        log.setUsuario(usuario);
+        log.setDisponibilidade(disponibilidade);
+
+        logDisponibilidadeRepository.save(log);
     }
 }

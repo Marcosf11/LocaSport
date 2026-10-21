@@ -8,6 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.FetchType;
 
 @Entity
 public class Arena {
@@ -33,6 +35,11 @@ public class Arena {
 
     @Column(name = "percentual_taxa_reserva", nullable = false, precision = 5, scale = 2)
     private BigDecimal percentualTaxaReserva = BigDecimal.ZERO;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "administrador_id")
+    @JsonIgnore
+    private Usuario administrador;
 
     public Arena() {
     }
@@ -94,10 +101,18 @@ public class Arena {
     }
 
     public BigDecimal getPercentualTaxaReserva() {
-    return percentualTaxaReserva;
+        return percentualTaxaReserva;
     }
 
     public void setPercentualTaxaReserva(BigDecimal percentualTaxaReserva) {
         this.percentualTaxaReserva = percentualTaxaReserva;
+    }
+
+    public Usuario getAdministrador() {
+        return administrador;
+    }
+    
+    public void setAdministrador(Usuario administrador) {
+        this.administrador = administrador;
     }
 }

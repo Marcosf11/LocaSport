@@ -1,209 +1,174 @@
+package com.locasport.LocaSport.controller;
 
-package com.locasport.LocaSport.Service;
-
-import com.locasport.LocaSport.model.LogUsuario;
+import com.locasport.LocaSport.Service.UsuarioService;
 import com.locasport.LocaSport.model.Usuario;
-import com.locasport.LocaSport.model.UsuarioStatus;
-import com.locasport.LocaSport.repository.LogUsuarioRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
-import com.locasport.LocaSport.repository.UsuarioStatusRepository;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
-@Service
-public class UsuarioService {
+@RestController
+@RequestMapping("/api/usuarios")
+public class UsuarioController {
 
+    private final UsuarioService usuarioService;
     private final UsuarioRepository usuarioRepository;
-    private final LogUsuarioRepository logUsuarioRepository;
-    private final ProtecaoDadosService protecaoDadosService;
-    private final UsuarioStatusRepository usuarioStatusRepository;
 
-    public UsuarioService(
-            UsuarioRepository usuarioRepository,
-            LogUsuarioRepository logUsuarioRepository,
-            ProtecaoDadosService protecaoDadosService,
-            UsuarioStatusRepository usuarioStatusRepository) {
-
+    public UsuarioController(
+            UsuarioService usuarioService,
+            UsuarioRepository usuarioRepository) {
+        this.usuarioService = usuarioService;
         this.usuarioRepository = usuarioRepository;
-        this.logUsuarioRepository = logUsuarioRepository;
-        this.protecaoDadosService = protecaoDadosService;
-        this.usuarioStatusRepository = usuarioStatusRepository;
     }
 
-    public List<Usuario> listarTodos() {
-        return usuarioRepository.findAll();
+    private Usuario obterUsuarioAutenticado(Jwt jwt) {
+        if (jwt == null || jwt.getSubject() == null) {
+            return null;
+        }
+
+        try {
+            Long id = Long.valueOf(jwt.getSubject());
+
+            return usuarioRepository.findById(id).orElse(null);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
-    public Usuario buscarporId(Long id) {
-        return usuarioRepository.findById(id).orElse(null);
+    private boolean ehAdministrador(Usuario usuario) {
+        return usuario != null
+                && usuario.getPerfil() != null
+                && usuario.getPerfil().equalsIgnoreCase("adm");
     }
 
-    @Transactional
-    public Usuario salvar(Usuario usuario, Usuario usuarioOrigem) {
+    @PostMapping
+    public ResponseEntity<?> cadastrar(
+            @RequestBody Usuario usuario) {
+        try {
+            // O cadastro público nunca pode escolher o próprio perfil.
+            usuario.setId(null);
+            usuario.setCpfIndice(null);
+            usuario.setStatus(null);
+            usuario.setPerfil("Cliente");
+
+            Usuario salvo = usuarioService.salvar(usuario, null);
+
+            return ResponseEntity.status(HttpStatus.CREATED).body(salvo);
+
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    @GetMapping
+    public ResponseEntity<?> listarTodos(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario autenticado = obterUsuarioAutenticado(jwt);
+
+        if (autenticado == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        if (!ehAdministrador(autenticado)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Apenas administradores podem listar todos os usuários.");
+        }
+
+        return ResponseEntity.ok(usuarioService.listarTodos());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> buscarPorId(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario autenticado = obterUsuarioAutenticado(jwt);
+
+        if (autenticado == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        if (!ehAdministrador(autenticado)
+                && !autenticado.getId().equals(id)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Você só pode consultar sua própria conta.");
+        }
+
+        Usuario usuario = usuarioService.buscarporId(id);
 
         if (usuario == null) {
-            throw new IllegalArgumentException(
-                    "Os dados do usuário são obrigatórios.");
+            return ResponseEntity.notFound().build();
         }
 
-        if (usuario.getSenha() == null
-                || usuario.getSenha().isBlank()) {
-            throw new IllegalArgumentException(
-                    "A senha é obrigatória.");
-        }
-
-        if (usuario.getCpf() == null
-                || usuario.getCpf().isBlank()) {
-            throw new IllegalArgumentException(
-                    "O CPF é obrigatório.");
-        }
-
-        String cpfIndice = protecaoDadosService.gerarIndiceCpf(
-                usuario.getCpf());
-
-        if (usuarioRepository.existsByCpfIndice(cpfIndice)) {
-            throw new IllegalArgumentException(
-                    "Já existe um usuário cadastrado com esse CPF.");
-        }
-
-        UsuarioStatus statusAtivo = usuarioStatusRepository
-                .findByDescricaoIgnoreCase("Ativo")
-                .orElseThrow(() -> new IllegalStateException(
-                        "O status 'Ativo' não está cadastrado no sistema."));
-
-        usuario.setCpfIndice(cpfIndice);
-        usuario.setCpf(
-                protecaoDadosService.criptografarCpf(usuario.getCpf()));
-        usuario.setSenha(
-                protecaoDadosService.hashSenha(usuario.getSenha()));
-        usuario.setStatus(statusAtivo);
-
-        if (usuarioOrigem == null) {
-            usuario.setPerfil("Cliente");
-        } else {
-            validarPerfil(usuario.getPerfil());
-        }
-
-        Usuario usuarioSalvo = usuarioRepository.save(usuario);
-
-        registrarLog(usuarioSalvo, usuarioOrigem, "Criacao");
-
-        return usuarioSalvo;
+        return ResponseEntity.ok(usuario);
     }
 
-    @Transactional
-    public Usuario atualizar(
-            Long id, Usuario dados, Usuario usuarioOrigem) {
+    @PutMapping("/{id}")
+    public ResponseEntity<?> atualizar(
+            @PathVariable Long id,
+            @RequestBody Usuario dados,
+            @AuthenticationPrincipal Jwt jwt) {
 
-        if (dados == null) {
-            throw new IllegalArgumentException(
-                    "Os dados do usuário são obrigatórios.");
+        Usuario autenticado = obterUsuarioAutenticado(jwt);
+
+        if (autenticado == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        Usuario existente = usuarioRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Usuário não encontrado."));
+        boolean administrador = ehAdministrador(autenticado);
+        boolean propriaConta = autenticado.getId().equals(id);
 
-        if (dados.getNome() != null) {
-            existente.setNome(dados.getNome());
+        if (!administrador && !propriaConta) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Você só pode atualizar sua própria conta.");
         }
 
-        if (dados.getEmail() != null) {
-            existente.setEmail(dados.getEmail());
+        // Cliente não pode alterar o próprio perfil ou status.
+        if (!administrador) {
+            dados.setPerfil(null);
+            dados.setStatus(null);
         }
 
-        if (dados.getPerfil() != null) {
-            validarPerfil(dados.getPerfil());
-            existente.setPerfil(dados.getPerfil());
-        }
+        try {
+            Usuario atualizado = usuarioService.atualizar(
+                    id, dados, autenticado);
 
-        if (dados.getStatus() != null) {
-            Long statusId = dados.getStatus().getId();
+            return ResponseEntity.ok(atualizado);
 
-            if (statusId == null) {
-                throw new IllegalArgumentException(
-                        "O ID do status é obrigatório.");
-            }
-
-            UsuarioStatus status = usuarioStatusRepository
-                    .findById(statusId)
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "Status de usuário não encontrado."));
-
-            existente.setStatus(status);
-        }
-
-        if (dados.getCpf() != null
-                && !dados.getCpf().isBlank()) {
-
-            String novoIndice = protecaoDadosService.gerarIndiceCpf(
-                    dados.getCpf());
-
-            Optional<Usuario> usuarioComCpf =
-                    usuarioRepository.findByCpfIndice(novoIndice);
-
-            if (usuarioComCpf.isPresent()
-                    && !usuarioComCpf.get().getId().equals(id)) {
-                throw new IllegalArgumentException(
-                        "Esse CPF já está cadastrado em outra conta.");
-            }
-
-            existente.setCpfIndice(novoIndice);
-            existente.setCpf(
-                    protecaoDadosService.criptografarCpf(dados.getCpf()));
-        }
-
-        if (dados.getSenha() != null
-                && !dados.getSenha().isBlank()) {
-            existente.setSenha(
-                    protecaoDadosService.hashSenha(dados.getSenha()));
-        }
-
-        Usuario usuarioAtualizado = usuarioRepository.save(existente);
-
-        registrarLog(usuarioAtualizado, usuarioOrigem, "Atualizacao");
-
-        return usuarioAtualizado;
-    }
-
-    @Transactional
-    public void excluir(Long id, Usuario usuarioOrigem) {
-
-        Usuario usuario = usuarioRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Usuário não encontrado."));
-
-        registrarLog(usuario, usuarioOrigem, "Exclusao");
-
-        usuarioRepository.delete(usuario);
-    }
-
-    private void validarPerfil(String perfil) {
-
-        if (perfil == null
-                || (!perfil.equalsIgnoreCase("Cliente")
-                && !perfil.equalsIgnoreCase("adm"))) {
-            throw new IllegalArgumentException(
-                    "Perfil inválido. Use Cliente ou adm.");
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
 
-    private void registrarLog(
-            Usuario usuario,
-            Usuario usuarioOrigem,
-            String acao) {
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> excluir(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
 
-        LogUsuario log = new LogUsuario();
-        log.setAcao(acao);
-        log.setData_hora(LocalDateTime.now());
-        log.setUsuario(usuario);
-        log.setUsuarioOrigem(usuarioOrigem);
+        Usuario autenticado = obterUsuarioAutenticado(jwt);
 
-        logUsuarioRepository.save(log);
+        if (autenticado == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        if (!ehAdministrador(autenticado)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Apenas administradores podem excluir usuários.");
+        }
+
+        try {
+            usuarioService.excluir(id, autenticado);
+
+            return ResponseEntity.noContent().build();
+
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 }

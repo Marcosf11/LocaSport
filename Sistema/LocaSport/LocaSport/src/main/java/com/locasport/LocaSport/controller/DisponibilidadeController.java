@@ -4,17 +4,14 @@ import com.locasport.LocaSport.Service.DisponibilidadeService;
 import com.locasport.LocaSport.model.Disponibilidade;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
+
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class DisponibilidadeController {
@@ -30,42 +27,94 @@ public class DisponibilidadeController {
         this.usuarioRepository = usuarioRepository;
     }
 
-    @PostMapping("/disponibilidades/usuario/{usuarioId}")
+    @PostMapping("/disponibilidades")
     public Disponibilidade criar(
             @RequestBody Disponibilidade disponibilidade,
-            @PathVariable Long usuarioId) {
+            @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow();
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        return disponibilidadeService.salvar(disponibilidade, usuario);
+        try {
+            return disponibilidadeService.salvar(disponibilidade, usuario);
+        } catch (IllegalArgumentException e) {
+            throw tratarErro(e);
+        }
     }
 
-    @PutMapping("/{id}/usuario/{usuarioId}")
-    public Disponibilidade atualizar(@PathVariable Long id, @PathVariable Long usuarioId, @RequestBody  Disponibilidade disponibilidade) {
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-            .orElseThrow(() -> 
-                new RuntimeException("Usuário não encontrado"));
-        
-        return disponibilidadeService.atualizar(id, disponibilidade, usuario);        
+    @PutMapping("/disponibilidades/{id}")
+    public Disponibilidade atualizar(
+            @PathVariable Long id,
+            @RequestBody Disponibilidade disponibilidade,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        try {
+            return disponibilidadeService.atualizar(
+                    id, disponibilidade, usuario);
+        } catch (IllegalArgumentException e) {
+            throw tratarErro(e);
+        }
     }
 
-    @DeleteMapping("/{id}/usuario/{usuarioId}")
+    @DeleteMapping("/disponibilidades/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void excluir(@PathVariable Long id,
-        @PathVariable Long usuarioId) {
+    public void excluir(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
 
-            Usuario usuario = usuarioRepository.findById(usuarioId)
-                    .orElseThrow(() ->
-                            new RuntimeException("Usuário não encontrado"));
-        
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        try {
             disponibilidadeService.excluir(id, usuario);
+        } catch (IllegalArgumentException e) {
+            throw tratarErro(e);
+        }
+    }
+
+    @GetMapping("/disponiveis")
+    public List<Disponibilidade> listarDisponiveis() {
+        return disponibilidadeService.listarDisponibilidades();
+    }
+
+    private Usuario buscarUsuarioAutenticado(Jwt jwt) {
+
+        if (jwt == null || jwt.getSubject() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Usuário não autenticado.");
         }
 
-    
-@GetMapping("/disponiveis")
-public List<Disponibilidade> listarDisponiveis() {
-    return disponibilidadeService.listarDisponibilidades();
-}
-    
+        final Long usuarioId;
+
+        try {
+            usuarioId = Long.valueOf(jwt.getSubject());
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Token de autenticação inválido.");
+        }
+
+        return usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Usuário autenticado não encontrado."));
+    }
+
+    private ResponseStatusException tratarErro(
+            IllegalArgumentException e) {
+
+        String mensagem = e.getMessage();
+
+        if (mensagem != null
+                && (mensagem.startsWith("Somente administradores")
+                || mensagem.startsWith("Você não tem permissão"))) {
+
+            return new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, mensagem);
+        }
+
+        return new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, mensagem);
+    }
 }
