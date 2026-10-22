@@ -25,79 +25,81 @@ import java.util.Base64;
 @Configuration
 public class SecurityConfig {
 
-    @Value("${JWT_SECRET:}")
-    private String jwtSecret;
+        @Value("${jwt.secret}")
+        private String jwtSecret;
 
-    @Bean
-    public SecretKey jwtSecretKey() {
-        if (jwtSecret == null || jwtSecret.isBlank()) {
-            throw new IllegalStateException(
-                    "A variável JWT_SECRET não foi configurada."
-            );
+        @Bean
+        public SecretKey jwtSecretKey() {
+                if (jwtSecret == null || jwtSecret.isBlank()) {
+                        throw new IllegalStateException(
+                                        "A variável JWT_SECRET não foi configurada.");
+                }
+
+                byte[] chave;
+
+                try {
+                        chave = Base64.getDecoder().decode(jwtSecret);
+                } catch (IllegalArgumentException e) {
+                        throw new IllegalStateException(
+                                        "JWT_SECRET deve estar codificada em Base64.", e);
+                }
+
+                if (chave.length != 32) {
+                        throw new IllegalStateException(
+                                        "JWT_SECRET deve representar exatamente 32 bytes.");
+                }
+
+                return new SecretKeySpec(chave, "HmacSHA256");
         }
 
-        byte[] chave;
-
-        try {
-            chave = Base64.getDecoder().decode(jwtSecret);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException(
-                    "JWT_SECRET deve estar codificada em Base64.", e
-            );
+        @Bean
+        public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
+                return new NimbusJwtEncoder(
+                                new ImmutableSecret<>(jwtSecretKey));
         }
 
-        if (chave.length != 32) {
-            throw new IllegalStateException(
-                    "JWT_SECRET deve representar exatamente 32 bytes."
-            );
+        @Bean
+        public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
+                return NimbusJwtDecoder
+                                .withSecretKey(jwtSecretKey)
+                                .macAlgorithm(MacAlgorithm.HS256)
+                                .build();
         }
 
-        return new SecretKeySpec(chave, "HmacSHA256");
-    }
+        @Bean
+        public SecurityFilterChain securityFilterChain(
+                        HttpSecurity http,
+                        UsuarioAtivoFilter usuarioAtivoFilter) throws Exception {
 
-    @Bean
-    public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
-        return new NimbusJwtEncoder(
-                new ImmutableSecret<>(jwtSecretKey)
-        );
-    }
+                http
+                                .csrf(csrf -> csrf.disable())
+                                .sessionManagement(session -> session
+                                                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-    @Bean
-    public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
-        return NimbusJwtDecoder
-                .withSecretKey(jwtSecretKey)
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
-    }
+                                .authorizeHttpRequests(auth -> auth
+                                                .requestMatchers(
+                                                                org.springframework.http.HttpMethod.POST,
+                                                                "/auth/login",
+                                                                "/api/usuarios",
+                                                                "/api/webhooks/mercado-pago")
+                                                .permitAll()
+                                                .requestMatchers(
+                                                                "/swagger-ui.html",
+                                                                "/swagger-ui/**",
+                                                                "/v3/api-docs",
+                                                                "/v3/api-docs/**")
+                                                .permitAll()
+                                                .requestMatchers(
+                                                                org.springframework.http.HttpMethod.GET,
+                                                                "/")
+                                                .permitAll()
+                                                .anyRequest().authenticated())
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http,
-            UsuarioAtivoFilter usuarioAtivoFilter
-    ) throws Exception {
+                                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+                                .addFilterAfter(
+                                                usuarioAtivoFilter,
+                                                BearerTokenAuthenticationFilter.class);
 
-        http
-            .csrf(csrf -> csrf.disable())
-            .sessionManagement(session -> session
-                .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-            )
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers(
-                    org.springframework.http.HttpMethod.POST,
-                    "/auth/login",
-                    "/usuarios",
-                    "/api/webhooks/mercado-pago"
-                ).permitAll()
-                .anyRequest().authenticated()
-            )
-            .oauth2ResourceServer(oauth2 ->
-                oauth2.jwt(Customizer.withDefaults())
-            )
-            .addFilterAfter(
-                usuarioAtivoFilter,
-                BearerTokenAuthenticationFilter.class
-            );
-
-        return http.build();
-    }
+                return http.build();
+        }
 }

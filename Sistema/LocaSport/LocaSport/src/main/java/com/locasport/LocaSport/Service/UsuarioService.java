@@ -1,10 +1,11 @@
+
 package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.model.LogUsuario;
 import com.locasport.LocaSport.model.Usuario;
+import com.locasport.LocaSport.model.UsuarioStatus;
 import com.locasport.LocaSport.repository.LogUsuarioRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
-import com.locasport.LocaSport.model.UsuarioStatus;
 import com.locasport.LocaSport.repository.UsuarioStatusRepository;
 
 import org.springframework.stereotype.Service;
@@ -52,8 +53,88 @@ public class UsuarioService {
             throw new IllegalArgumentException("A senha é obrigatória.");
         }
 
-        String cpfIndice = protecaoDadosService.gerarIndiceCpf(
-                usuario.getCpf());
+        if (usuarioOrigem == null) {
+            // Cadastro público: sempre Cliente.
+            usuario.setPerfil("Cliente");
+        } else {
+            Usuario origem = buscarAdministradorAutorizado(usuarioOrigem);
+
+            if (!"Administrador".equalsIgnoreCase(origem.getPerfil())) {
+                throw new IllegalStateException(
+                        "Somente um Administrador pode cadastrar usuários com privilégios administrativos.");
+            }
+
+            if (usuario.getPerfil() == null
+                    || usuario.getPerfil().isBlank()) {
+                usuario.setPerfil("Cliente");
+            }
+        }
+
+        prepararNovoUsuario(usuario);
+
+        Usuario salvo = usuarioRepository.save(usuario);
+        registrarLog(salvo, usuarioOrigem, "Criacao");
+
+        return salvo;
+    }
+
+    @Transactional
+    public Usuario salvarAdministrador(
+            Usuario usuario,
+            Usuario usuarioOrigem) {
+
+        Usuario administrador = buscarAdministradorAutorizado(usuarioOrigem);
+
+        if (usuario == null) {
+            throw new IllegalArgumentException(
+                    "Os dados do usuário são obrigatórios.");
+        }
+
+        usuario.setId(null);
+        usuario.setCpfIndice(null);
+        usuario.setStatus(null);
+        usuario.setPerfil("Administrador");
+
+        prepararNovoUsuario(usuario);
+
+        Usuario salvo = usuarioRepository.save(usuario);
+        registrarLog(salvo, administrador, "Criacao");
+
+        return salvo;
+    }
+
+    private Usuario buscarAdministradorAutorizado(Usuario usuarioOrigem) {
+        if (usuarioOrigem == null || usuarioOrigem.getId() == null) {
+            throw new IllegalStateException(
+                    "É necessário um administrador autenticado.");
+        }
+
+        Usuario administrador = usuarioRepository
+                .findById(usuarioOrigem.getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Usuário autenticado não encontrado."));
+
+        if (administrador.getPerfil() == null
+                || !"Administrador".equalsIgnoreCase(
+                        administrador.getPerfil())) {
+            throw new IllegalStateException(
+                    "Somente um Administrador pode executar esta operação.");
+        }
+
+        return administrador;
+    }
+
+    private void prepararNovoUsuario(Usuario usuario) {
+        if (usuario.getSenha() == null || usuario.getSenha().isBlank()) {
+            throw new IllegalArgumentException("A senha é obrigatória.");
+        }
+
+        if (usuario.getCpf() == null || usuario.getCpf().isBlank()) {
+            throw new IllegalArgumentException("O CPF é obrigatório.");
+        }
+
+        String cpfIndice =
+                protecaoDadosService.gerarIndiceCpf(usuario.getCpf());
 
         if (usuarioRepository.existsByCpfIndice(cpfIndice)) {
             throw new IllegalArgumentException(
@@ -72,22 +153,13 @@ public class UsuarioService {
                         "O status 'Ativo' não está cadastrado no sistema."));
 
         usuario.setStatus(statusAtivo);
-
-        if (usuarioOrigem == null) {
-            usuario.setPerfil("Cliente");
-        }
-
-        Usuario usuarioSalvo = usuarioRepository.save(usuario);
-
-        registrarLog(
-                usuarioSalvo, usuarioOrigem, "Criacao");
-
-        return usuarioSalvo;
     }
 
     @Transactional
     public Usuario atualizar(
-            Long id, Usuario dados, Usuario usuarioOrigem) {
+            Long id,
+            Usuario dados,
+            Usuario usuarioOrigem) {
 
         if (dados == null) {
             throw new IllegalArgumentException(
@@ -98,6 +170,27 @@ public class UsuarioService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Usuário não encontrado."));
 
+        boolean administrador = false;
+
+        if (usuarioOrigem != null && usuarioOrigem.getId() != null) {
+            Usuario origem = usuarioRepository
+                    .findById(usuarioOrigem.getId())
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Usuário autenticado não encontrado."));
+
+            administrador = origem.getPerfil() != null
+                    && "Administrador".equalsIgnoreCase(origem.getPerfil());
+
+            if (!administrador
+                    && !origem.getId().equals(id)) {
+                throw new IllegalStateException(
+                        "Você só pode atualizar sua própria conta.");
+            }
+        } else {
+            throw new IllegalStateException(
+                    "É necessário estar autenticado para atualizar a conta.");
+        }
+
         if (dados.getNome() != null) {
             existente.setNome(dados.getNome());
         }
@@ -106,19 +199,22 @@ public class UsuarioService {
             existente.setEmail(dados.getEmail());
         }
 
-        if (dados.getPerfil() != null) {
-            existente.setPerfil(dados.getPerfil());
-        }
+        if (administrador) {
+            if (dados.getPerfil() != null) {
+                existente.setPerfil(dados.getPerfil());
+            }
 
-        if (dados.getStatus() != null) {
-            existente.setStatus(dados.getStatus());
+            if (dados.getStatus() != null) {
+                existente.setStatus(dados.getStatus());
+            }
         }
 
         if (dados.getCpf() != null && !dados.getCpf().isBlank()) {
-            String novoIndice = protecaoDadosService.gerarIndiceCpf(
-                    dados.getCpf());
+            String novoIndice =
+                    protecaoDadosService.gerarIndiceCpf(dados.getCpf());
 
-            Optional<Usuario> usuarioComCpf = usuarioRepository.findByCpfIndice(novoIndice);
+            Optional<Usuario> usuarioComCpf =
+                    usuarioRepository.findByCpfIndice(novoIndice);
 
             if (usuarioComCpf.isPresent()
                     && !usuarioComCpf.get().getId().equals(id)) {
@@ -136,23 +232,21 @@ public class UsuarioService {
                     protecaoDadosService.hashSenha(dados.getSenha()));
         }
 
-        Usuario usuarioAtualizado = usuarioRepository.save(existente);
+        Usuario atualizado = usuarioRepository.save(existente);
+        registrarLog(atualizado, usuarioOrigem, "Atualizacao");
 
-        registrarLog(
-                usuarioAtualizado, usuarioOrigem, "Atualizacao");
-
-        return usuarioAtualizado;
+        return atualizado;
     }
 
     @Transactional
     public void excluir(Long id, Usuario usuarioOrigem) {
+        Usuario administrador = buscarAdministradorAutorizado(usuarioOrigem);
 
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Usuário não encontrado."));
 
-        registrarLog(usuario, usuarioOrigem, "Exclusao");
-
+        registrarLog(usuario, administrador, "Exclusao");
         usuarioRepository.delete(usuario);
     }
 

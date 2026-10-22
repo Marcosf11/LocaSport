@@ -11,7 +11,7 @@ public interface DisponibilidadeRepository extends JpaRepository<Disponibilidade
     @Query("""
             SELECT d FROM Disponibilidade d
             WHERE d.quadra.id = :quadraId
-                AND LOWER(d.dia_semana) = LOWER(:diaSemana)
+                AND LOWER(d.Dia_semana) = LOWER(:diaSemana)
                 AND d.flAtivo = true
                 AND d.disponivel = true """)
             

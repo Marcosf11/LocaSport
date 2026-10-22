@@ -20,8 +20,7 @@ public class ProtecaoDadosService {
     private static final int TAMANHO_TAG = 128;
 
     private final SecureRandom random = new SecureRandom();
-    private final BCryptPasswordEncoder passwordEncoder =
-            new BCryptPasswordEncoder();
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     @Value("${CPF_ENCRYPTION_KEY:}")
     private String chaveCriptografia;
@@ -114,6 +113,7 @@ public class ProtecaoDadosService {
             return resultado.toString();
 
         } catch (Exception e) {
+            e.printStackTrace();
             throw new IllegalStateException(
                     "Não foi possível gerar o índice do CPF.", e);
         }

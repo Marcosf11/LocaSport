@@ -56,7 +56,7 @@ public class ArenaController {
                         "Usuário autenticado não encontrado."));
 
         if (usuario.getPerfil() == null
-                || !"adm".equalsIgnoreCase(usuario.getPerfil())) {
+        || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Somente administradores podem cadastrar arenas.");
