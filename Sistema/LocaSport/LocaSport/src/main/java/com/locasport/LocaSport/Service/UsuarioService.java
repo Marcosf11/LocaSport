@@ -133,8 +133,7 @@ public class UsuarioService {
             throw new IllegalArgumentException("O CPF é obrigatório.");
         }
 
-        String cpfIndice =
-                protecaoDadosService.gerarIndiceCpf(usuario.getCpf());
+        String cpfIndice = protecaoDadosService.gerarIndiceCpf(usuario.getCpf());
 
         if (usuarioRepository.existsByCpfIndice(cpfIndice)) {
             throw new IllegalArgumentException(
@@ -210,11 +209,9 @@ public class UsuarioService {
         }
 
         if (dados.getCpf() != null && !dados.getCpf().isBlank()) {
-            String novoIndice =
-                    protecaoDadosService.gerarIndiceCpf(dados.getCpf());
+            String novoIndice = protecaoDadosService.gerarIndiceCpf(dados.getCpf());
 
-            Optional<Usuario> usuarioComCpf =
-                    usuarioRepository.findByCpfIndice(novoIndice);
+            Optional<Usuario> usuarioComCpf = usuarioRepository.findByCpfIndice(novoIndice);
 
             if (usuarioComCpf.isPresent()
                     && !usuarioComCpf.get().getId().equals(id)) {
@@ -261,6 +258,15 @@ public class UsuarioService {
         log.setUsuario(usuario);
         log.setUsuarioOrigem(usuarioOrigem);
 
+        if (usuario != null) {
+            Usuario usuarioSalvo = usuarioRepository.findById(usuario.getId())
+                    .orElse(usuario);
+
+            log.setNomeUsuario(usuarioSalvo.getNome());
+            log.setEmailUsuario(usuarioSalvo.getEmail());
+        }
+
         logUsuarioRepository.save(log);
     }
+
 }
