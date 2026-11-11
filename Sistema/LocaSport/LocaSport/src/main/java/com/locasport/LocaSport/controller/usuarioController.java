@@ -10,6 +10,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import com.locasport.LocaSport.dto.CadastroRequest;
+import com.locasport.LocaSport.dto.UsuarioResponse;
 
 @RestController
 @RequestMapping("/api/usuarios")
@@ -46,8 +48,17 @@ public class UsuarioController {
 
     // Cadastro público: o perfil sempre será Cliente.
     @PostMapping
-    public ResponseEntity<?> cadastrar(@RequestBody Usuario usuario) {
+    public ResponseEntity<?> cadastrar(@RequestBody CadastroRequest dados) {
         try {
+            validarConfirmacaoSenha(dados);
+            validarCamposObrigatorios(dados);
+
+            Usuario usuario = new Usuario();
+            usuario.setNome(dados.nome());
+            usuario.setEmail(dados.email());
+            usuario.setCpf(dados.cpf());
+            usuario.setSenha(dados.senha());
+
             usuario.setId(null);
             usuario.setCpfIndice(null);
             usuario.setStatus(null);
@@ -55,7 +66,8 @@ public class UsuarioController {
 
             Usuario salvo = usuarioService.salvar(usuario, null);
 
-            return ResponseEntity.status(HttpStatus.CREATED).body(salvo);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(converterParaResponse(salvo));
 
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -79,7 +91,11 @@ public class UsuarioController {
                     .body("Apenas administradores podem listar todos os usuários.");
         }
 
-        return ResponseEntity.ok(usuarioService.listarTodos());
+        return ResponseEntity.ok(
+                usuarioService.listarTodos()
+                        .stream()
+                        .map(this::converterParaResponse)
+                        .toList());
     }
 
     // Administradores podem consultar qualquer usuário.
@@ -108,7 +124,7 @@ public class UsuarioController {
             return ResponseEntity.notFound().build();
         }
 
-        return ResponseEntity.ok(usuario);
+        return ResponseEntity.ok(converterParaResponse(usuario));
     }
 
     // Usuários podem atualizar a própria conta.
@@ -140,10 +156,9 @@ public class UsuarioController {
         }
 
         try {
-            Usuario atualizado =
-                    usuarioService.atualizar(id, dados, autenticado);
+            Usuario atualizado = usuarioService.atualizar(id, dados, autenticado);
 
-            return ResponseEntity.ok(atualizado);
+            return ResponseEntity.ok(converterParaResponse(atualizado));
 
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -188,7 +203,7 @@ public class UsuarioController {
     // Somente um administrador existente pode cadastrar outro.
     @PostMapping("/administrador")
     public ResponseEntity<?> cadastrarAdministrador(
-            @RequestBody Usuario usuario,
+            @RequestBody CadastroRequest dados,
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario autenticado = obterUsuarioAutenticado(jwt);
@@ -204,6 +219,15 @@ public class UsuarioController {
         }
 
         try {
+            validarCamposObrigatorios(dados);
+            validarConfirmacaoSenha(dados);
+
+            Usuario usuario = new Usuario();
+            usuario.setNome(dados.nome());
+            usuario.setEmail(dados.email());
+            usuario.setCpf(dados.cpf());
+            usuario.setSenha(dados.senha());
+
             usuario.setId(null);
             usuario.setCpfIndice(null);
             usuario.setStatus(null);
@@ -212,7 +236,8 @@ public class UsuarioController {
             Usuario salvo = usuarioService.salvarAdministrador(
                     usuario, autenticado);
 
-            return ResponseEntity.status(HttpStatus.CREATED).body(salvo);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(converterParaResponse(salvo));
 
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -222,4 +247,37 @@ public class UsuarioController {
                     .body(e.getMessage());
         }
     }
+
+    private void validarConfirmacaoSenha(CadastroRequest dados) {
+        if (dados.senha() == null || dados.confirmarSenha() == null
+                || !dados.senha().equals(dados.confirmarSenha())) {
+            throw new IllegalArgumentException(
+                    "A senha e a confirmação de senha não coincidem.");
+        }
+    }
+
+    private void validarCamposObrigatorios(CadastroRequest dados) {
+        if (dados == null
+                || dados.nome() == null || dados.nome().isBlank()
+                || dados.email() == null || dados.email().isBlank()
+                || dados.cpf() == null || dados.cpf().isBlank()
+                || dados.senha() == null || dados.senha().isBlank()
+                || dados.confirmarSenha() == null || dados.confirmarSenha().isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "Todos os campos do cadastro são obrigatórios.");
+        }
+    }
+
+    private UsuarioResponse converterParaResponse(Usuario usuario) {
+        return new UsuarioResponse(
+                usuario.getId(),
+                usuario.getNome(),
+                usuario.getEmail(),
+                usuario.getPerfil(),
+                usuario.getStatus() != null
+                        ? usuario.getStatus().getDescricao()
+                        : null);
+    }
+
 }

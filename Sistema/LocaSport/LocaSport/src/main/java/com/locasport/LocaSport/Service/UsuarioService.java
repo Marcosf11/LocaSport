@@ -124,16 +124,86 @@ public class UsuarioService {
         return administrador;
     }
 
+    private String validarCpf(String cpf) {
+        if (cpf == null || cpf.isBlank()) {
+            throw new IllegalAccessException("O CPF é obrigatório.");
+        }
+
+        cpf = cpf.replaceAll("\\D", "");
+
+        if(cpf.length() != 11) {
+            throw new IllegalAccessException("O CPF deve conter 11 números.");
+        }
+
+        if(cpf.matches("(\\d) \\1{10}")) {
+            throw new IllegalArgumentException("CPF inválido")
+        }
+
+        int soma = 0;
+
+        for (int i = 0; i < 9; i++) {
+            soma += Character.getNumericValue(cpf.charAt(i)) * (10 - i);
+        }
+
+        int resto = (soma * 10) % 11;
+    int primeiroDigito = (resto == 10) ? 0 : resto;
+
+    if (primeiroDigito != Character.getNumericValue(cpf.charAt(9))) {
+        throw new IllegalArgumentException("CPF inválido.");
+    }
+
+    soma = 0;
+
+    // Calcula o segundo dígito verificador
+    for (int i = 0; i < 10; i++) {
+        soma += Character.getNumericValue(cpf.charAt(i)) * (11 - i);
+    }
+
+    resto = (soma * 10) % 11;
+    int segundoDigito = (resto == 10) ? 0 : resto;
+
+    if (segundoDigito != Character.getNumericValue(cpf.charAt(10))) {
+        throw new IllegalArgumentException("CPF inválido.");
+    }
+
+    return cpf;
+
+    }
+
+    private void validarSenha(String senha) {
+        if (senha == null || senha.length() < 8) {
+            throw new IllegalArgumentException(
+                    "A senha deve ter no mínimo 8 caracteres.");
+        }
+
+        if (!senha.matches(".*[A-Z].*")) {
+            throw new IllegalArgumentException(
+                    "A senha deve possuir pelo menos uma letra maiúscula.");
+        }
+
+        if (!senha.matches(".*[a-z].*")) {
+            throw new IllegalArgumentException(
+                    "A senha deve conter pelo menos uma letra minúscula.");
+        }
+
+        if (!senha.matches(".*[0-9].*")) {
+            throw new IllegalArgumentException(
+                    "A senha deve conter pelo menos um número.");
+        }
+
+        if (!senha.matches(".*[^a-zA-Z0-9].*")) {
+            throw new IllegalArgumentException(
+                    "A senha deve conter pelo menos um caractere especial.");
+        }
+    }
+
     private void prepararNovoUsuario(Usuario usuario) {
-        if (usuario.getSenha() == null || usuario.getSenha().isBlank()) {
-            throw new IllegalArgumentException("A senha é obrigatória.");
-        }
+        validarSenha(usuario.getSenha());
 
-        if (usuario.getCpf() == null || usuario.getCpf().isBlank()) {
-            throw new IllegalArgumentException("O CPF é obrigatório.");
-        }
+        String cpfValidado = validarCpf(usuario.getCpf());
+        usuario.setCpf(cpfValidado);
 
-        String cpfIndice = protecaoDadosService.gerarIndiceCpf(usuario.getCpf());
+        String cpfIndice = protecaoDadosService.gerarIndiceCpf(cpfValidado);
 
         if (usuarioRepository.existsByCpfIndice(cpfIndice)) {
             throw new IllegalArgumentException(
@@ -142,7 +212,7 @@ public class UsuarioService {
 
         usuario.setCpfIndice(cpfIndice);
         usuario.setCpf(
-                protecaoDadosService.criptografarCpf(usuario.getCpf()));
+                protecaoDadosService.criptografarCpf(cpfValidado));
         usuario.setSenha(
                 protecaoDadosService.hashSenha(usuario.getSenha()));
 
@@ -200,7 +270,17 @@ public class UsuarioService {
 
         if (administrador) {
             if (dados.getPerfil() != null) {
-                existente.setPerfil(dados.getPerfil());
+
+                if (!"Cliente".equalsIgnoreCase(dados.getPerfil())
+                        && !"Administrador".equalsIgnoreCase(dados.getPerfil())) {
+                    throw new IllegalArgumentException(
+                            "Perfil inválido. Utilize Cliente ou Administrador.");
+                }
+
+                existente.setPerfil(
+                        dados.getPerfil().equalsIgnoreCase("Cliente")
+                                ? "Cliente"
+                                : "Administrador");
             }
 
             if (dados.getStatus() != null) {
@@ -209,7 +289,11 @@ public class UsuarioService {
         }
 
         if (dados.getCpf() != null && !dados.getCpf().isBlank()) {
-            String novoIndice = protecaoDadosService.gerarIndiceCpf(dados.getCpf());
+
+            String cpfValidado = validarCpf(dados.getCpf());
+
+            String novoIndice = protecaoDadosService
+                    .gerarIndiceCpf(cpfValidado);
 
             Optional<Usuario> usuarioComCpf = usuarioRepository.findByCpfIndice(novoIndice);
 
@@ -221,10 +305,13 @@ public class UsuarioService {
 
             existente.setCpfIndice(novoIndice);
             existente.setCpf(
-                    protecaoDadosService.criptografarCpf(dados.getCpf()));
+                    protecaoDadosService.criptografarCpf(cpfValidado));
         }
 
         if (dados.getSenha() != null && !dados.getSenha().isBlank()) {
+
+            validarSenha(dados.getSenha());
+
             existente.setSenha(
                     protecaoDadosService.hashSenha(dados.getSenha()));
         }
