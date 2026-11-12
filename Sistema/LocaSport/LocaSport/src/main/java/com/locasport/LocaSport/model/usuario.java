@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.FetchType;
+import java.time.LocalDateTime;
 
 @Entity
 public class Usuario {
@@ -23,6 +24,14 @@ public class Usuario {
     private String nome;
 
     private String email;
+
+    @JsonIgnore 
+    @Column(name = "tentativas_login", nullable = false)
+    private Integer tentativasLogin = 0;
+
+    @JsonIgnore 
+    @Column(name = "bloqueado_ate")
+    private LocalDateTime bloqueadoAte;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String senha;
@@ -124,5 +133,21 @@ public class Usuario {
 
     public void setAdministrador(Usuario administrador) {
         this.administrador = administrador;
+    }
+
+    public int getTentativasLogin() {
+        return tentativasLogin;
+    }
+    
+    public void setTentativasLogin(int tentativasLogin) {
+        this.tentativasLogin = tentativasLogin;
+    }
+    
+    public LocalDateTime getBloqueadoAte() {
+        return bloqueadoAte;
+    }
+    
+    public void setBloqueadoAte(LocalDateTime bloqueadoAte) {
+        this.bloqueadoAte = bloqueadoAte;
     }
 }

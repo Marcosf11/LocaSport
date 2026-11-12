@@ -170,6 +170,14 @@ public class UsuarioService {
 
     }
 
+    private void validarEmail(String email) {
+        if (email == null || email.isBlank()
+                || !email.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
+            throw new IllegalArgumentException(
+                    "Informe um endereço de e-mail válido.");
+        }
+    }
+
     private void validarSenha(String senha) {
         if (senha == null || senha.length() < 8) {
             throw new IllegalArgumentException(
@@ -199,8 +207,14 @@ public class UsuarioService {
 
     private void prepararNovoUsuario(Usuario usuario) {
         validarSenha(usuario.getSenha());
-
         String cpfValidado = validarCpf(usuario.getCpf());
+        validarEmail(usuario.getEmail());
+
+        if (usuarioRepository.existsByEmail(usuario.getEmail())) {
+            throw new IllegalArgumentException(
+                    "Já existe um usuário cadastrado com esse e-mail.");
+        }
+
         usuario.setCpf(cpfValidado);
 
         String cpfIndice = protecaoDadosService.gerarIndiceCpf(cpfValidado);
@@ -265,6 +279,14 @@ public class UsuarioService {
         }
 
         if (dados.getEmail() != null) {
+            validarEmail(dados.getEmail());
+
+            if (usuarioRepository.existsByEmailAndIdNot(
+                    dados.getEmail(), id)) {
+                throw new IllegalArgumentException(
+                        "Esse e-mail já está cadastrado em outra conta.");
+            }
+
             existente.setEmail(dados.getEmail());
         }
 
