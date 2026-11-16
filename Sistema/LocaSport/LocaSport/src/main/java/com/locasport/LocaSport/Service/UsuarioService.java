@@ -131,11 +131,11 @@ public class UsuarioService {
 
         cpf = cpf.replaceAll("\\D", "");
 
-        if(cpf.length() != 11) {
+        if (cpf.length() != 11) {
             throw new IllegalArgumentException("O CPF deve conter 11 números.");
         }
 
-        if(cpf.matches("(\\d) \\1{10}")) {
+        if (cpf.matches("(\\d) \\1{10}")) {
             throw new IllegalArgumentException("CPF inválido");
         }
 
@@ -146,27 +146,27 @@ public class UsuarioService {
         }
 
         int resto = (soma * 10) % 11;
-    int primeiroDigito = (resto == 10) ? 0 : resto;
+        int primeiroDigito = (resto == 10) ? 0 : resto;
 
-    if (primeiroDigito != Character.getNumericValue(cpf.charAt(9))) {
-        throw new IllegalArgumentException("CPF inválido.");
-    }
+        if (primeiroDigito != Character.getNumericValue(cpf.charAt(9))) {
+            throw new IllegalArgumentException("CPF inválido.");
+        }
 
-    soma = 0;
+        soma = 0;
 
-    // Calcula o segundo dígito verificador
-    for (int i = 0; i < 10; i++) {
-        soma += Character.getNumericValue(cpf.charAt(i)) * (11 - i);
-    }
+        // Calcula o segundo dígito verificador
+        for (int i = 0; i < 10; i++) {
+            soma += Character.getNumericValue(cpf.charAt(i)) * (11 - i);
+        }
 
-    resto = (soma * 10) % 11;
-    int segundoDigito = (resto == 10) ? 0 : resto;
+        resto = (soma * 10) % 11;
+        int segundoDigito = (resto == 10) ? 0 : resto;
 
-    if (segundoDigito != Character.getNumericValue(cpf.charAt(10))) {
-        throw new IllegalArgumentException("CPF inválido.");
-    }
+        if (segundoDigito != Character.getNumericValue(cpf.charAt(10))) {
+            throw new IllegalArgumentException("CPF inválido.");
+        }
 
-    return cpf;
+        return cpf;
 
     }
 
@@ -356,10 +356,8 @@ public class UsuarioService {
         usuarioRepository.delete(usuario);
     }
 
-    private void registrarLog(
-            Usuario usuario,
-            Usuario usuarioOrigem,
-            String acao) {
+    private void registrarLog(Usuario usuario, Usuario usuarioOrigem, String acao) {
+        System.out.println("=== INICIANDO REGISTRO DE LOG ===");
 
         LogUsuario log = new LogUsuario();
         log.setAcao(acao);
@@ -368,14 +366,12 @@ public class UsuarioService {
         log.setUsuarioOrigem(usuarioOrigem);
 
         if (usuario != null) {
-            Usuario usuarioSalvo = usuarioRepository.findById(usuario.getId())
-                    .orElse(usuario);
-
-            log.setNomeUsuario(usuarioSalvo.getNome());
-            log.setEmailUsuario(usuarioSalvo.getEmail());
+            log.setNomeUsuario(usuario.getNome());
+            log.setEmailUsuario(usuario.getEmail());
         }
 
-        logUsuarioRepository.save(log);
-    }
+        LogUsuario salvo = logUsuarioRepository.save(log);
 
+        System.out.println("=== LOG GRAVADO: ID " + salvo.getId() + " ===");
+    }
 }

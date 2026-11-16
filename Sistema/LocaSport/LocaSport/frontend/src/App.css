@@ -1,0 +1,25 @@
+.pagina {
+  min-height: 100vh;
+}
+
+.painel-esquerdo {
+  background-color: #102b49;
+  color: white;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.painel-esquerdo h1 {
+  font-size: 42px;
+  font-weight: bold;
+  letter-spacing: 3px;
+}
+
+.painel-esquerdo p {
+  font-size: 14px;
+  letter-spacing: 2px;
+  opacity: 0.8;
+}

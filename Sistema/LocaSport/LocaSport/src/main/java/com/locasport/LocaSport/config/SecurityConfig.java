@@ -2,6 +2,7 @@
 package com.locasport.LocaSport.config;
 
 import java.util.Base64;
+import java.util.List;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -22,8 +23,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
-//front
-import java.util.List;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -33,125 +32,133 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 @Configuration
 public class SecurityConfig {
 
-        @Value("${jwt.secret}")
-        private String jwtSecret;
+    @Value("${jwt.secret}")
+    private String jwtSecret;
 
-        @Bean
-        public SecretKey jwtSecretKey() {
-                if (jwtSecret == null || jwtSecret.isBlank()) {
-                        throw new IllegalStateException(
-                                        "A variável JWT_SECRET não foi configurada.");
-                }
-
-                byte[] chave;
-
-                try {
-                        chave = Base64.getDecoder().decode(jwtSecret);
-                } catch (IllegalArgumentException e) {
-                        throw new IllegalStateException(
-                                        "JWT_SECRET deve estar codificada em Base64.", e);
-                }
-
-                if (chave.length != 32) {
-                        throw new IllegalStateException(
-                                        "JWT_SECRET deve representar exatamente 32 bytes.");
-                }
-
-                return new SecretKeySpec(chave, "HmacSHA256");
+    @Bean
+    public SecretKey jwtSecretKey() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException(
+                    "A variável JWT_SECRET não foi configurada.");
         }
 
-        @Bean
-        public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
-                return new NimbusJwtEncoder(
-                                new ImmutableSecret<>(jwtSecretKey));
+        byte[] chave;
+
+        try {
+            chave = Base64.getDecoder().decode(jwtSecret);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "JWT_SECRET deve estar codificada em Base64.", e);
         }
 
-        @Bean
-        public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
-                return NimbusJwtDecoder
-                                .withSecretKey(jwtSecretKey)
-                                .macAlgorithm(MacAlgorithm.HS256)
-                                .build();
+        if (chave.length != 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET deve representar exatamente 32 bytes.");
         }
 
-        @Bean
-        public CorsConfigurationSource corsConfigurationSource() {
+        return new SecretKeySpec(chave, "HmacSHA256");
+    }
 
-                CorsConfiguration configuracao = new CorsConfiguration();
+    @Bean
+    public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
+        return new NimbusJwtEncoder(
+                new ImmutableSecret<>(jwtSecretKey));
+    }
 
-                configuracao.setAllowedOrigins(
-                                List.of("http://localhost:5173"));
+    @Bean
+    public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
+        return NimbusJwtDecoder
+                .withSecretKey(jwtSecretKey)
+                .macAlgorithm(MacAlgorithm.HS256)
+                .build();
+    }
 
-                configuracao.setAllowedMethods(
-                                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
 
-                configuracao.setAllowedHeaders(
-                                List.of("Authorization", "Content-Type"));
+        CorsConfiguration configuracao = new CorsConfiguration();
 
-                configuracao.setExposedHeaders(
-                                List.of("Retry-After"));
+        configuracao.setAllowedOrigins(
+                List.of("http://localhost:5173"));
 
-                configuracao.setAllowCredentials(false);
+        configuracao.setAllowedMethods(
+                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
-                configuracao.setMaxAge(3600L);
+        configuracao.setAllowedHeaders(
+                List.of("Authorization", "Content-Type"));
 
-                UrlBasedCorsConfigurationSource origem = new UrlBasedCorsConfigurationSource();
+        configuracao.setExposedHeaders(
+                List.of("Retry-After"));
 
-                origem.registerCorsConfiguration("/**", configuracao);
+        configuracao.setAllowCredentials(false);
+        configuracao.setMaxAge(3600L);
 
-                return origem;
-        }
+        UrlBasedCorsConfigurationSource origem =
+                new UrlBasedCorsConfigurationSource();
 
-        @Bean
-        public SecurityFilterChain securityFilterChain(
-                        HttpSecurity http,
-                        UsuarioAtivoFilter usuarioAtivoFilter,
-                        LoginRateLimitFilter loginRateLimitFilter) throws Exception {
+        origem.registerCorsConfiguration("/**", configuracao);
 
-                http
-                                .cors(Customizer.withDefaults())
-                                .csrf(csrf -> csrf.disable())
-                                .sessionManagement(session -> session
-                                                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        return origem;
+    }
 
-                                .authorizeHttpRequests(auth -> auth
-                                                .requestMatchers(
-                                                                HttpMethod.POST,
-                                                                "/auth/login",
-                                                                "/api/usuarios",
-                                                                "/api/webhooks/mercado-pago")
-                                                .permitAll()
-                                                .requestMatchers(
-                                                                "/swagger-ui.html",
-                                                                "/swagger-ui/**",
-                                                                "/v3/api-docs",
-                                                                "/v3/api-docs/**")
-                                                .permitAll()
-                                                .requestMatchers(HttpMethod.GET, "/")
-                                                .permitAll()
-                                                .anyRequest().authenticated())
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            UsuarioAtivoFilter usuarioAtivoFilter,
+            LoginRateLimitFilter loginRateLimitFilter) throws Exception {
 
-                                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+        http
+            .cors(Customizer.withDefaults())
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session
+                    .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                                .addFilterBefore(
-                                                loginRateLimitFilter,
-                                                BearerTokenAuthenticationFilter.class)
+            .authorizeHttpRequests(auth -> auth
 
-                                .addFilterAfter(
-                                                usuarioAtivoFilter,
-                                                BearerTokenAuthenticationFilter.class);
+                    .requestMatchers(
+                            HttpMethod.POST,
+                            "/auth/login",
+                            "/usuarios",
+                            "/api/usuarios",
+                            "/api/webhooks/mercado-pago")
+                    .permitAll()
 
-                return http.build();
-        }
+                    .requestMatchers(
+                            "/swagger-ui.html",
+                            "/swagger-ui/**",
+                            "/v3/api-docs",
+                            "/v3/api-docs/**")
+                    .permitAll()
 
-        @Bean
-        public FilterRegistrationBean<LoginRateLimitFilter> loginRateLimitFilterRegistration(
-                        LoginRateLimitFilter filter) {
+                    .requestMatchers(HttpMethod.GET, "/")
+                    .permitAll()
 
-                FilterRegistrationBean<LoginRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+                    .anyRequest().authenticated())
 
-                registration.setEnabled(false);
+            .oauth2ResourceServer(oauth2 ->
+                    oauth2.jwt(Customizer.withDefaults()))
 
-                return registration;
-        }
+            .addFilterBefore(
+                    loginRateLimitFilter,
+                    BearerTokenAuthenticationFilter.class)
+
+            .addFilterAfter(
+                    usuarioAtivoFilter,
+                    BearerTokenAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<LoginRateLimitFilter>
+            loginRateLimitFilterRegistration(
+                    LoginRateLimitFilter filter) {
+
+        FilterRegistrationBean<LoginRateLimitFilter> registration =
+                new FilterRegistrationBean<>(filter);
+
+        registration.setEnabled(false);
+
+        return registration;
+    }
 }
