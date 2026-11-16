@@ -126,17 +126,17 @@ public class UsuarioService {
 
     private String validarCpf(String cpf) {
         if (cpf == null || cpf.isBlank()) {
-            throw new IllegalAccessException("O CPF é obrigatório.");
+            throw new IllegalArgumentException("O CPF é obrigatório.");
         }
 
         cpf = cpf.replaceAll("\\D", "");
 
         if(cpf.length() != 11) {
-            throw new IllegalAccessException("O CPF deve conter 11 números.");
+            throw new IllegalArgumentException("O CPF deve conter 11 números.");
         }
 
         if(cpf.matches("(\\d) \\1{10}")) {
-            throw new IllegalArgumentException("CPF inválido")
+            throw new IllegalArgumentException("CPF inválido");
         }
 
         int soma = 0;

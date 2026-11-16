@@ -11,15 +11,20 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.annotation.PreDestroy;
+
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class LoginRateLimitFilter extends OncePerRequestFilter {
 
     private static final int LIMITE_REQUISICOES = 10;
     private static final long JANELA_MILISSEGUNDOS = 60_000;
+    private final ScheduledExecutorService agendador = Executors.newSingleThreadScheduledExecutor();
 
-    private final ConcurrentHashMap<String, ControleAcesso> acessos =
-            new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ControleAcesso> acessos = new ConcurrentHashMap<>();
 
     @Override
     protected void doFilterInternal(
@@ -28,8 +33,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             FilterChain filterChain)
             throws ServletException, IOException {
 
-        boolean requisicaoLogin =
-                "POST".equalsIgnoreCase(request.getMethod())
+        boolean requisicaoLogin = "POST".equalsIgnoreCase(request.getMethod())
                 && "/auth/login".equals(request.getServletPath());
 
         if (!requisicaoLogin) {
@@ -40,9 +44,12 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         String ip = request.getRemoteAddr();
         long agora = System.currentTimeMillis();
 
-        ControleAcesso controle = acessos.computeIfAbsent(
-                ip, chave -> new ControleAcesso(agora));
+        ControleAcesso controle;
 
+        synchronized (acessos) {
+            controle = acessos.computeIfAbsent(
+                    ip, chave -> new ControleAcesso(agora));
+        }
         synchronized (controle) {
 
             if (agora - controle.inicioJanela >= JANELA_MILISSEGUNDOS) {
@@ -59,9 +66,13 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
                         "Retry-After",
                         String.valueOf((restante + 999) / 1000));
 
-                response.sendError(
-                        HttpServletResponse.SC_TOO_MANY_REQUESTS,
-                        "Limite de tentativas de login atingido. Tente novamente em instantes.");
+                response.setStatus(429);
+                response.setContentType("application/json");
+                response.setCharacterEncoding("UTF-8");
+
+                response.getWriter().write(
+                        "{\"erro\":\"Limite de tentativas de login atingido. Tente novamente em instantes.\"}");
+
 
                 return;
             }
@@ -80,5 +91,35 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             this.inicioJanela = inicioJanela;
             this.requisicoes = 0;
         }
+    }
+
+    private void limparAcessosInativos() {
+        long agora = System.currentTimeMillis();
+
+        synchronized (acessos) {
+            acessos.forEach((ip, controle) -> {
+                synchronized (controle) {
+
+                    boolean inativo = agora - controle.inicioJanela >= 10 * 60_000;
+
+                    if (inativo) {
+                        acessos.remove(ip, controle);
+                    }
+                }
+            });
+        }
+    }
+
+    @PreDestroy
+    public void encerrarAgendador() {
+        agendador.shutdown();
+    }
+
+    public LoginRateLimitFilter() {
+        agendador.scheduleAtFixedRate(
+                this::limparAcessosInativos,
+                1,
+                1,
+                TimeUnit.MINUTES);
     }
 }

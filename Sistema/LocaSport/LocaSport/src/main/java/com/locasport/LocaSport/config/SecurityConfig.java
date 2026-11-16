@@ -1,12 +1,16 @@
 
 package com.locasport.LocaSport.config;
 
+import java.util.Base64;
+
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -18,9 +22,13 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
+//front
+import java.util.List;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.Base64;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 @Configuration
 public class SecurityConfig {
@@ -67,18 +75,48 @@ public class SecurityConfig {
         }
 
         @Bean
+        public CorsConfigurationSource corsConfigurationSource() {
+
+                CorsConfiguration configuracao = new CorsConfiguration();
+
+                configuracao.setAllowedOrigins(
+                                List.of("http://localhost:5173"));
+
+                configuracao.setAllowedMethods(
+                                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+
+                configuracao.setAllowedHeaders(
+                                List.of("Authorization", "Content-Type"));
+
+                configuracao.setExposedHeaders(
+                                List.of("Retry-After"));
+
+                configuracao.setAllowCredentials(false);
+
+                configuracao.setMaxAge(3600L);
+
+                UrlBasedCorsConfigurationSource origem = new UrlBasedCorsConfigurationSource();
+
+                origem.registerCorsConfiguration("/**", configuracao);
+
+                return origem;
+        }
+
+        @Bean
         public SecurityFilterChain securityFilterChain(
                         HttpSecurity http,
-                        UsuarioAtivoFilter usuarioAtivoFilter) throws Exception {
+                        UsuarioAtivoFilter usuarioAtivoFilter,
+                        LoginRateLimitFilter loginRateLimitFilter) throws Exception {
 
                 http
+                                .cors(Customizer.withDefaults())
                                 .csrf(csrf -> csrf.disable())
                                 .sessionManagement(session -> session
                                                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers(
-                                                                org.springframework.http.HttpMethod.POST,
+                                                                HttpMethod.POST,
                                                                 "/auth/login",
                                                                 "/api/usuarios",
                                                                 "/api/webhooks/mercado-pago")
@@ -89,17 +127,31 @@ public class SecurityConfig {
                                                                 "/v3/api-docs",
                                                                 "/v3/api-docs/**")
                                                 .permitAll()
-                                                .requestMatchers(
-                                                                org.springframework.http.HttpMethod.GET,
-                                                                "/")
+                                                .requestMatchers(HttpMethod.GET, "/")
                                                 .permitAll()
                                                 .anyRequest().authenticated())
 
                                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+
+                                .addFilterBefore(
+                                                loginRateLimitFilter,
+                                                BearerTokenAuthenticationFilter.class)
+
                                 .addFilterAfter(
                                                 usuarioAtivoFilter,
                                                 BearerTokenAuthenticationFilter.class);
 
                 return http.build();
+        }
+
+        @Bean
+        public FilterRegistrationBean<LoginRateLimitFilter> loginRateLimitFilterRegistration(
+                        LoginRateLimitFilter filter) {
+
+                FilterRegistrationBean<LoginRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+
+                registration.setEnabled(false);
+
+                return registration;
         }
 }
