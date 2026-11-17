@@ -14,6 +14,35 @@ jobs:
       - name: Baixar codigo do repositorio
         uses: actions/checkout@v4
 
+      - name: Verificar nomes dos arquivos Java
+        shell: bash
+        run: |
+          erro=0
+
+          while IFS= read -r arquivo; do
+            classe=$(grep -E '^[[:space:]]*public[[:space:]]+(class|interface|enum|record)[[:space:]]+' "$arquivo" | sed -nE 's/.*public[[:space:]]+(class|interface|enum|record)[[:space:]]+([A-Za-z0-9_]+).*/\2/p' | head -n 1 || true)
+
+            if [ -n "$classe" ]; then
+              nome_arquivo=$(basename "$arquivo" .java)
+
+              if [ "$classe" != "$nome_arquivo" ]; then
+                echo "ERRO: $arquivo deveria se chamar $classe.java"
+                erro=1
+              fi
+            fi
+          done < <(find Sistema/LocaSport/LocaSport/src -name "*.java")
+
+          if [ "$erro" -ne 0 ]; then
+            exit 1
+          fi
+
+          echo "Verificacao dos nomes Java concluida com sucesso."
+
+      - name: Validar compilacao Java
+        run: |
+          cd Sistema/LocaSport/LocaSport
+          mvn -B clean package -DskipTests
+
       - name: Entrar no Docker Hub
         uses: docker/login-action@v3
         with:
