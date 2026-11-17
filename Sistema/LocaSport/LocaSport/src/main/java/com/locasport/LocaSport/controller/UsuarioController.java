@@ -4,14 +4,18 @@ package com.locasport.LocaSport.controller;
 import com.locasport.LocaSport.Service.UsuarioService;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
+import com.locasport.LocaSport.dto.CadastroRequest;
+import com.locasport.LocaSport.dto.UsuarioResponse;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
-import com.locasport.LocaSport.dto.CadastroRequest;
-import com.locasport.LocaSport.dto.UsuarioResponse;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 @RestController
 @RequestMapping("/api/usuarios")
@@ -19,6 +23,9 @@ public class UsuarioController {
 
     private final UsuarioService usuarioService;
     private final UsuarioRepository usuarioRepository;
+
+    @Value("${ADMIN_SETUP_TOKEN:}")
+    private String adminSetupToken;
 
     public UsuarioController(
             UsuarioService usuarioService,
@@ -74,6 +81,60 @@ public class UsuarioController {
         }
     }
 
+    // Inicialização temporária do primeiro administrador.
+    @PostMapping("/admin-setup")
+    public ResponseEntity<?> configurarAdministradorInicial(
+            @RequestHeader("X-Admin-Setup-Token") String token) {
+
+        if (adminSetupToken == null || adminSetupToken.isBlank()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body("Configuração inicial indisponível.");
+        }
+
+        boolean tokenValido = MessageDigest.isEqual(
+                adminSetupToken.getBytes(StandardCharsets.UTF_8),
+                token.getBytes(StandardCharsets.UTF_8));
+
+        if (!tokenValido) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Chave de acesso inválida.");
+        }
+
+        String nome = System.getenv("ADMIN_INICIAL_NOME");
+        String email = System.getenv("ADMIN_INICIAL_EMAIL");
+        String cpf = System.getenv("ADMIN_INICIAL_CPF");
+        String senha = System.getenv("ADMIN_INICIAL_SENHA");
+
+        if (nome == null || nome.isBlank()
+                || email == null || email.isBlank()
+                || cpf == null || cpf.isBlank()
+                || senha == null || senha.isBlank()) {
+
+            return ResponseEntity.badRequest()
+                    .body("Dados do administrador não configurados na Azure.");
+        }
+
+        Usuario administrador = new Usuario();
+        administrador.setNome(nome);
+        administrador.setEmail(email);
+        administrador.setCpf(cpf);
+        administrador.setSenha(senha);
+
+        try {
+            usuarioService.criarAdministradorInicial(administrador);
+
+            return ResponseEntity.ok(
+                    "Processo de criação do administrador executado.");
+
+        } catch (Exception e) {
+            System.err.println("Erro ao configurar administrador inicial:");
+            e.printStackTrace();
+
+            return ResponseEntity.badRequest()
+                    .body("Falha ao criar administrador: " + e.getMessage());
+        }
+    }
+
     // Apenas administradores podem listar todos os usuários.
     @GetMapping
     public ResponseEntity<?> listarTodos(
@@ -98,8 +159,8 @@ public class UsuarioController {
                         .toList());
     }
 
-    // Administradores podem consultar qualquer usuário.
-    // Clientes podem consultar apenas a própria conta.
+    // Administradores consultam qualquer usuário.
+    // Clientes consultam apenas a própria conta.
     @GetMapping("/{id}")
     public ResponseEntity<?> buscarPorId(
             @PathVariable Long id,
@@ -127,8 +188,8 @@ public class UsuarioController {
         return ResponseEntity.ok(converterParaResponse(usuario));
     }
 
-    // Usuários podem atualizar a própria conta.
-    // Somente administradores podem alterar perfil e status.
+    // Usuários atualizam a própria conta.
+    // Somente administradores alteram perfil e status.
     @PutMapping("/{id}")
     public ResponseEntity<?> atualizar(
             @PathVariable Long id,
@@ -156,7 +217,8 @@ public class UsuarioController {
         }
 
         try {
-            Usuario atualizado = usuarioService.atualizar(id, dados, autenticado);
+            Usuario atualizado =
+                    usuarioService.atualizar(id, dados, autenticado);
 
             return ResponseEntity.ok(converterParaResponse(atualizado));
 
@@ -249,8 +311,11 @@ public class UsuarioController {
     }
 
     private void validarConfirmacaoSenha(CadastroRequest dados) {
-        if (dados.senha() == null || dados.confirmarSenha() == null
+        if (dados == null
+                || dados.senha() == null
+                || dados.confirmarSenha() == null
                 || !dados.senha().equals(dados.confirmarSenha())) {
+
             throw new IllegalArgumentException(
                     "A senha e a confirmação de senha não coincidem.");
         }
@@ -262,7 +327,8 @@ public class UsuarioController {
                 || dados.email() == null || dados.email().isBlank()
                 || dados.cpf() == null || dados.cpf().isBlank()
                 || dados.senha() == null || dados.senha().isBlank()
-                || dados.confirmarSenha() == null || dados.confirmarSenha().isBlank()) {
+                || dados.confirmarSenha() == null
+                || dados.confirmarSenha().isBlank()) {
 
             throw new IllegalArgumentException(
                     "Todos os campos do cadastro são obrigatórios.");
@@ -279,5 +345,4 @@ public class UsuarioController {
                         ? usuario.getStatus().getDescricao()
                         : null);
     }
-
 }

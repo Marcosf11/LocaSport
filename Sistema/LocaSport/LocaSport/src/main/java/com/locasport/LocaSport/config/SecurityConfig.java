@@ -85,7 +85,7 @@ public class SecurityConfig {
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
         configuracao.setAllowedHeaders(
-                List.of("Authorization", "Content-Type"));
+                List.of("Authorization", "Content-Type", "X-Admin-Setup-Token"));
 
         configuracao.setExposedHeaders(
                 List.of("Retry-After"));
@@ -120,6 +120,7 @@ public class SecurityConfig {
                             "/auth/login",
                             "/usuarios",
                             "/api/usuarios",
+                            "/api/usuarios/admin-setup",
                             "/api/webhooks/mercado-pago")
                     .permitAll()
 
