@@ -106,7 +106,8 @@ public class UsuarioService {
     @Transactional
     public void criarAdministradorInicial(Usuario usuario) {
 
-        if (usuarioRepository.existsByPerfilIgnoreCase("Administrador")) {
+        if (usuarioRepository.existsByEmailIgnoreCase(usuario.getEmail())) {
+            System.out.println("Administrador inicial já cadastrado.");
             return;
         }
 
@@ -118,6 +119,8 @@ public class UsuarioService {
         prepararNovoUsuario(usuario);
 
         usuarioRepository.save(usuario);
+
+        System.out.println("Administrador inicial criado com sucesso!");
     }
 
     private Usuario buscarAdministradorAutorizado(Usuario usuarioOrigem) {
