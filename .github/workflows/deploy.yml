@@ -1,0 +1,56 @@
+
+name: Deploy LocaSport
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar codigo do repositorio
+        uses: actions/checkout@v4
+
+      - name: Entrar no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Construir e publicar imagem Docker
+        uses: docker/build-push-action@v6
+        with:
+          context: Sistema/LocaSport/LocaSport
+          file: Sistema/LocaSport/LocaSport/Dockerfile
+          push: true
+          tags: |
+            marcosfg11/locasport:latest
+            marcosfg11/locasport:${{ github.sha }}
+
+      - name: Autenticar no Azure
+        uses: azure/login@v2
+        with:
+          creds: |
+            {
+              "clientId": "${{ secrets.AZURE_CLIENT_ID }}",
+              "clientSecret": "${{ secrets.AZURE_CLIENT_SECRET }}",
+              "subscriptionId": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
+              "tenantId": "${{ secrets.AZURE_TENANT_ID }}"
+            }
+
+      - name: Atualizar imagem no Azure
+        uses: azure/CLI@v2
+        with:
+          inlineScript: |
+            az webapp config container set \
+              --resource-group rg-locasport-academico \
+              --name locasport-api \
+              --docker-custom-image-name marcosfg11/locasport:${{ github.sha }} \
+              --docker-registry-server-url https://index.docker.io
+
+            az webapp restart \
+              --resource-group rg-locasport-academico \
+              --name locasport-api
