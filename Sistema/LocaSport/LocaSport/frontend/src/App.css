@@ -1,25 +1,188 @@
-.pagina {
-  min-height: 100vh;
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
+.pagina {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  min-height: 100vh;
+  width: 100%;
+}
+
+
+
+/* Painel Esquerdo */
 .painel-esquerdo {
-  background-color: #102b49;
-  color: white;
-  padding: 40px;
+  background-color: #0f2c39;
+  color: #ffffff;
+  padding: 60px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  align-items: center;
+
+  /* Adiciona os quadradinhos/textura geométrica no fundo */
+  background-image: 
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 30px 30px; /* Tamanho dos quadradinhos */
 }
 
-.painel-esquerdo h1 {
-  font-size: 42px;
-  font-weight: bold;
-  letter-spacing: 3px;
-}
-
-.painel-esquerdo p {
-  font-size: 14px;
+.conteudo-marca h1 {
+  font-size: 2.5rem;
+  font-weight: 800;
   letter-spacing: 2px;
-  opacity: 0.8;
+  margin-bottom: 12px;
+}
+
+.linha-verde {
+  width: 60px;
+  height: 4px;
+  background-color: #10b981;
+  border-radius: 2px;
+  margin-bottom: 16px;
+}
+
+.subtitulo-marca {
+  font-size: 0.85rem;
+  letter-spacing: 3px;
+  color: #94a3b8;
+  font-weight: 600;
+  margin-bottom: 60px;
+}
+
+.texto-destaque h2 {
+  font-size: 1.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-bottom: 16px;
+}
+
+.texto-destaque span {
+  color: #cbd5e1;
+  font-size: 1rem;
+  line-height: 1.5;
+  display: block;
+}
+
+/* Painel Direito */
+.painel-direito {
+  background-color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+}
+
+.card-formulario {
+  width: 100%;
+  max-width: 540px;
+  background-color: #ffffff;
+  padding: 40px 48px;
+  border-radius: 16px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+}
+
+.cabecalho-form {
+  margin-bottom: 28px;
+}
+
+.cabecalho-form h2 {
+  font-size: 1.6rem;
+  color: #0f172a;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.cabecalho-form p {
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+/* Inputs e Agrupamento */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  flex: 1;
+}
+
+.linha-dupla {
+  display: flex;
+  gap: 16px;
+}
+
+.campo label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.campo input {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  color: #1e293b;
+  background-color: #ffffff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.campo input::placeholder {
+  color: #94a3b8;
+}
+
+.campo input:focus {
+  outline: none;
+  border-color: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+/* Botão */
+button[type="submit"] {
+  width: 100%;
+  background-color: #10b981;
+  color: #ffffff;
+  padding: 13px;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  margin-top: 8px;
+  transition: background-color 0.2s, transform 0.1s;
+}
+
+button[type="submit"]:hover {
+  background-color: #059669;
+}
+
+button[type="submit"]:active {
+  transform: scale(0.99);
+}
+
+/* Responsividade para telas menores */
+@media (max-width: 968px) {
+  .pagina {
+    grid-template-columns: 1fr;
+  }
+
+  .painel-esquerdo {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
+  .card-formulario {
+    padding: 32px 24px;
+  }
+
+  .linha-dupla {
+    flex-direction: column;
+    gap: 0;
+  }
 }

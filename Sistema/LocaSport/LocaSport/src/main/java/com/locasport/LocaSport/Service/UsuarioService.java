@@ -103,6 +103,23 @@ public class UsuarioService {
         return salvo;
     }
 
+    @Transactional
+    public void criarAdministradorInicial(Usuario usuario) {
+
+        if (usuarioRepository.existsByPerfilIgnoreCase("Administrador")) {
+            return;
+        }
+
+        usuario.setId(null);
+        usuario.setCpfIndice(null);
+        usuario.setStatus(null);
+        usuario.setPerfil("Administrador");
+
+        prepararNovoUsuario(usuario);
+
+        usuarioRepository.save(usuario);
+    }
+
     private Usuario buscarAdministradorAutorizado(Usuario usuarioOrigem) {
         if (usuarioOrigem == null || usuarioOrigem.getId() == null) {
             throw new IllegalStateException(
