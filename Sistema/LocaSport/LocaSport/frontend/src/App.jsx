@@ -1,14 +1,17 @@
+
 import { useState } from 'react'
 import './App.css'
+import Login from './Login'
 
-function App() {
-
+function CadastroAdministrador() {
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
   const [cpf, setcpf] = useState('')
   const [telefone, settelefone] = useState('')
   const [senha, setSenha] = useState('')
   const [confirmarSenha, setConfirmarSenha] = useState('')
+  const [mensagem, setMensagem] = useState('')
+  const [carregando, setCarregando] = useState(false)
 
   console.log({
     nome,
@@ -19,18 +22,68 @@ function App() {
     confirmarSenha
   })
 
+
   async function cadastrarAdministrador(evento) {
     evento.preventDefault()
-    const dadosCadastro = {
-      nome,
-      email,
-      cpf,
-      senha,
-      confirmarSenha
-    }
-    console.log(dadosCadastro)
 
+    setMensagem('')
+    setCarregando(true)
+
+    try {
+      const token = localStorage.getItem('token')
+
+      const resposta = await fetch(
+        'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net/api/usuarios/administrador',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            nome,
+            email,
+            cpf,
+            telefone,
+            senha,
+            confirmarSenha
+          })
+        }
+      )
+
+      const texto = await resposta.text()
+
+      let dados = texto
+      try {
+        dados = texto ? JSON.parse(texto) : ''
+      } catch {
+        // A API também pode retornar mensagens em texto simples.
+      }
+
+      if (!resposta.ok) {
+        throw new Error(
+          typeof dados === 'string'
+            ? dados || 'Erro ao cadastrar administrador.'
+            : dados.mensagem || dados.message || 'Erro ao cadastrar administrador.'
+        )
+      }
+
+      setMensagem('Administrador cadastrado com sucesso!')
+
+      setNome('')
+      setEmail('')
+      setcpf('')
+      settelefone('')
+      setSenha('')
+      setConfirmarSenha('')
+
+    } catch (erro) {
+      setMensagem(erro.message)
+    } finally {
+      setCarregando(false)
+    }
   }
+
 
   return (
     <main className="pagina">
@@ -42,7 +95,9 @@ function App() {
 
           <div className="texto-destaque">
             <h2>Gerencie sua arena com mais facilidade.</h2>
-            <span>Organize quadras, horários, reservas e clientes em uma única plataforma.</span>
+            <span>
+              Organize quadras, horários, reservas e clientes em uma única plataforma.
+            </span>
           </div>
         </div>
       </section>
@@ -118,9 +173,9 @@ function App() {
                 />
               </div>
             </div>
-
-            <button type="submit">
-              Criar minha conta
+            {mensagem && <p>{mensagem}</p>}
+            <button type="submit" disabled={carregando}>
+              {carregando ? 'Cadastrando...' : 'Cadastrar administrador'}
             </button>
           </form>
         </div>
@@ -129,4 +184,11 @@ function App() {
   )
 }
 
+function App() {
+  const [logado, setLogado] = useState(false)
+
+  return logado
+    ? <CadastroAdministrador />
+    : <Login onLoginSucesso={() => setLogado(true)} />
+}
 export default App

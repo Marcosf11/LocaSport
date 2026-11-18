@@ -25,6 +25,8 @@ public class Usuario {
 
     private String email;
 
+    private String Telefone;
+
     @JsonIgnore 
     @Column(name = "tentativas_login", nullable = false)
     private Integer tentativasLogin = 0;
@@ -78,6 +80,14 @@ public class Usuario {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getTelefone() {
+        return Telefone;
+    }
+
+    public void setTelefone(String Telefone) {
+        this.Telefone = Telefone;
     }
 
     public void setEmail(String email) {

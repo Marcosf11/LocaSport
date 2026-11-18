@@ -65,6 +65,7 @@ public class UsuarioController {
             usuario.setEmail(dados.email());
             usuario.setCpf(dados.cpf());
             usuario.setSenha(dados.senha());
+            usuario.setTelefone(dados.telefone());
 
             usuario.setId(null);
             usuario.setCpfIndice(null);
@@ -289,6 +290,7 @@ public class UsuarioController {
             usuario.setEmail(dados.email());
             usuario.setCpf(dados.cpf());
             usuario.setSenha(dados.senha());
+            usuario.setTelefone(dados.telefone());
 
             usuario.setId(null);
             usuario.setCpfIndice(null);
@@ -328,7 +330,8 @@ public class UsuarioController {
                 || dados.cpf() == null || dados.cpf().isBlank()
                 || dados.senha() == null || dados.senha().isBlank()
                 || dados.confirmarSenha() == null
-                || dados.confirmarSenha().isBlank()) {
+                || dados.confirmarSenha().isBlank()
+                || dados.telefone() == null || dados.telefone().isBlank()) {
 
             throw new IllegalArgumentException(
                     "Todos os campos do cadastro são obrigatórios.");
