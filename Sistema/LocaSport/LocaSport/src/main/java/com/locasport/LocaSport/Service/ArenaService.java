@@ -9,6 +9,7 @@ import com.locasport.LocaSport.repository.ArenaRepository;
 import com.locasport.LocaSport.repository.ArenaStatusRepository;
 import com.locasport.LocaSport.repository.LogArenaRepository;
 
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,5 +63,10 @@ public class ArenaService {
         logArenaRepository.save(log);
 
         return arenaSalva;
+
+    }
+
+    public List<Arena> listarPorAdministrador(Usuario usuario) {
+        return arenaRepository.findByAdministrador(usuario);
     }
 }

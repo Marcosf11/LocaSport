@@ -8,6 +8,7 @@ import com.locasport.LocaSport.repository.UsuarioRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -70,4 +71,31 @@ public class ArenaController {
                     e.getMessage());
         }
     }
+
+    @GetMapping
+public java.util.List<Arena> listar(
+        @AuthenticationPrincipal Jwt jwt) {
+
+    if (jwt == null || jwt.getSubject() == null) {
+        throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Usuário não autenticado.");
+    }
+
+    Long usuarioId = Long.valueOf(jwt.getSubject());
+
+    Usuario usuario = usuarioRepository.findById(usuarioId)
+            .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Usuário autenticado não encontrado."));
+
+    if (usuario.getPerfil() == null
+            || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Somente administradores podem consultar arenas.");
+    }
+
+    return arenaService.listarPorAdministrador(usuario);
+}
 }

@@ -1,8 +1,13 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect } from 'react'
 import './Arena.css'
 
 function Arena() {
+    const [tela, setTela] = useState('lista')
+
+    const [arenas, setArenas] = useState([])
+    const [statusDisponiveis, setStatusDisponiveis] = useState([])
+
     const [nome, setNome] = useState('')
     const [cnpj, setCnpj] = useState('')
     const [endereco, setEndereco] = useState('')
@@ -10,8 +15,62 @@ function Arena() {
     const [descricao, setDescricao] = useState('')
     const [percentualTaxaReserva, setPercentualTaxaReserva] = useState('0')
     const [statusId, setStatusId] = useState('')
-    const [statusDisponiveis, setStatusDisponiveis] = useState([])
+
     const [erro, setErro] = useState('')
+    const [carregando, setCarregando] = useState(true)
+
+    const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+
+    async function carregarArenas() {
+        try {
+            const token = localStorage.getItem('token')
+
+            const resposta = await fetch(`${url}/arenas`, {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            })
+
+            if (!resposta.ok) {
+                throw new Error('Não foi possível carregar suas arenas.')
+            }
+
+            const dados = await resposta.json()
+            setArenas(dados)
+
+        } catch (erro) {
+            setErro(erro.message)
+        } finally {
+            setCarregando(false)
+        }
+    }
+
+    async function carregarStatus() {
+        try {
+            const token = localStorage.getItem('token')
+
+            const resposta = await fetch(`${url}/arena-status`, {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            })
+
+            if (!resposta.ok) {
+                throw new Error('Não foi possível carregar os status.')
+            }
+
+            const dados = await resposta.json()
+            setStatusDisponiveis(dados)
+
+        } catch (erro) {
+            setErro(erro.message)
+        }
+    }
+
+    useEffect(() => {
+        carregarArenas()
+        carregarStatus()
+    }, [])
 
     async function cadastrarArena(e) {
         e.preventDefault()
@@ -32,17 +91,14 @@ function Arena() {
                 }
             }
 
-            const resposta = await fetch(
-                'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net/arenas',
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${token}`
-                    },
-                    body: JSON.stringify(arena)
-                }
-            )
+            const resposta = await fetch(`${url}/arenas`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify(arena)
+            })
 
             if (!resposta.ok) {
                 throw new Error('Não foi possível cadastrar a arena.')
@@ -50,6 +106,17 @@ function Arena() {
 
             await resposta.json()
 
+            setNome('')
+            setCnpj('')
+            setEndereco('')
+            setTelefone('')
+            setDescricao('')
+            setPercentualTaxaReserva('0')
+            setStatusId('')
+
+            await carregarArenas()
+
+            setTela('lista')
             alert('Arena cadastrada com sucesso!')
 
         } catch (erro) {
@@ -57,106 +124,157 @@ function Arena() {
         }
     }
 
-    async function carregarStatus() {
-        try {
-            const token = localStorage.getItem('token')
-
-            const resposta = await fetch(
-                'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net/arena-status',
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
-            )
-
-            if (!resposta.ok) {
-                throw new Error('Não foi possível carregar os status.')
-            }
-
-            const dados = await resposta.json()
-
-            setStatusDisponiveis(dados)
-
-        } catch (erro) {
-            setErro(erro.message)
-        }
-    }
-
-    useEffect(() => {
-        carregarStatus()
-    }, [])
-
     return (
         <div className="pagina-arena">
-            <h1>Cadastro de Arena</h1>
-            <p>Cadastre e configure sua arena esportiva.</p>
 
-            {erro && <p>{erro}</p>}
+            {tela === 'lista' ? (
+                <>
+                    <div className="cabecalho-arena">
+                        <div>
+                            <h1>Minhas Arenas</h1>
+                            <p>Gerencie suas arenas esportivas.</p>
+                        </div>
 
-            <form onSubmit={cadastrarArena}>
-                <label>Nome da arena</label>
-                <input
-                    value={nome}
-                    onChange={(e) => setNome(e.target.value)}
-                    placeholder="Ex: Arena Esportiva"
-                />
+                        <button onClick={() => {
+                            setErro('')
+                            setTela('cadastro')
+                        }}>
+                            + Cadastrar nova arena
+                        </button>
+                    </div>
 
-                <label>CNPJ</label>
-                <input
-                    value={cnpj}
-                    onChange={(e) => setCnpj(e.target.value)}
-                    placeholder="Digite o CNPJ"
-                />
+                    {erro && <p>{erro}</p>}
 
-                <label>Endereço</label>
-                <input
-                    value={endereco}
-                    onChange={(e) => setEndereco(e.target.value)}
-                    placeholder="Endereço completo"
-                />
+                    {carregando ? (
+                        <p>Carregando arenas...</p>
+                    ) : arenas.length === 0 ? (
+                        <div className="arena-vazia">
+                            <h3>Nenhuma arena cadastrada</h3>
+                            <p>Comece cadastrando sua primeira arena.</p>
+                            <button onClick={() => setTela('cadastro')}>
+                                Cadastrar arena
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="lista-arenas">
+                            {arenas.map((arena) => (
+                                <div className="card-arena" key={arena.id}>
+                                    <h3>{arena.nome}</h3>
 
-                <label>Telefone</label>
-                <input
-                    value={telefone}
-                    onChange={(e) => setTelefone(e.target.value)}
-                    placeholder="Telefone de contato"
-                />
+                                    <p>{arena.endereco}</p>
+                                    <p>Telefone: {arena.telefone}</p>
 
-                <label>Descrição</label>
-                <textarea
-                    value={descricao}
-                    onChange={(e) => setDescricao(e.target.value)}
-                    placeholder="Conte um pouco sobre sua arena"
-                />
+                                    <p>
+                                        Taxa de reserva: {' '}
+                                        {Number(arena.percentualTaxaReserva).toFixed(2)}%
+                                    </p>
 
-                <label>Taxa de reserva (%)</label>
-                <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    value={percentualTaxaReserva}
-                    onChange={(e) => setPercentualTaxaReserva(e.target.value)}
-                />
+                                    <span className="status-arena">
+                                        {arena.status?.descricao}
+                                    </span>
 
-                <label>Status</label>
-                <select
-                    required
-                    value={statusId}
-                    onChange={(e) => setStatusId(e.target.value)}
-                >
-                    <option value="">Selecione o status</option>
+                                    <button onClick={() => {
+                                        alert('Vamos implementar a visualização dos detalhes desta arena.')
+                                    }}>
+                                        Visualizar
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </>
+            ) : (
+                <>
+                    <div className="cabecalho-arena">
+                        <div>
+                            <h1>Cadastrar Arena</h1>
+                            <p>Cadastre uma nova arena esportiva.</p>
+                        </div>
 
-                    {statusDisponiveis.map((status) => (
-                        <option key={status.id} value={status.id}>
-                            {status.descricao}
-                        </option>
-                    ))}
-                </select>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setErro('')
+                                setTela('lista')
+                            }}
+                        >
+                            Voltar
+                        </button>
+                    </div>
 
-                <button type="submit">Cadastrar Arena</button>
-            </form>
+                    {erro && <p>{erro}</p>}
+
+                    <form onSubmit={cadastrarArena}>
+                        <label>Nome da arena</label>
+                        <input
+                            required
+                            value={nome}
+                            onChange={(e) => setNome(e.target.value)}
+                            placeholder="Ex: Arena Esportiva"
+                        />
+
+                        <label>CNPJ</label>
+                        <input
+                            required
+                            value={cnpj}
+                            onChange={(e) => setCnpj(e.target.value)}
+                            placeholder="Digite o CNPJ"
+                        />
+
+                        <label>Endereço</label>
+                        <input
+                            required
+                            value={endereco}
+                            onChange={(e) => setEndereco(e.target.value)}
+                            placeholder="Endereço completo"
+                        />
+
+                        <label>Telefone</label>
+                        <input
+                            value={telefone}
+                            onChange={(e) => setTelefone(e.target.value)}
+                            placeholder="Telefone de contato"
+                        />
+
+                        <label>Descrição</label>
+                        <textarea
+                            value={descricao}
+                            onChange={(e) => setDescricao(e.target.value)}
+                            placeholder="Conte um pouco sobre sua arena"
+                        />
+
+                        <label>Taxa de reserva (%)</label>
+                        <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={percentualTaxaReserva}
+                            onChange={(e) => setPercentualTaxaReserva(e.target.value)}
+                        />
+
+                        <label>Status</label>
+                        <select
+                            required
+                            value={statusId}
+                            onChange={(e) => setStatusId(e.target.value)}
+                        >
+                            <option value="">Selecione o status</option>
+
+                            {statusDisponiveis.map((status) => (
+                                <option key={status.id} value={status.id}>
+                                    {status.descricao}
+                                </option>
+                            ))}
+                        </select>
+
+                        <button type="submit">
+                            Cadastrar Arena
+                        </button>
+                    </form>
+                </>
+            )}
+
         </div>
     )
 }
