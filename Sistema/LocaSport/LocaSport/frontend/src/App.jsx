@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import './App.css'
 import Login from './Login'
+import Dashboard from './Dashboard'
 
 function CadastroAdministrador() {
   const [nome, setNome] = useState('')
@@ -185,10 +186,14 @@ function CadastroAdministrador() {
 }
 
 function App() {
-  const [logado, setLogado] = useState(false)
+  const [logado, setLogado] = useState(
+    Boolean(localStorage.getItem('token'))
+  )
 
-  return logado
-    ? <CadastroAdministrador />
-    : <Login onLoginSucesso={() => setLogado(true)} />
+  if (!logado) {
+    return <Login onLoginSucesso={() => setLogado(true)} />
+  }
+
+  return <Dashboard />
 }
 export default App

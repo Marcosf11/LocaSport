@@ -1,0 +1,91 @@
+
+.pagina-arena {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 35px;
+  color: #172337;
+}
+
+.pagina-arena h1 {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.pagina-arena > p {
+  color: #718096;
+  font-size: 14px;
+  margin-bottom: 30px;
+}
+
+.pagina-arena form {
+  background: #fff;
+  border: 1px solid #e1e7ef;
+  border-radius: 12px;
+  padding: 30px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+}
+
+.pagina-arena label {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: -6px;
+}
+
+.pagina-arena input,
+.pagina-arena select,
+.pagina-arena textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  background: #fff;
+  color: #172337;
+}
+
+.pagina-arena textarea {
+  min-height: 100px;
+  resize: vertical;
+  grid-column: span 2;
+}
+
+.pagina-arena label:nth-of-type(5),
+.pagina-arena label:nth-of-type(6) {
+  grid-column: span 2;
+}
+
+.pagina-arena button {
+  grid-column: span 2;
+  padding: 13px;
+  background: #20a875;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 12px;
+}
+
+.pagina-arena button:hover {
+  background: #17885e;
+}
+
+@media (max-width: 650px) {
+  .pagina-arena {
+    padding: 20px;
+  }
+
+  .pagina-arena form {
+    grid-template-columns: 1fr;
+  }
+
+  .pagina-arena textarea,
+  .pagina-arena label:nth-of-type(5),
+  .pagina-arena label:nth-of-type(6),
+  .pagina-arena button {
+    grid-column: span 1;
+  }
+}
