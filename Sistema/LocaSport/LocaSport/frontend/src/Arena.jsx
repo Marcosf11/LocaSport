@@ -4,6 +4,7 @@ import './Arena.css'
 
 function Arena() {
     const [tela, setTela] = useState('lista')
+    const [arenaSelecionada, setArenaSelecionada] = useState(null)
 
     const [arenas, setArenas] = useState([])
     const [statusDisponiveis, setStatusDisponiveis] = useState([])
@@ -174,11 +175,11 @@ function Arena() {
                                     </span>
 
                                     <button onClick={() => {
-                                        alert('Vamos implementar a visualização dos detalhes desta arena.')
+                                        setArenaSelecionada(arena)
+                                        setTela('detalhes')
                                     }}>
                                         Visualizar
-                                    </button>
-                                </div>
+                                    </button></div>
                             ))}
                         </div>
                     )}
