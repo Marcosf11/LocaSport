@@ -24,6 +24,8 @@ public class Quadra {
     @JoinColumn(name = "status_id")
     private QuadraStatus status;
 
+    private String fotoUrl;
+
     public Quadra() {
     }
 
@@ -57,5 +59,13 @@ public class Quadra {
 
     public void setStatus(QuadraStatus status) {
         this.status = status;
+    }
+
+    public String getFotoUrl() {
+        return fotoUrl;
+    }
+
+    public void setFotoUrl(String fotoUrl) {
+        this.fotoUrl = fotoUrl;
     }
 }

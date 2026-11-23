@@ -4,6 +4,7 @@ import com.locasport.LocaSport.model.Quadra;
 
 import jakarta.persistence.LockModeType;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,4 +18,5 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
     @Query("SELECT q FROM Quadra q WHERE q.id = :id")
     Optional<Quadra> buscarPorIdComBloqueio(@Param("id") Long id);
 
+    List<Quadra> findByArenaId(Long arenaId);
 }

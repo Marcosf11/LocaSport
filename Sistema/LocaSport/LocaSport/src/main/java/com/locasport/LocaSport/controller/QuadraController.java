@@ -5,6 +5,9 @@ import com.locasport.LocaSport.Service.QuadraService;
 import com.locasport.LocaSport.model.Quadra;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
+import com.locasport.LocaSport.Service.AzureStorageService;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
 
 import java.util.List;
 
@@ -20,13 +23,16 @@ public class QuadraController {
 
     private final QuadraService quadraService;
     private final UsuarioRepository usuarioRepository;
+    private final AzureStorageService azureStorageService;
 
     public QuadraController(
             QuadraService quadraService,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            AzureStorageService azureStorageService) {
 
         this.quadraService = quadraService;
         this.usuarioRepository = usuarioRepository;
+        this.azureStorageService = azureStorageService;
     }
 
     @PostMapping
@@ -101,6 +107,26 @@ public class QuadraController {
         }
     }
 
+    @PostMapping("/{id}/foto")
+    public Quadra enviarFoto(
+            @PathVariable Long id,
+            @RequestParam("arquivo") MultipartFile arquivo,
+            @AuthenticationPrincipal Jwt jwt) throws IOException {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        // Verifica se a quadra pertence ao administrador autenticado.
+        Quadra quadra = quadraService.buscarPorId(id, usuario);
+
+        // Envia a imagem ao Azure Blob Storage.
+        String fotoUrl = azureStorageService.enviarImagem(arquivo);
+
+        // Atualiza somente a URL da foto.
+        quadra.setFotoUrl(fotoUrl);
+
+        return quadraService.atualizar(id, quadra, usuario);
+    }
+
     private Usuario buscarUsuarioAutenticado(Jwt jwt) {
 
         if (jwt == null || jwt.getSubject() == null) {
@@ -132,7 +158,7 @@ public class QuadraController {
 
         if (mensagem != null
                 && (mensagem.startsWith("Somente administradores")
-                || mensagem.startsWith("Você não tem permissão"))) {
+                        || mensagem.startsWith("Você não tem permissão"))) {
 
             return new ResponseStatusException(
                     HttpStatus.FORBIDDEN, mensagem);

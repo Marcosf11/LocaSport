@@ -197,7 +197,7 @@ public class DisponibilidadeService {
         }
 
         if (usuario.getPerfil() == null
-                || !"adm".equalsIgnoreCase(usuario.getPerfil())) {
+                || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
             throw new IllegalArgumentException(
                     "Somente administradores podem gerenciar disponibilidades.");
         }

@@ -1,12 +1,14 @@
 
 import { useState, useEffect } from 'react'
 import './Arena.css'
+import Quadra from './Quadra'
 
 function Arena() {
     const [tela, setTela] = useState('lista')
     const [arenaSelecionada, setArenaSelecionada] = useState(null)
 
     const [arenas, setArenas] = useState([])
+    const [quadras, setQuadras] = useState([])
     const [statusDisponiveis, setStatusDisponiveis] = useState([])
 
     const [nome, setNome] = useState('')
@@ -18,7 +20,9 @@ function Arena() {
     const [statusId, setStatusId] = useState('')
 
     const [erro, setErro] = useState('')
+    const [erroQuadras, setErroQuadras] = useState('')
     const [carregando, setCarregando] = useState(true)
+    const [carregandoQuadras, setCarregandoQuadras] = useState(false)
 
     const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
@@ -65,6 +69,37 @@ function Arena() {
 
         } catch (erro) {
             setErro(erro.message)
+        }
+    }
+
+    async function carregarQuadras(arenaId) {
+        setCarregandoQuadras(true)
+        setErroQuadras('')
+        setQuadras([])
+
+        try {
+            const token = localStorage.getItem('token')
+
+            const resposta = await fetch(
+                `${url}/quadras/arena/${arenaId}`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+            )
+
+            if (!resposta.ok) {
+                throw new Error('Não foi possível carregar as quadras desta arena.')
+            }
+
+            const dados = await resposta.json()
+            setQuadras(dados)
+
+        } catch (erro) {
+            setErroQuadras(erro.message)
+        } finally {
+            setCarregandoQuadras(false)
         }
     }
 
@@ -125,10 +160,18 @@ function Arena() {
         }
     }
 
+    function visualizarArena(arena) {
+        setArenaSelecionada(arena)
+        setTela('quadras')
+        carregarQuadras(arena.id)
+    }
+
     return (
         <div className="pagina-arena">
 
-            {tela === 'lista' ? (
+            {/* TELA 1: LISTA DE ARENAS */}
+
+            {tela === 'lista' && (
                 <>
                     <div className="cabecalho-arena">
                         <div>
@@ -152,6 +195,7 @@ function Arena() {
                         <div className="arena-vazia">
                             <h3>Nenhuma arena cadastrada</h3>
                             <p>Comece cadastrando sua primeira arena.</p>
+
                             <button onClick={() => setTela('cadastro')}>
                                 Cadastrar arena
                             </button>
@@ -174,17 +218,19 @@ function Arena() {
                                         {arena.status?.descricao}
                                     </span>
 
-                                    <button onClick={() => {
-                                        setArenaSelecionada(arena)
-                                        setTela('detalhes')
-                                    }}>
+                                    <button onClick={() => visualizarArena(arena)}>
                                         Visualizar
-                                    </button></div>
+                                    </button>
+                                </div>
                             ))}
                         </div>
                     )}
                 </>
-            ) : (
+            )}
+
+            {/* TELA 2: CADASTRO DE ARENA */}
+
+            {tela === 'cadastro' && (
                 <>
                     <div className="cabecalho-arena">
                         <div>
@@ -276,7 +322,47 @@ function Arena() {
                 </>
             )}
 
-        </div>
+            {/* TELA 3: QUADRAS DA ARENA */}
+
+            {tela === 'quadras' && (
+                <Quadra
+                    arena={arenaSelecionada}
+                    voltar={() => {
+                        setErroQuadras('')
+                        setTela('lista')
+                    }}
+                />
+            )}
+
+            {carregandoQuadras ? (
+                <p>Carregando quadras...</p>
+            ) : erroQuadras ? (
+                <p>{erroQuadras}</p>
+            ) : quadras.length === 0 ? (
+                <div className="arena-vazia">
+                    <h3>Nenhuma quadra cadastrada</h3>
+                    <p>
+                        Esta arena ainda não possui quadras cadastradas.
+                    </p>
+                </div>
+            ) : (
+                <div className="lista-arenas">
+                    {quadras.map((quadra) => (
+                        <div className="card-arena" key={quadra.id}>
+                            <h3>{quadra.descricao}</h3>
+
+                            <span className="status-arena">
+                                {quadra.status?.descricao}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </>
+    )
+}
+
+        </div >
     )
 }
 

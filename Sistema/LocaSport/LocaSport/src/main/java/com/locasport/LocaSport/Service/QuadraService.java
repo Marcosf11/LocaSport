@@ -19,247 +19,244 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class QuadraService {
 
-    private final QuadraRepository quadraRepository;
-    private final LogQuadraRepository logQuadraRepository;
-    private final ArenaRepository arenaRepository;
-    private final QuadraStatusRepository quadraStatusRepository;
+        private final QuadraRepository quadraRepository;
+        private final LogQuadraRepository logQuadraRepository;
+        private final ArenaRepository arenaRepository;
+        private final QuadraStatusRepository quadraStatusRepository;
 
-    public QuadraService(
-            QuadraRepository quadraRepository,
-            LogQuadraRepository logQuadraRepository,
-            ArenaRepository arenaRepository,
-            QuadraStatusRepository quadraStatusRepository) {
+        public QuadraService(
+                        QuadraRepository quadraRepository,
+                        LogQuadraRepository logQuadraRepository,
+                        ArenaRepository arenaRepository,
+                        QuadraStatusRepository quadraStatusRepository) {
 
-        this.quadraRepository = quadraRepository;
-        this.logQuadraRepository = logQuadraRepository;
-        this.arenaRepository = arenaRepository;
-        this.quadraStatusRepository = quadraStatusRepository;
-    }
-
-    @Transactional
-    public Quadra salvar(Quadra quadra, Usuario usuario) {
-
-        validarAdministrador(usuario);
-
-        if (quadra == null
-                || quadra.getDescricao() == null
-                || quadra.getDescricao().isBlank()) {
-            throw new IllegalArgumentException(
-                    "A descrição da quadra é obrigatória.");
+                this.quadraRepository = quadraRepository;
+                this.logQuadraRepository = logQuadraRepository;
+                this.arenaRepository = arenaRepository;
+                this.quadraStatusRepository = quadraStatusRepository;
         }
 
-        if (quadra.getArena() == null
-                || quadra.getArena().getId() == null) {
-            throw new IllegalArgumentException(
-                    "Informe a arena da quadra.");
+        @Transactional
+        public Quadra salvar(Quadra quadra, Usuario usuario) {
+
+                validarAdministrador(usuario);
+
+                if (quadra == null
+                                || quadra.getDescricao() == null
+                                || quadra.getDescricao().isBlank()) {
+                        throw new IllegalArgumentException(
+                                        "A descrição da quadra é obrigatória.");
+                }
+
+                if (quadra.getArena() == null
+                                || quadra.getArena().getId() == null) {
+                        throw new IllegalArgumentException(
+                                        "Informe a arena da quadra.");
+                }
+
+                Arena arena = buscarArenaDoAdministrador(
+                                quadra.getArena().getId(), usuario);
+
+                quadra.setArena(arena);
+
+                if (quadra.getStatus() == null
+                                || quadra.getStatus().getId() == null) {
+                        quadra.setStatus(buscarStatus(QuadraStatus.Tipo.ATIVA));
+                } else {
+                        QuadraStatus status = quadraStatusRepository
+                                        .findById(quadra.getStatus().getId())
+                                        .orElseThrow(() -> new IllegalArgumentException(
+                                                        "Status da quadra não encontrado."));
+
+                        status.getTipo();
+                        quadra.setStatus(status);
+                }
+
+                Quadra quadraSalva = quadraRepository.save(quadra);
+
+                registrarLog(quadraSalva, usuario, "Criacao");
+
+                return quadraSalva;
         }
 
-        Arena arena = buscarArenaDoAdministrador(
-                quadra.getArena().getId(), usuario);
+        @Transactional
+        public Quadra atualizar(
+                        Long id, Quadra dados, Usuario usuario) {
 
-        quadra.setArena(arena);
+                validarAdministrador(usuario);
 
-        if (quadra.getStatus() == null
-                || quadra.getStatus().getId() == null) {
-            quadra.setStatus(buscarStatus(QuadraStatus.Tipo.ATIVA));
-        } else {
-            QuadraStatus status = quadraStatusRepository
-                    .findById(quadra.getStatus().getId())
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "Status da quadra não encontrado."));
+                if (dados == null) {
+                        throw new IllegalArgumentException(
+                                        "Os dados da quadra são obrigatórios.");
+                }
 
-            status.getTipo();
-            quadra.setStatus(status);
+                Quadra existente = quadraRepository.findById(id)
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Quadra não encontrada."));
+
+                validarProprietario(existente, usuario);
+
+                if (dados.getDescricao() != null) {
+                        if (dados.getDescricao().isBlank()) {
+                                throw new IllegalArgumentException(
+                                                "A descrição da quadra não pode ficar vazia.");
+                        }
+
+                        existente.setDescricao(dados.getDescricao());
+                }
+
+                if (dados.getStatus() != null) {
+                        if (dados.getStatus().getId() == null) {
+                                throw new IllegalArgumentException(
+                                                "Informe o status da quadra.");
+                        }
+
+                        QuadraStatus status = quadraStatusRepository
+                                        .findById(dados.getStatus().getId())
+                                        .orElseThrow(() -> new IllegalArgumentException(
+                                                        "Status da quadra não encontrado."));
+
+                        status.getTipo();
+                        existente.setStatus(status);
+                }
+
+                if (dados.getArena() != null
+                                && dados.getArena().getId() != null) {
+
+                        Arena arena = buscarArenaDoAdministrador(
+                                        dados.getArena().getId(), usuario);
+
+                        existente.setArena(arena);
+                }
+
+                Quadra atualizada = quadraRepository.save(existente);
+
+                registrarLog(atualizada, usuario, "Atualizacao");
+
+                return atualizada;
         }
 
-        Quadra quadraSalva = quadraRepository.save(quadra);
+        @Transactional
+        public Quadra desativar(Long id, Usuario usuario) {
 
-        registrarLog(quadraSalva, usuario, "Criacao");
+                validarAdministrador(usuario);
 
-        return quadraSalva;
-    }
+                Quadra quadra = quadraRepository.findById(id)
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Quadra não encontrada."));
 
-    @Transactional
-    public Quadra atualizar(
-            Long id, Quadra dados, Usuario usuario) {
+                validarProprietario(quadra, usuario);
 
-        validarAdministrador(usuario);
+                if (quadra.getStatus() != null
+                                && quadra.getStatus().getTipo() == QuadraStatus.Tipo.INATIVA) {
+                        throw new IllegalArgumentException(
+                                        "Esta quadra já está inativa.");
+                }
 
-        if (dados == null) {
-            throw new IllegalArgumentException(
-                    "Os dados da quadra são obrigatórios.");
+                quadra.setStatus(buscarStatus(QuadraStatus.Tipo.INATIVA));
+
+                Quadra desativada = quadraRepository.save(quadra);
+
+                registrarLog(desativada, usuario, "Desativacao");
+
+                return desativada;
         }
 
-        Quadra existente = quadraRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Quadra não encontrada."));
+        @Transactional(readOnly = true)
+        public List<Quadra> listarPorArena(
+                        Long arenaId, Usuario usuario) {
 
-        validarProprietario(existente, usuario);
+                validarAdministrador(usuario);
 
-        if (dados.getDescricao() != null) {
-            if (dados.getDescricao().isBlank()) {
-                throw new IllegalArgumentException(
-                        "A descrição da quadra não pode ficar vazia.");
-            }
+                buscarArenaDoAdministrador(arenaId, usuario);
 
-            existente.setDescricao(dados.getDescricao());
+                return quadraRepository.findByArenaId(arenaId);
         }
 
-        if (dados.getStatus() != null) {
-            if (dados.getStatus().getId() == null) {
-                throw new IllegalArgumentException(
-                        "Informe o status da quadra.");
-            }
+        @Transactional(readOnly = true)
+        public Quadra buscarPorId(Long id, Usuario usuario) {
 
-            QuadraStatus status = quadraStatusRepository
-                    .findById(dados.getStatus().getId())
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "Status da quadra não encontrado."));
+                validarAdministrador(usuario);
 
-            status.getTipo();
-            existente.setStatus(status);
+                Quadra quadra = quadraRepository.findById(id)
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Quadra não encontrada."));
+
+                validarProprietario(quadra, usuario);
+
+                return quadra;
         }
 
-        if (dados.getArena() != null
-                && dados.getArena().getId() != null) {
+        private void validarAdministrador(Usuario usuario) {
 
-            Arena arena = buscarArenaDoAdministrador(
-                    dados.getArena().getId(), usuario);
+                if (usuario == null || usuario.getId() == null) {
+                        throw new IllegalArgumentException(
+                                        "Usuário autenticado não informado.");
+                }
 
-            existente.setArena(arena);
+                if (usuario.getPerfil() == null
+                                || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+                        throw new IllegalArgumentException(
+                                        "Somente administradores podem gerenciar quadras.");
+                }
         }
 
-        Quadra atualizada = quadraRepository.save(existente);
+        private Arena buscarArenaDoAdministrador(
+                        Long arenaId, Usuario usuario) {
 
-        registrarLog(atualizada, usuario, "Atualizacao");
+                Arena arena = arenaRepository.findById(arenaId)
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Arena não encontrada."));
 
-        return atualizada;
-    }
+                if (arena.getAdministrador() == null
+                                || !usuario.getId().equals(
+                                                arena.getAdministrador().getId())) {
+                        throw new IllegalArgumentException(
+                                        "Você não tem permissão para gerenciar "
+                                                        + "quadras desta arena.");
+                }
 
-    @Transactional
-    public Quadra desativar(Long id, Usuario usuario) {
-
-        validarAdministrador(usuario);
-
-        Quadra quadra = quadraRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Quadra não encontrada."));
-
-        validarProprietario(quadra, usuario);
-
-        if (quadra.getStatus() != null
-                && quadra.getStatus().getTipo()
-                        == QuadraStatus.Tipo.INATIVA) {
-            throw new IllegalArgumentException(
-                    "Esta quadra já está inativa.");
+                return arena;
         }
 
-        quadra.setStatus(buscarStatus(QuadraStatus.Tipo.INATIVA));
+        private void validarProprietario(
+                        Quadra quadra, Usuario usuario) {
 
-        Quadra desativada = quadraRepository.save(quadra);
+                if (quadra.getArena() == null
+                                || quadra.getArena().getId() == null) {
+                        throw new IllegalStateException(
+                                        "A quadra não está vinculada a uma arena.");
+                }
 
-        registrarLog(desativada, usuario, "Desativacao");
-
-        return desativada;
-    }
-
-    @Transactional(readOnly = true)
-    public List<Quadra> listarPorArena(
-            Long arenaId, Usuario usuario) {
-
-        validarAdministrador(usuario);
-        buscarArenaDoAdministrador(arenaId, usuario);
-
-        return quadraRepository.findAll().stream()
-                .filter(q -> q.getArena() != null
-                        && arenaId.equals(q.getArena().getId()))
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public Quadra buscarPorId(Long id, Usuario usuario) {
-
-        validarAdministrador(usuario);
-
-        Quadra quadra = quadraRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Quadra não encontrada."));
-
-        validarProprietario(quadra, usuario);
-
-        return quadra;
-    }
-
-    private void validarAdministrador(Usuario usuario) {
-
-        if (usuario == null || usuario.getId() == null) {
-            throw new IllegalArgumentException(
-                    "Usuário autenticado não informado.");
+                buscarArenaDoAdministrador(
+                                quadra.getArena().getId(), usuario);
         }
 
-        if (usuario.getPerfil() == null
-                || !"adm".equalsIgnoreCase(usuario.getPerfil())) {
-            throw new IllegalArgumentException(
-                    "Somente administradores podem gerenciar quadras.");
-        }
-    }
+        private QuadraStatus buscarStatus(QuadraStatus.Tipo tipo) {
 
-    private Arena buscarArenaDoAdministrador(
-            Long arenaId, Usuario usuario) {
-
-        Arena arena = arenaRepository.findById(arenaId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Arena não encontrada."));
-
-        if (arena.getAdministrador() == null
-                || !usuario.getId().equals(
-                        arena.getAdministrador().getId())) {
-            throw new IllegalArgumentException(
-                    "Você não tem permissão para gerenciar "
-                    + "quadras desta arena.");
+                return quadraStatusRepository.findAll().stream()
+                                .filter(status -> {
+                                        try {
+                                                return status.getTipo() == tipo;
+                                        } catch (IllegalArgumentException e) {
+                                                return false;
+                                        }
+                                })
+                                .findFirst()
+                                .orElseThrow(() -> new IllegalStateException(
+                                                "O status '" + tipo.getDescricao()
+                                                                + "' não está cadastrado."));
         }
 
-        return arena;
-    }
+        private void registrarLog(
+                        Quadra quadra, Usuario usuario, String acao) {
 
-    private void validarProprietario(
-            Quadra quadra, Usuario usuario) {
+                LogQuadra log = new LogQuadra();
+                log.setAcao(acao);
+                log.setData_hora(LocalDateTime.now());
+                log.setUsuario(usuario);
+                log.setQuadra(quadra);
 
-        if (quadra.getArena() == null
-                || quadra.getArena().getId() == null) {
-            throw new IllegalStateException(
-                    "A quadra não está vinculada a uma arena.");
+                logQuadraRepository.save(log);
         }
-
-        buscarArenaDoAdministrador(
-                quadra.getArena().getId(), usuario);
-    }
-
-    private QuadraStatus buscarStatus(QuadraStatus.Tipo tipo) {
-
-        return quadraStatusRepository.findAll().stream()
-                .filter(status -> {
-                    try {
-                        return status.getTipo() == tipo;
-                    } catch (IllegalArgumentException e) {
-                        return false;
-                    }
-                })
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "O status '" + tipo.getDescricao()
-                        + "' não está cadastrado."));
-    }
-
-    private void registrarLog(
-            Quadra quadra, Usuario usuario, String acao) {
-
-        LogQuadra log = new LogQuadra();
-        log.setAcao(acao);
-        log.setData_hora(LocalDateTime.now());
-        log.setUsuario(usuario);
-        log.setQuadra(quadra);
-
-        logQuadraRepository.save(log);
-    }
 }
