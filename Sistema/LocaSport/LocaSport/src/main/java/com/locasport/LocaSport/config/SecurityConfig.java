@@ -85,7 +85,7 @@ public class SecurityConfig {
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
         configuracao.setAllowedHeaders(
-                List.of("Authorization", "Content-Type", "X-Admin-Setup-Token"));
+                List.of("*"));
 
         configuracao.setExposedHeaders(
                 List.of("Retry-After"));

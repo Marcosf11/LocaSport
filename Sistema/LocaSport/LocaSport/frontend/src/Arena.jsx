@@ -322,7 +322,7 @@ function Arena() {
                 </>
             )}
 
-            {/* TELA 3: QUADRAS DA ARENA */}
+                        {/* TELA 3: QUADRAS DA ARENA */}
 
             {tela === 'quadras' && (
                 <Quadra
@@ -334,36 +334,7 @@ function Arena() {
                 />
             )}
 
-            {carregandoQuadras ? (
-                <p>Carregando quadras...</p>
-            ) : erroQuadras ? (
-                <p>{erroQuadras}</p>
-            ) : quadras.length === 0 ? (
-                <div className="arena-vazia">
-                    <h3>Nenhuma quadra cadastrada</h3>
-                    <p>
-                        Esta arena ainda não possui quadras cadastradas.
-                    </p>
-                </div>
-            ) : (
-                <div className="lista-arenas">
-                    {quadras.map((quadra) => (
-                        <div className="card-arena" key={quadra.id}>
-                            <h3>{quadra.descricao}</h3>
-
-                            <span className="status-arena">
-                                {quadra.status?.descricao}
-                            </span>
-                        </div>
-                    ))}
-                </div>
-            )}
-        </>
+        </div>
     )
 }
-
-        </div >
-    )
-}
-
 export default Arena
