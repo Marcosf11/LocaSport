@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import './Quadra.css'
+import Disponibilidade from './Disponibilidade'
 
 const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
@@ -21,7 +22,8 @@ function Quadra({ arena, voltar }) {
     const [foto, setFoto] = useState(null)
     const [previewFoto, setPreviewFoto] = useState('')
 
-    // Carrega as quadras da arena selecionada
+    const [quadraSelecionada, setQuadraSelecionada] = useState(null)
+
     async function carregarQuadras() {
         try {
             setCarregando(true)
@@ -52,7 +54,6 @@ function Quadra({ arena, voltar }) {
         }
     }
 
-    // Carrega os status disponíveis
     async function carregarStatus() {
         try {
             const token = localStorage.getItem('token')
@@ -83,7 +84,6 @@ function Quadra({ arena, voltar }) {
         }
     }
 
-    // Carrega os dados ao selecionar uma arena
     useEffect(() => {
         if (arena?.id) {
             setQuadras([])
@@ -91,13 +91,13 @@ function Quadra({ arena, voltar }) {
             setStatusId('')
             setDescricao('')
             setMostrarCadastro(false)
+            setQuadraSelecionada(null)
 
             carregarQuadras()
             carregarStatus()
         }
     }, [arena?.id])
 
-    // Seleciona a foto
     function selecionarFoto(event) {
         const arquivo = event.target.files[0]
 
@@ -123,7 +123,6 @@ function Quadra({ arena, voltar }) {
         setPreviewFoto(URL.createObjectURL(arquivo))
     }
 
-    // Remove a foto selecionada
     function removerFoto() {
         if (previewFoto) {
             URL.revokeObjectURL(previewFoto)
@@ -133,7 +132,6 @@ function Quadra({ arena, voltar }) {
         setPreviewFoto('')
     }
 
-    // Cadastra uma nova quadra e envia sua foto
     async function cadastrarQuadra(event) {
         event.preventDefault()
 
@@ -143,7 +141,6 @@ function Quadra({ arena, voltar }) {
 
             const token = localStorage.getItem('token')
 
-            // Primeiro cadastra a quadra
             const resposta = await fetch(`${url}/quadras`, {
                 method: 'POST',
                 headers: {
@@ -163,7 +160,6 @@ function Quadra({ arena, voltar }) {
 
             if (!resposta.ok) {
                 const mensagem = await resposta.text()
-
                 throw new Error(
                     mensagem || 'Não foi possível cadastrar a quadra.'
                 )
@@ -171,10 +167,8 @@ function Quadra({ arena, voltar }) {
 
             const novaQuadra = await resposta.json()
 
-            // Depois envia a foto para o Azure
             if (foto) {
                 const formularioFoto = new FormData()
-
                 formularioFoto.append('arquivo', foto)
 
                 const respostaFoto = await fetch(
@@ -190,7 +184,6 @@ function Quadra({ arena, voltar }) {
 
                 if (!respostaFoto.ok) {
                     const mensagem = await respostaFoto.text()
-
                     throw new Error(
                         mensagem || 'A quadra foi cadastrada, mas houve erro ao enviar a foto.'
                     )
@@ -212,10 +205,17 @@ function Quadra({ arena, voltar }) {
         }
     }
 
+    if (quadraSelecionada) {
+        return (
+            <Disponibilidade
+                quadra={quadraSelecionada}
+                voltar={() => setQuadraSelecionada(null)}
+            />
+        )
+    }
+
     return (
         <div className="pagina-quadras">
-
-            {/* Cabeçalho da arena */}
 
             <div className="cabecalho-quadras">
                 <div>
@@ -231,8 +231,6 @@ function Quadra({ arena, voltar }) {
                     Voltar para Minhas Arenas
                 </button>
             </div>
-
-            {/* Cabeçalho da lista */}
 
             <div className="cabecalho-quadras">
                 <div>
@@ -251,8 +249,6 @@ function Quadra({ arena, voltar }) {
                 </button>
             </div>
 
-            {/* Formulário de cadastro */}
-
             {mostrarCadastro && (
                 <form
                     className="formulario-quadra"
@@ -265,7 +261,7 @@ function Quadra({ arena, voltar }) {
                     <input
                         type="text"
                         value={descricao}
-                        onChange={(e) => setDescricao(e.target.value)}
+                        onChange={e => setDescricao(e.target.value)}
                         placeholder="Ex.: Quadra Society 1"
                         required
                     />
@@ -274,7 +270,7 @@ function Quadra({ arena, voltar }) {
 
                     <select
                         value={statusId}
-                        onChange={(e) => setStatusId(e.target.value)}
+                        onChange={e => setStatusId(e.target.value)}
                         required
                     >
                         <option value="">Selecione o status</option>
@@ -312,9 +308,7 @@ function Quadra({ arena, voltar }) {
                         )}
                     </div>
 
-                    {erro && (
-                        <p className="erro-quadras">{erro}</p>
-                    )}
+                    {erro && <p className="erro-quadras">{erro}</p>}
 
                     <button
                         type="submit"
@@ -325,13 +319,9 @@ function Quadra({ arena, voltar }) {
                 </form>
             )}
 
-            {/* Mensagem de erro */}
-
             {erro && !mostrarCadastro && (
                 <p className="erro-quadras">{erro}</p>
             )}
-
-            {/* Listagem das quadras */}
 
             {carregando ? (
                 <p>Carregando quadras...</p>
@@ -342,7 +332,6 @@ function Quadra({ arena, voltar }) {
                 </div>
             ) : (
                 <div className="lista-quadras">
-
                     {quadras.map(quadra => (
                         <div className="card-quadra" key={quadra.id}>
 
@@ -360,9 +349,15 @@ function Quadra({ arena, voltar }) {
                                 {quadra.status?.descricao || 'Não informado'}
                             </span>
 
+                            <button
+                                type="button"
+                                onClick={() => setQuadraSelecionada(quadra)}
+                            >
+                                Gerenciar horários
+                            </button>
+
                         </div>
                     ))}
-
                 </div>
             )}
 
