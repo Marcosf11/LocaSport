@@ -1,4 +1,7 @@
+
 package com.locasport.LocaSport.controller;
+
+import java.util.List;
 
 import com.locasport.LocaSport.Service.ReservaService;
 import com.locasport.LocaSport.model.Reserva;
@@ -97,6 +100,36 @@ public class ReservaController {
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
         return reservaService.contarReservasHojePorAdministrador(
+                usuario.getId());
+    }
+
+    @GetMapping("/dashboard/pendentes")
+    public long contarReservasPendentes(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        return reservaService.contarReservasPendentesPorAdministrador(
+                usuario.getId());
+    }
+
+    @GetMapping("/dashboard/semana")
+    public List<Object[]> contarReservasPorDiaNaSemana(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        return reservaService.contarReservasPorDiaNaSemana(
+                usuario.getId());
+    }
+
+    @GetMapping("/dashboard/proximas")
+    public List<Reserva> buscarProximasReservas(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        return reservaService.buscarProximasReservas(
                 usuario.getId());
     }
 }

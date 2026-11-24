@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
@@ -420,4 +421,32 @@ public class ReservaService {
                                 administradorId);
         }
 
+        public long contarReservasPendentesPorAdministrador(Long administradorId) {
+
+                return reservaRepository.contarReservasPendentesPorAdministrador(
+                                administradorId);
+        }
+
+        public List<Object[]> contarReservasPorDiaNaSemana(Long administradorId) {
+
+                LocalDate hoje = LocalDate.now();
+                LocalDate inicio = hoje.with(DayOfWeek.MONDAY);
+                LocalDate fim = hoje.with(DayOfWeek.SUNDAY);
+
+                return reservaRepository.contarReservasPorDiaNaSemana(
+                                administradorId,
+                                inicio,
+                                fim);
+        }
+
+        public List<Reserva> buscarProximasReservas(Long administradorId) {
+
+                LocalDate hoje = LocalDate.now();
+                LocalTime horaAtual = LocalTime.now();
+
+                return reservaRepository.buscarProximasReservasPorAdministrador(
+                                administradorId,
+                                hoje,
+                                horaAtual);
+        }
 }

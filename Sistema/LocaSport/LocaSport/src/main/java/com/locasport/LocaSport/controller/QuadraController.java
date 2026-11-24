@@ -167,4 +167,17 @@ public class QuadraController {
         return new ResponseStatusException(
                 HttpStatus.BAD_REQUEST, mensagem);
     }
+
+    @GetMapping("/dashboard/situacao")
+    public java.util.Map<String, Long> obterSituacaoQuadras(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        try {
+            return quadraService.obterSituacaoQuadras(usuario.getId());
+        } catch (IllegalArgumentException e) {
+            throw tratarErro(e);
+        }
+    }
 }

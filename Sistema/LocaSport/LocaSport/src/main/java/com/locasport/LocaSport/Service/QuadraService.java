@@ -12,6 +12,10 @@ import com.locasport.LocaSport.repository.QuadraStatusRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Map;
+import java.util.LinkedHashMap;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -258,5 +262,31 @@ public class QuadraService {
                 log.setQuadra(quadra);
 
                 logQuadraRepository.save(log);
+        }
+
+        @Transactional(readOnly = true)
+        public Map<String, Long> obterSituacaoQuadras(Long administradorId) {
+
+                LocalDate hoje = LocalDate.now();
+                LocalTime horaAtual = LocalTime.now();
+
+                long ativas = quadraRepository.contarQuadrasAtivas(administradorId);
+
+                long ocupadas = quadraRepository.contarQuadrasOcupadas(
+                                administradorId,
+                                hoje,
+                                horaAtual);
+
+                long bloqueadas = quadraRepository.contarQuadrasBloqueadas(administradorId);
+
+                long disponiveis = Math.max(0, ativas - ocupadas);
+
+                Map<String, Long> situacao = new LinkedHashMap<>();
+
+                situacao.put("disponiveis", disponiveis);
+                situacao.put("ocupadas", ocupadas);
+                situacao.put("bloqueadas", bloqueadas);
+
+                return situacao;
         }
 }

@@ -8,6 +8,50 @@ function Dashboard() {
   const [reservasHoje, setReservasHoje] = useState('--')
   const [quadrasAtivas, setQuadrasAtivas] = useState('--')
   const [erroDashboard, setErroDashboard] = useState('')
+  const [reservasPendentes, setReservasPendentes] = useState('--')
+  const [reservasSemana, setReservasSemana] = useState([])
+  const [proximasReservas, setProximasReservas] = useState([])
+
+  const diasSemana = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
+
+  const hoje = new Date()
+  const diaSemana = hoje.getDay()
+  const diferencaSegunda = diaSemana === 0 ? -6 : 1 - diaSemana
+
+
+
+  const segunda = new Date(hoje)
+  segunda.setDate(hoje.getDate() + diferencaSegunda)
+
+  const dadosGraficoSemana = diasSemana.map((dia, indice) => {
+    const data = new Date(segunda)
+    data.setDate(segunda.getDate() + indice)
+
+    const ano = data.getFullYear()
+    const mes = String(data.getMonth() + 1).padStart(2, '0')
+    const diaMes = String(data.getDate()).padStart(2, '0')
+    const dataFormatada = `${ano}-${mes}-${diaMes}`
+
+    const registro = reservasSemana.find(
+      item => item[0] === dataFormatada
+    )
+
+    const [situacaoQuadras, setSituacaoQuadras] = useState({
+      disponiveis: 0,
+      ocupadas: 0,
+      bloqueadas: 0
+    })
+
+    return {
+      dia,
+      quantidade: registro ? Number(registro[1]) : 0
+    }
+  })
+
+  const maiorQuantidade = Math.max(
+    ...dadosGraficoSemana.map(item => item.quantidade),
+    1
+  )
 
   const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
@@ -65,6 +109,10 @@ function Dashboard() {
   useEffect(() => {
     carregarQuadrasAtivas()
     carregarReservasHoje()
+    carregarReservasPendentes()
+    carregarReservasSemana()
+    carregarProximasReservas()
+    carregarSituacaoQuadras()
   }, [])
   async function carregarReservasHoje() {
     try {
@@ -85,6 +133,119 @@ function Dashboard() {
 
     } catch (erro) {
       setReservasHoje('--')
+      setErroDashboard(erro.message)
+    }
+
+    async function carregarReservasPendentes() {
+      try {
+        const token = localStorage.getItem('token')
+
+        const resposta = await fetch(`${url}/reservas/dashboard/pendentes`, {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        })
+
+        if (!resposta.ok) {
+          throw new Error('Não foi possível carregar as reservas pendentes.')
+        }
+
+        const total = await resposta.json()
+        setReservasPendentes(total)
+
+      } catch (erro) {
+        setReservasPendentes('--')
+        setErroDashboard(erro.message)
+      }
+    }
+  }
+  async function carregarReservasPendentes() {
+    try {
+      const token = localStorage.getItem('token')
+
+      const resposta = await fetch(`${url}/reservas/dashboard/pendentes`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      })
+
+      if (!resposta.ok) {
+        throw new Error('Não foi possível carregar as reservas pendentes.')
+      }
+
+      const total = await resposta.json()
+      setReservasPendentes(total)
+
+    } catch (erro) {
+      setReservasPendentes('--')
+      setErroDashboard(erro.message)
+    }
+  }
+
+  async function carregarReservasSemana() {
+    try {
+      const token = localStorage.getItem('token')
+
+      const resposta = await fetch(`${url}/reservas/dashboard/semana`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      })
+
+      if (!resposta.ok) {
+        throw new Error('Não foi possível carregar as reservas da semana.')
+      }
+
+      const dados = await resposta.json()
+      setReservasSemana(dados)
+
+    } catch (erro) {
+      setReservasSemana([])
+      setErroDashboard(erro.message)
+    }
+  }
+
+  async function carregarProximasReservas() {
+    try {
+      const token = localStorage.getItem('token')
+
+      const resposta = await fetch(`${url}/reservas/dashboard/proximas`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      })
+
+      if (!resposta.ok) {
+        throw new Error('Não foi possível carregar as próximas reservas.')
+      }
+
+      const dados = await resposta.json()
+      setProximasReservas(dados)
+
+    } catch (erro) {
+      setProximasReservas([])
+      setErroDashboard(erro.message)
+    }
+  }
+
+  async function carregarSituacaoQuadras() {
+    try {
+      const token = localStorage.getItem('token')
+
+      const resposta = await fetch(`${url}/quadras/dashboard/situacao`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      })
+
+      if (!resposta.ok) {
+        throw new Error('Não foi possível carregar a situação das quadras.')
+      }
+
+      const dados = await resposta.json()
+      setSituacaoQuadras(dados)
+
+    } catch (erro) {
       setErroDashboard(erro.message)
     }
   }
@@ -162,7 +323,7 @@ function Dashboard() {
 
               <div className="card-indicador">
                 <span>Reservas pendentes</span>
-                <h2>--</h2>
+                <h2>{reservasPendentes}</h2>
               </div>
 
               <div className="card-indicador">
@@ -181,30 +342,104 @@ function Dashboard() {
 
               <div className="card-painel">
                 <h3>Reservas da semana</h3>
-                <p>
-                  O gráfico com a quantidade de reservas
-                  por dia será integrado ao backend.
-                </p>
-              </div>
 
-              <div className="card-painel">
-                <h3>Próximas reservas</h3>
-                <p>
-                  Aqui serão exibidos os horários,
-                  clientes, quadras e status das próximas reservas.
-                </p>
+                <div className="grafico-semana">
+
+                  {dadosGraficoSemana.map((item, indice) => (
+                    <div className="barra-dia" key={indice}>
+
+                      <span className="quantidade-reservas">
+                        {item.quantidade}
+                      </span>
+
+                      <div className="coluna-grafico">
+                        <div
+                          className="barra-grafico"
+                          style={{
+                            height: `${(item.quantidade / maiorQuantidade) * 100}%`
+                          }}
+                        />
+                      </div>
+
+                      <span className="nome-dia">
+                        {item.dia}
+                      </span>
+
+                    </div>
+                  ))}
+
+                </div>
               </div>
 
             </section>
+
+            <div className="card-painel">
+              <h3>Próximas reservas</h3>
+
+              {proximasReservas.length === 0 ? (
+                <p>Não há próximas reservas.</p>
+              ) : (
+                <div className="lista-proximas-reservas">
+
+                  {proximasReservas.slice(0, 5).map(reserva => (
+                    <div className="item-reserva" key={reserva.id}>
+
+                      <div>
+                        <strong>
+                          {reserva.Hora_Inicio?.substring(0, 5)}
+                        </strong>
+
+                        <p>
+                          {reserva.usuario?.nome || 'Cliente'}
+                        </p>
+                      </div>
+
+                      <div>
+                        <strong>
+                          {reserva.quadra?.nome || 'Quadra'}
+                        </strong>
+
+                        <p>
+                          {reserva.status?.descricao || 'Sem status'}
+                        </p>
+                      </div>
+
+                    </div>
+                  ))}
+
+                </div>
+              )}
+            </div>
 
             <section className="area-inferior">
 
               <div className="card-painel">
                 <h3>Situação das quadras</h3>
-                <p>
-                  Aqui será possível acompanhar as quadras
-                  disponíveis, ocupadas e bloqueadas.
-                </p>
+
+                <div className="situacao-quadras">
+
+                  <div className="indicador-quadra">
+                    <span className="indicador-valor">
+                      {situacaoQuadras.disponiveis}
+                    </span>
+                    <span className="indicador-nome">Disponíveis</span>
+                  </div>
+
+                  <div className="indicador-quadra">
+                    <span className="indicador-valor">
+                      {situacaoQuadras.ocupadas}
+                    </span>
+                    <span className="indicador-nome">Ocupadas</span>
+                  </div>
+
+                  <div className="indicador-quadra">
+                    <span className="indicador-valor">
+                      {situacaoQuadras.bloqueadas}
+                    </span>
+                    <span className="indicador-nome">Bloqueadas</span>
+                  </div>
+
+                </div>
               </div>
 
               <div className="card-painel">
@@ -230,7 +465,7 @@ function Dashboard() {
 
       </main>
 
-    </div>
+    </div >
   )
 }
 
