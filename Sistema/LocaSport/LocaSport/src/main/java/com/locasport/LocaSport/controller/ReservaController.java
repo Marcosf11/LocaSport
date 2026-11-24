@@ -89,4 +89,14 @@ public class ReservaController {
                         HttpStatus.UNAUTHORIZED,
                         "Usuário autenticado não encontrado."));
     }
+
+    @GetMapping("/dashboard/hoje")
+    public long contarReservasHoje(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        return reservaService.contarReservasHojePorAdministrador(
+                usuario.getId());
+    }
 }

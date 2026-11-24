@@ -412,4 +412,12 @@ public class ReservaService {
 
                 return reservaRepository.save(reserva);
         }
+
+        public long contarReservasHojePorAdministrador(Long administradorId) {
+
+                return reservaRepository.contarReservasHojePorAdministrador(
+                                java.time.LocalDate.now(),
+                                administradorId);
+        }
+
 }
