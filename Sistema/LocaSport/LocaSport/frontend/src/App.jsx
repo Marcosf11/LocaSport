@@ -3,6 +3,7 @@ import { useState } from 'react'
 import './App.css'
 import Login from './Login'
 import Dashboard from './Dashboard'
+import { sessaoValida, obterUsuario, encerrarSessao, ehAdministrador } from './auth'
 
 function CadastroAdministrador() {
   const [nome, setNome] = useState('')
@@ -186,14 +187,19 @@ function CadastroAdministrador() {
 }
 
 function App() {
-  const [logado, setLogado] = useState(
-    Boolean(localStorage.getItem('token'))
+  const [usuario, setUsuario] = useState(() =>
+    sessaoValida() ? obterUsuario() : null
   )
 
-  if (!logado) {
-    return <Login onLoginSucesso={() => setLogado(true)} />
+  function sair() {
+    encerrarSessao()
+    setUsuario(null)
   }
 
-  return <Dashboard />
+  if (!usuario || !ehAdministrador(usuario)) {
+    return <Login onLoginSucesso={setUsuario} />
+  }
+
+  return <Dashboard usuario={usuario} onSair={sair} />
 }
 export default App

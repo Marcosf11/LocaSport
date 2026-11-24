@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import './Dashboard.css'
 import Arena from './Arena'
 
-function Dashboard() {
+function Dashboard({ usuario, onSair }) {
   const [paginaAtual, setPaginaAtual] = useState('dashboard')
   const [reservasHoje, setReservasHoje] = useState('--')
   const [quadrasAtivas, setQuadrasAtivas] = useState('--')
@@ -286,9 +286,9 @@ function Dashboard() {
         </nav>
 
         <div className="perfil-admin">
-          <strong>Administrador</strong>
+          <strong>{usuario?.nome || 'Administrador'}</strong>
           <span>Minha Arena</span>
-          <button>Sair</button>
+          <button onClick={onSair}>Sair</button>
         </div>
 
       </aside>
