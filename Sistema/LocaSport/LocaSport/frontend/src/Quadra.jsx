@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import './Quadra.css'
 import Disponibilidade from './Disponibilidade'
+import BloqueioQuadra from './BloqueioQuadra'
 
 const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
@@ -16,6 +17,7 @@ function Quadra({ arena, voltar }) {
 
     const [descricao, setDescricao] = useState('')
     const [statusId, setStatusId] = useState('')
+    const [gerenciarBloqueios, setGerenciarBloqueios] = useState(false)
 
     const [erro, setErro] = useState('')
 
@@ -92,6 +94,7 @@ function Quadra({ arena, voltar }) {
             setDescricao('')
             setMostrarCadastro(false)
             setQuadraSelecionada(null)
+            setGerenciarBloqueios(false)
 
             carregarQuadras()
             carregarStatus()
@@ -203,6 +206,18 @@ function Quadra({ arena, voltar }) {
         } finally {
             setSalvando(false)
         }
+    }
+
+    if (quadraSelecionada && gerenciarBloqueios) {
+        return (
+            <BloqueioQuadra
+                quadra={quadraSelecionada}
+                voltar={() => {
+                    setGerenciarBloqueios(false)
+                    setQuadraSelecionada(null)
+                }}
+            />
+        )
     }
 
     if (quadraSelecionada) {
@@ -351,9 +366,22 @@ function Quadra({ arena, voltar }) {
 
                             <button
                                 type="button"
-                                onClick={() => setQuadraSelecionada(quadra)}
+                                onClick={() => {
+                                    setQuadraSelecionada(quadra)
+                                    setGerenciarBloqueios(false)
+                                }}
                             >
                                 Gerenciar horários
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setQuadraSelecionada(quadra)
+                                    setGerenciarBloqueios(true)
+                                }}
+                            >
+                                Gerenciar bloqueios
                             </button>
 
                         </div>

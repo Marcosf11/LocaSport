@@ -16,9 +16,12 @@ const diasSemana = [
 
 function Disponibilidade({ quadra, voltar }) {
     const [disponibilidades, setDisponibilidades] = useState([])
+
     const [diaSemana, setDiaSemana] = useState('SEGUNDA_FEIRA')
     const [horaInicio, setHoraInicio] = useState('08:00')
     const [horaFim, setHoraFim] = useState('22:00')
+
+    const [editandoId, setEditandoId] = useState(null)
 
     const [carregando, setCarregando] = useState(false)
     const [salvando, setSalvando] = useState(false)
@@ -29,10 +32,16 @@ function Disponibilidade({ quadra, voltar }) {
             setCarregando(true)
             setErro('')
 
-            const resposta = await fetch(`${url}/disponiveis`)
+            const token = localStorage.getItem('token')
+
+            const resposta = await fetch(`${url}/disponiveis`, {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            })
 
             if (!resposta.ok) {
-                throw new Error('Não foi possível carregar os horários.')
+                throw new Error(`Erro ${resposta.status} ao carregar horários.`)
             }
 
             const dados = await resposta.json()
@@ -56,7 +65,28 @@ function Disponibilidade({ quadra, voltar }) {
         }
     }, [quadra?.id])
 
-    async function cadastrarDisponibilidade(event) {
+    function limparFormulario() {
+        setDiaSemana('SEGUNDA_FEIRA')
+        setHoraInicio('08:00')
+        setHoraFim('22:00')
+        setEditandoId(null)
+        setErro('')
+    }
+
+    function editarDisponibilidade(item) {
+        setEditandoId(item.id)
+        setDiaSemana(item.Dia_semana)
+        setHoraInicio(String(item.Hora_Inicio).slice(0, 5))
+        setHoraFim(String(item.HoraFim).slice(0, 5))
+        setErro('')
+
+        window.scrollTo({
+            top: 0,
+            behavior: 'smooth'
+        })
+    }
+
+    async function salvarDisponibilidade(event) {
         event.preventDefault()
 
         if (horaFim <= horaInicio) {
@@ -70,36 +100,94 @@ function Disponibilidade({ quadra, voltar }) {
 
             const token = localStorage.getItem('token')
 
-            const resposta = await fetch(`${url}/disponibilidades`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    Dia_semana: diaSemana,
-                    Hora_Inicio: horaInicio,
-                    HoraFim: horaFim,
-                    disponivel: true,
-                    quadra: {
-                        id: quadra.id
-                    }
-                })
-            })
+            const dados = {
+                Dia_semana: diaSemana,
+                Hora_Inicio: horaInicio,
+                HoraFim: horaFim,
+                disponivel: true,
+                quadra: {
+                    id: quadra.id
+                }
+            }
+
+            const editando = editandoId !== null
+
+            const resposta = await fetch(
+                editando
+                    ? `${url}/disponibilidades/${editandoId}`
+                    : `${url}/disponibilidades`,
+                {
+                    method: editando ? 'PUT' : 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: JSON.stringify(dados)
+                }
+            )
 
             if (!resposta.ok) {
                 const mensagem = await resposta.text()
-                throw new Error(mensagem || 'Não foi possível cadastrar o horário.')
+                throw new Error(
+                    mensagem || 'Não foi possível salvar o horário.'
+                )
             }
 
+            limparFormulario()
             await carregarDisponibilidades()
 
-            alert('Horário cadastrado com sucesso!')
+            alert(
+                editando
+                    ? 'Horário atualizado com sucesso!'
+                    : 'Horário cadastrado com sucesso!'
+            )
 
         } catch (error) {
             setErro(error.message)
         } finally {
             setSalvando(false)
+        }
+    }
+
+    async function excluirDisponibilidade(id) {
+        const confirmar = window.confirm(
+            'Deseja realmente excluir este horário?'
+        )
+
+        if (!confirmar) return
+
+        try {
+            setErro('')
+
+            const token = localStorage.getItem('token')
+
+            const resposta = await fetch(
+                `${url}/disponibilidades/${id}`,
+                {
+                    method: 'DELETE',
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+            )
+
+            if (!resposta.ok) {
+                const mensagem = await resposta.text()
+                throw new Error(
+                    mensagem || 'Não foi possível excluir o horário.'
+                )
+            }
+
+            if (editandoId === id) {
+                limparFormulario()
+            }
+
+            await carregarDisponibilidades()
+
+            alert('Horário excluído com sucesso!')
+
+        } catch (error) {
+            setErro(error.message)
         }
     }
 
@@ -123,9 +211,13 @@ function Disponibilidade({ quadra, voltar }) {
 
             <form
                 className="formulario-disponibilidade"
-                onSubmit={cadastrarDisponibilidade}
+                onSubmit={salvarDisponibilidade}
             >
-                <h3>Cadastrar horário</h3>
+                <h3>
+                    {editandoId !== null
+                        ? 'Editar horário'
+                        : 'Cadastrar horário'}
+                </h3>
 
                 <label>Dia da semana</label>
 
@@ -163,11 +255,26 @@ function Disponibilidade({ quadra, voltar }) {
                     </div>
                 </div>
 
-                {erro && <p className="erro-disponibilidade">{erro}</p>}
+                {erro && (
+                    <p className="erro-disponibilidade">{erro}</p>
+                )}
 
                 <button type="submit" disabled={salvando}>
-                    {salvando ? 'Salvando...' : 'Salvar horário'}
+                    {salvando
+                        ? 'Salvando...'
+                        : editandoId !== null
+                            ? 'Salvar alterações'
+                            : 'Salvar horário'}
                 </button>
+
+                {editandoId !== null && (
+                    <button
+                        type="button"
+                        onClick={limparFormulario}
+                    >
+                        Cancelar edição
+                    </button>
+                )}
             </form>
 
             <div className="lista-disponibilidade">
@@ -180,14 +287,35 @@ function Disponibilidade({ quadra, voltar }) {
                 ) : (
                     <div className="tabela-disponibilidade">
                         {disponibilidades.map(item => (
-                            <div className="item-disponibilidade" key={item.id}>
-                                <strong>{nomeDia(item.Dia_semana)}</strong>
+                            <div
+                                className="item-disponibilidade"
+                                key={item.id}
+                            >
+                                <div>
+                                    <strong>{nomeDia(item.Dia_semana)}</strong>
 
-                                <span>
-                                    {String(item.Hora_Inicio).slice(0, 5)}
-                                    {' às '}
-                                    {String(item.HoraFim).slice(0, 5)}
-                                </span>
+                                    <span>
+                                        {String(item.Hora_Inicio).slice(0, 5)}
+                                        {' às '}
+                                        {String(item.HoraFim).slice(0, 5)}
+                                    </span>
+                                </div>
+
+                                <div className="acoes-disponibilidade">
+                                    <button
+                                        type="button"
+                                        onClick={() => editarDisponibilidade(item)}
+                                    >
+                                        Editar
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => excluirDisponibilidade(item.id)}
+                                    >
+                                        Excluir
+                                    </button>
+                                </div>
                             </div>
                         ))}
                     </div>

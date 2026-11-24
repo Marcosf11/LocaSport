@@ -18,6 +18,7 @@ import com.locasport.LocaSport.model.ReservaStatus;
 import com.locasport.LocaSport.repository.ReservaStatusRepository;
 import com.locasport.LocaSport.repository.QuadraRepository;
 import com.locasport.LocaSport.Service.DisponibilidadeService;
+import com.locasport.LocaSport.Service.BloqueioQuadraService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,7 @@ public class ReservaService {
         private final QuadraRepository quadraRepository;
         private final PagamentoRepository pagamentoRepository;
         private final LogPagamentoRepository logPagamentoRepository;
+        private final BloqueioQuadraService bloqueioQuadraService;
 
         public ReservaService(
                         ReservaRepository reservaRepository,
@@ -49,7 +51,8 @@ public class ReservaService {
                         ReservaStatusRepository reservaStatusRepository,
                         QuadraRepository quadraRepository,
                         PagamentoRepository pagamentoRepository,
-                        LogPagamentoRepository logPagamentoRepository) {
+                        LogPagamentoRepository logPagamentoRepository,
+                        BloqueioQuadraService bloqueioQuadraService) {
 
                 this.reservaRepository = reservaRepository;
                 this.logReservaRepository = logReservaRepository;
@@ -59,6 +62,7 @@ public class ReservaService {
                 this.quadraRepository = quadraRepository;
                 this.pagamentoRepository = pagamentoRepository;
                 this.logPagamentoRepository = logPagamentoRepository;
+                this.bloqueioQuadraService = bloqueioQuadraService;
         }
 
         @Transactional
@@ -100,6 +104,7 @@ public class ReservaService {
                 }
 
                 disponibilidadeService.validarDisponibilidade(reserva);
+                bloqueioQuadraService.validarBloqueio(reserva);
 
                 // 4. Impede reservas em datas passadas
                 if (reserva.getData().isBefore(

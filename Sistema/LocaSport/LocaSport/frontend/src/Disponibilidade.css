@@ -71,6 +71,53 @@
     border-radius: 8px;
 }
 
+
+.item-disponibilidade > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.acoes-disponibilidade {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.acoes-disponibilidade button {
+    padding: 8px 12px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.acoes-disponibilidade button:first-child {
+    background: #2563eb;
+    color: white;
+}
+
+.acoes-disponibilidade button:last-child {
+    background: #dc2626;
+    color: white;
+}
+
+.formulario-disponibilidade button[type="button"] {
+    background: #777;
+    color: white;
+}
+
+@media (max-width: 600px) {
+    .item-disponibilidade {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .acoes-disponibilidade {
+        width: 100%;
+    }
+}
+
+
 @media (max-width: 600px) {
     .cabecalho-disponibilidade {
         align-items: flex-start;
