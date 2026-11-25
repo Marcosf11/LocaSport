@@ -335,6 +335,58 @@ export async function consultarHorariosDisponiveis(
   return dados;
 }
 
+// Consulta o orçamento da reserva sem criar reserva ou pagamento.
+// O backend calcula o valor da locação e aplica a taxa da quadra
+// ou, quando não houver taxa própria, a taxa padrão da arena.
+export async function calcularOrcamentoPagamento(dadosReserva) {
+  if (!dadosReserva || typeof dadosReserva !== 'object') {
+    throw new Error('Os dados da reserva são inválidos.');
+  }
+
+  if (
+    !dadosReserva.quadra?.id ||
+    !dadosReserva.data ||
+    !dadosReserva.Hora_Inicio ||
+    !dadosReserva.Hora_Fim
+  ) {
+    throw new Error('Informe a quadra, a data e o horário da reserva.');
+  }
+
+  const dados = await requisicaoAutenticada(
+    '/api/pagamentos/orcamento',
+    'POST',
+    dadosReserva
+  );
+
+  const camposObrigatorios = [
+    'valorTotal',
+    'percentualTaxa',
+    'valorTaxa',
+    'valorRestante',
+  ];
+
+  const respostaValida =
+    dados &&
+    camposObrigatorios.every(
+      (campo) =>
+        dados[campo] !== undefined &&
+        dados[campo] !== null &&
+        Number.isFinite(Number(dados[campo]))
+    );
+
+  if (!respostaValida) {
+    console.error('RESPOSTA INVÁLIDA DO ORÇAMENTO:', dados);
+    throw new Error('O servidor retornou valores de orçamento inválidos.');
+  }
+
+  return {
+    valorTotal: Number(dados.valorTotal),
+    percentualTaxa: Number(dados.percentualTaxa),
+    valorTaxa: Number(dados.valorTaxa),
+    valorRestante: Number(dados.valorRestante),
+  };
+}
+
 // Cria uma reserva para o cliente autenticado.
 // O backend calcula o valor da locação e controla o status e a expiração.
 export async function criarReserva(dadosReserva) {

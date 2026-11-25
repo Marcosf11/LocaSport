@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   ActivityIndicator,
@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import {
+  calcularOrcamentoPagamento,
   criarReserva,
   criarPagamento,
 } from '../auth';
@@ -74,6 +75,8 @@ export default function ResumoReservaScreen({
   const [metodoPagamento, setMetodoPagamento] = useState('PIX');
   const [reservaCriada, setReservaCriada] = useState(null);
   const [pagamento, setPagamento] = useState(null);
+  const [orcamento, setOrcamento] = useState(null);
+  const [carregandoOrcamento, setCarregandoOrcamento] = useState(true);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -83,8 +86,56 @@ export default function ResumoReservaScreen({
   const nomeArena = quadra?.nomeArena || 'Arena não informada';
   const endereco = quadra?.enderecoArena || 'Endereço não informado';
 
+  // Consulta o orçamento antes de criar qualquer reserva ou pagamento.
+  useEffect(() => {
+    let ativo = true;
+
+    async function consultarOrcamento() {
+      setCarregandoOrcamento(true);
+      setOrcamento(null);
+      setErro('');
+
+      try {
+        const resultado = await calcularOrcamentoPagamento(
+          dadosReserva?.reserva
+        );
+
+        if (ativo) {
+          setOrcamento(resultado);
+        }
+      } catch (falha) {
+        if (ativo) {
+          setErro(
+            falha.message ||
+            'Não foi possível calcular os valores da reserva.'
+          );
+        }
+      } finally {
+        if (ativo) {
+          setCarregandoOrcamento(false);
+        }
+      }
+    }
+
+    if (dadosReserva?.reserva) {
+      consultarOrcamento();
+    } else {
+      setCarregandoOrcamento(false);
+      setErro('Não foi possível identificar os dados da reserva.');
+    }
+
+    return () => {
+      ativo = false;
+    };
+  }, [dadosReserva]);
+
   async function confirmarReserva() {
-    if (carregando || pagamento) {
+    if (
+      carregando ||
+      carregandoOrcamento ||
+      pagamento ||
+      !orcamento
+    ) {
       return;
     }
 
@@ -134,6 +185,10 @@ export default function ResumoReservaScreen({
   }
 
   const qrCode = imagemQrCode(pagamento?.qrCodeBase64);
+
+  // Após criar o pagamento, utiliza os valores retornados por ele.
+  // Antes disso, apresenta os valores do orçamento calculado pelo backend.
+  const valores = pagamento || orcamento;
 
   return (
     <View style={styles.tela}>
@@ -192,42 +247,53 @@ export default function ResumoReservaScreen({
           <View style={styles.cartao}>
             <Text style={styles.tituloSecao}>Valores da reserva</Text>
 
-            <View style={styles.linhaValor}>
-              <Text style={styles.rotuloValor}>
-                Valor total da locação
-              </Text>
-
-              <Text style={styles.valor}>
-                {formatarMoeda(pagamento?.valorTotal)}
-              </Text>
-            </View>
-
-            <View style={styles.linhaValor}>
-              <Text style={styles.rotuloValor}>
-                Taxa de reserva
-              </Text>
-
-              <Text style={styles.valorDestaque}>
-                {formatarMoeda(pagamento?.valorTaxa)}
-              </Text>
-            </View>
-
-            <View style={styles.linhaValor}>
-              <Text style={styles.rotuloValor}>
-                Restante a pagar na arena
-              </Text>
-
-              <Text style={styles.valor}>
-                {formatarMoeda(pagamento?.valorRestante)}
-              </Text>
-            </View>
-
-            {pagamento?.percentualTaxa !== null &&
-              pagamento?.percentualTaxa !== undefined && (
-                <Text style={styles.percentual}>
-                  Taxa aplicada: {pagamento.percentualTaxa}%
+            {carregandoOrcamento && !pagamento ? (
+              <View>
+                <ActivityIndicator color="#2563EB" />
+                <Text style={styles.observacao}>
+                  Calculando os valores da reserva...
                 </Text>
-              )}
+              </View>
+            ) : (
+              <>
+                <View style={styles.linhaValor}>
+                  <Text style={styles.rotuloValor}>
+                    Valor total da locação
+                  </Text>
+
+                  <Text style={styles.valor}>
+                    {formatarMoeda(valores?.valorTotal)}
+                  </Text>
+                </View>
+
+                <View style={styles.linhaValor}>
+                  <Text style={styles.rotuloValor}>
+                    Taxa de reserva
+                  </Text>
+
+                  <Text style={styles.valorDestaque}>
+                    {formatarMoeda(valores?.valorTaxa)}
+                  </Text>
+                </View>
+
+                <View style={styles.linhaValor}>
+                  <Text style={styles.rotuloValor}>
+                    Restante a pagar na arena
+                  </Text>
+
+                  <Text style={styles.valor}>
+                    {formatarMoeda(valores?.valorRestante)}
+                  </Text>
+                </View>
+
+                {valores?.percentualTaxa !== null &&
+                  valores?.percentualTaxa !== undefined && (
+                    <Text style={styles.percentual}>
+                      Taxa aplicada: {valores.percentualTaxa}%
+                    </Text>
+                  )}
+              </>
+            )}
 
             <Text style={styles.observacao}>
               Somente a taxa de reserva será paga pelo aplicativo.
@@ -346,16 +412,27 @@ export default function ResumoReservaScreen({
             <Pressable
               style={[
                 styles.botaoConfirmar,
-                carregando && styles.botaoDesabilitado,
+                (carregando ||
+                  carregandoOrcamento ||
+                  !orcamento) &&
+                  styles.botaoDesabilitado,
               ]}
               onPress={confirmarReserva}
-              disabled={carregando}
+              disabled={
+                carregando ||
+                carregandoOrcamento ||
+                !orcamento
+              }
             >
               {carregando ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <Text style={styles.textoBotaoConfirmar}>
-                  Confirmar reserva e gerar Pix
+                  {carregandoOrcamento
+                    ? 'Calculando valores...'
+                    : !orcamento
+                      ? 'Orçamento indisponível'
+                      : 'Confirmar reserva e gerar Pix'}
                 </Text>
               )}
             </Pressable>

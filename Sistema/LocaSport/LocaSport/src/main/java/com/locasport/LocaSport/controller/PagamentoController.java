@@ -1,7 +1,10 @@
+
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.Service.OrcamentoPagamentoService;
 import com.locasport.LocaSport.Service.PagamentoService;
 import com.locasport.LocaSport.model.Pagamento;
+import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.PagamentoRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
@@ -13,22 +16,47 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/pagamentos")
 public class PagamentoController {
 
     private final PagamentoService pagamentoService;
+    private final OrcamentoPagamentoService orcamentoPagamentoService;
     private final UsuarioRepository usuarioRepository;
     private final PagamentoRepository pagamentoRepository;
 
     public PagamentoController(
             PagamentoService pagamentoService,
+            OrcamentoPagamentoService orcamentoPagamentoService,
             UsuarioRepository usuarioRepository,
             PagamentoRepository pagamentoRepository) {
 
         this.pagamentoService = pagamentoService;
+        this.orcamentoPagamentoService = orcamentoPagamentoService;
         this.usuarioRepository = usuarioRepository;
         this.pagamentoRepository = pagamentoRepository;
+    }
+
+    @PostMapping("/orcamento")
+    public Map<String, Object> calcularOrcamento(
+            @RequestBody Reserva reserva,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        try {
+            return orcamentoPagamentoService.calcular(
+                    reserva,
+                    usuario
+            );
+
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    e.getMessage());
+        }
     }
 
     @PostMapping
@@ -89,7 +117,7 @@ public class PagamentoController {
         if (pagamento.getReserva() == null
                 || pagamento.getReserva().getUsuario() == null
                 || !pagamento.getReserva().getUsuario().getId()
-                        .equals(usuario.getId())) {
+                .equals(usuario.getId())) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Pagamento não encontrado.");
