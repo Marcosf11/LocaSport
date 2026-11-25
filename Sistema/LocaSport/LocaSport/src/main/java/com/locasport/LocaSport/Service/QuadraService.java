@@ -332,85 +332,70 @@ public class QuadraService {
         @Transactional
         public void excluir(Long id, Usuario usuario) {
 
-                LOGGER.info("INICIO EXCLUSAO DEFINITIVA - Quadra ID: {}", id);
+                // 1. Validar administrador
+                validarAdministrador(usuario);
 
-                try {
-                        LOGGER.info("Etapa 1: Validando administrador.");
-                        validarAdministrador(usuario);
+                // 2. Buscar quadra
+                Quadra quadra = quadraRepository.findById(id)
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Quadra não encontrada."));
 
-                        LOGGER.info("Etapa 2: Buscando quadra ID: {}", id);
-                        Quadra quadra = quadraRepository.findById(id)
-                                        .orElseThrow(() -> new IllegalArgumentException(
-                                                        "Quadra não encontrada."));
+                // 3. Validar se a quadra pertence ao administrador
+                validarProprietario(quadra, usuario);
 
-                        LOGGER.info("Etapa 3: Validando proprietário.");
-                        validarProprietario(quadra, usuario);
+                Long quadraId = quadra.getId();
+                String descricaoQuadra = quadra.getDescricao();
 
-                        LOGGER.info("Etapa 4: Verificando reservas vinculadas.");
-                        if (reservaRepository.existsByQuadraId(id)) {
-                                throw new IllegalArgumentException(
-                                                "Não é possível excluir esta quadra porque existem "
-                                                                + "reservas vinculadas a ela. Inative a quadra "
-                                                                + "para preservar o histórico.");
-                        }
-
-                        Long quadraId = quadra.getId();
-                        String descricaoQuadra = quadra.getDescricao();
-
-                        LOGGER.info("Etapa 5: Buscando logs anteriores.");
-                        List<LogQuadra> logs = logQuadraRepository.findByQuadra_Id(quadraId);
-
-                        LOGGER.info("Logs encontrados: {}", logs.size());
-
-                        for (LogQuadra log : logs) {
-                                log.setQuadraId(quadraId);
-                                log.setDescricaoQuadra(descricaoQuadra);
-                                log.setQuadra(null);
-                        }
-
-                        LOGGER.info("Etapa 6: Salvando logs anteriores.");
-                        logQuadraRepository.saveAll(logs);
-                        logQuadraRepository.flush();
-
-                        LOGGER.info("Etapa 7: Registrando log da exclusão.");
-
-                        LogQuadra logExclusao = new LogQuadra();
-                        logExclusao.setAcao("Exclusao");
-                        logExclusao.setData_hora(LocalDateTime.now());
-                        logExclusao.setUsuario(usuario);
-                        logExclusao.setQuadra(null);
-                        logExclusao.setQuadraId(quadraId);
-                        logExclusao.setDescricaoQuadra(descricaoQuadra);
-
-                        logQuadraRepository.save(logExclusao);
-                        logQuadraRepository.flush();
-
-                        LOGGER.info("Etapa 8: Excluindo disponibilidades.");
-                        disponibilidadeRepository.excluirPorQuadraId(quadraId);
-
-                        LOGGER.info("Etapa 9: Excluindo tarifas.");
-                        tarifaRepository.deleteByQuadraId(quadraId);
-
-                        LOGGER.info("Etapa 10: Excluindo bloqueios.");
-                        bloqueioQuadraRepository.deleteByQuadraId(quadraId);
-
-                        LOGGER.info("Etapa 11: Excluindo cadastro da quadra.");
-                        quadraRepository.delete(quadra);
-                        quadraRepository.flush();
-
-                        LOGGER.info("EXCLUSAO CONCLUIDA - Quadra ID: {}", quadraId);
-
-                } catch (RuntimeException e) {
-
-                        LOGGER.error(
-                                        "ERRO NA EXCLUSAO DEFINITIVA DA QUADRA ID: {}. "
-                                                        + "Causa: {}",
-                                        id,
-                                        e.getMessage(),
-                                        e);
-
-                        throw e;
+                // 4. Preservar histórico: não excluir quadras com reservas
+                if (reservaRepository.existsByQuadraId(quadraId)) {
+                        throw new IllegalArgumentException(
+                                        "Não é possível excluir esta quadra porque existem "
+                                                        + "reservas vinculadas a ela. Inative a quadra "
+                                                        + "para preservar o histórico.");
                 }
+
+                // 5. Preservar histórico: não excluir quadras com avaliações
+                if (avaliacaoRepository.existsByQuadraId(quadraId)) {
+                        throw new IllegalArgumentException(
+                                        "Não é possível excluir esta quadra porque existem "
+                                                        + "avaliações vinculadas a ela. Inative a quadra "
+                                                        + "para preservar o histórico.");
+                }
+
+                // 6. Desvincular logs antigos e preservar os dados da quadra
+                List<LogQuadra> logs = logQuadraRepository.findByQuadra_Id(quadraId);
+
+                for (LogQuadra log : logs) {
+                        log.setQuadraId(quadraId);
+                        log.setDescricaoQuadra(descricaoQuadra);
+                        log.setQuadra(null);
+                }
+
+                logQuadraRepository.saveAll(logs);
+                logQuadraRepository.flush();
+
+                // 7. Registrar a exclusão definitiva
+                LogQuadra logExclusao = new LogQuadra();
+                logExclusao.setAcao("Exclusao");
+                logExclusao.setData_hora(LocalDateTime.now());
+                logExclusao.setUsuario(usuario);
+                logExclusao.setQuadra(null);
+                logExclusao.setQuadraId(quadraId);
+                logExclusao.setDescricaoQuadra(descricaoQuadra);
+
+                logQuadraRepository.save(logExclusao);
+                logQuadraRepository.flush();
+
+                // 8. Excluir configurações vinculadas à quadra
+                disponibilidadeRepository.excluirPorQuadraId(quadraId);
+
+                tarifaRepository.deleteByQuadraId(quadraId);
+
+                bloqueioQuadraRepository.deleteByQuadraId(quadraId);
+
+                // 9. Excluir fisicamente o cadastro da quadra
+                quadraRepository.delete(quadra);
+                quadraRepository.flush();
         }
 
         private void registrarLog(
