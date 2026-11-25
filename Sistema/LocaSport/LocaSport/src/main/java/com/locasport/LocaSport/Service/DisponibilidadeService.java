@@ -99,8 +99,8 @@ public class DisponibilidadeService {
 
         Quadra quadra = buscarQuadraDoAdministrador(quadraId, usuario);
 
-        existente.setDia_semana(dadosAtualizados.getDia_semana());
-        existente.setHora_Inicio(dadosAtualizados.getHora_Inicio());
+        existente.setDiaSemana(dadosAtualizados.getDiaSemana());
+        existente.setHoraInicio(dadosAtualizados.getHoraInicio());
         existente.setHoraFim(dadosAtualizados.getHoraFim());
         existente.setDisponivel(dadosAtualizados.isDisponivel());
         existente.setQuadra(quadra);
@@ -175,7 +175,7 @@ public class DisponibilidadeService {
                         reserva.getQuadra().getId(), diaSemana);
 
         boolean disponivel = intervalos.stream().anyMatch(d ->
-                !reserva.getHora_Inicio().isBefore(d.getHora_Inicio())
+                !reserva.getHora_Inicio().isBefore(d.getHoraInicio())
                 && !reserva.getHora_Fim().isAfter(d.getHoraFim()));
 
         if (!disponivel) {
