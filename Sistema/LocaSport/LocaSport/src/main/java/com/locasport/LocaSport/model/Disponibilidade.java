@@ -1,6 +1,9 @@
+
 package com.locasport.LocaSport.model;
 
 import java.time.LocalTime;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,16 +13,25 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
-@Entity 
+@Entity
 public class Disponibilidade {
-    
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-
     private Long id;
-    private String Dia_semana;
-    private LocalTime Hora_Inicio;
-    private LocalTime HoraFim;
+
+    @JsonProperty("Dia_semana")
+    @Column(name = "dia_semana")
+    private String diaSemana;
+
+    @JsonProperty("Hora_Inicio")
+    @Column(name = "hora_inicio")
+    private LocalTime horaInicio;
+
+    @JsonProperty("HoraFim")
+    @Column(name = "hora_fim")
+    private LocalTime horaFim;
+
     private boolean disponivel;
 
     @ManyToOne
@@ -30,7 +42,6 @@ public class Disponibilidade {
     private boolean flAtivo = true;
 
     public Disponibilidade() {
-
     }
 
     public Long getId() {
@@ -41,28 +52,28 @@ public class Disponibilidade {
         this.id = id;
     }
 
-    public String getDia_semana() {
-        return Dia_semana;
+    public String getDiaSemana() {
+        return diaSemana;
     }
 
-    public void setDia_semana(String dia_semana) {
-        Dia_semana = dia_semana;
+    public void setDiaSemana(String diaSemana) {
+        this.diaSemana = diaSemana;
     }
 
-    public LocalTime getHora_Inicio() {
-        return Hora_Inicio;
+    public LocalTime getHoraInicio() {
+        return horaInicio;
     }
 
-    public void setHora_Inicio(LocalTime hora_Inicio) {
-        Hora_Inicio = hora_Inicio;
+    public void setHoraInicio(LocalTime horaInicio) {
+        this.horaInicio = horaInicio;
     }
 
     public LocalTime getHoraFim() {
-        return HoraFim;
+        return horaFim;
     }
 
     public void setHoraFim(LocalTime horaFim) {
-        HoraFim = horaFim;
+        this.horaFim = horaFim;
     }
 
     public boolean isDisponivel() {
@@ -84,9 +95,8 @@ public class Disponibilidade {
     public boolean isFlAtivo() {
         return flAtivo;
     }
-    
+
     public void setFlAtivo(boolean flAtivo) {
         this.flAtivo = flAtivo;
     }
-    
 }

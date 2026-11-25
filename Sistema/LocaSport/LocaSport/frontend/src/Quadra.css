@@ -300,6 +300,103 @@
     margin-top: 8px;
 }
 
+
+/* =================================
+   HORÁRIOS E PREÇOS NA TABELA
+================================= */
+
+.tabela-quadras {
+    min-width: 1150px;
+    table-layout: auto;
+}
+
+.tabela-quadras th:nth-child(1),
+.tabela-quadras td:nth-child(1) {
+    min-width: 150px;
+    width: 15%;
+}
+
+.tabela-quadras th:nth-child(2),
+.tabela-quadras td:nth-child(2) {
+    min-width: 130px;
+    width: 13%;
+}
+
+.tabela-quadras th:nth-child(3),
+.tabela-quadras td:nth-child(3) {
+    min-width: 180px;
+    width: 18%;
+}
+
+.tabela-quadras th:nth-child(4),
+.tabela-quadras td:nth-child(4) {
+    min-width: 170px;
+    width: 17%;
+}
+
+.tabela-quadras th:nth-child(5),
+.tabela-quadras td:nth-child(5) {
+    min-width: 140px;
+    width: 14%;
+}
+
+.tabela-quadras th:nth-child(6),
+.tabela-quadras td:nth-child(6) {
+    min-width: 110px;
+    width: 11%;
+}
+
+.tabela-quadras th:nth-child(7),
+.tabela-quadras td:nth-child(7) {
+    min-width: 220px;
+    width: 22%;
+}
+
+.lista-informacoes-quadra {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lista-informacoes-quadra li {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #edf0f4;
+}
+
+.lista-informacoes-quadra li:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.lista-informacoes-quadra li strong {
+    color: #334155;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.lista-informacoes-quadra li span {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.lista-informacoes-quadra li .preco-informacao-quadra {
+    color: #15803d;
+    font-weight: 700;
+}
+
+.informacao-quadra-vazia {
+    color: #94a3b8;
+    font-size: 12px;
+    font-style: italic;
+}
+
+
 @media (max-width: 700px) {
     .campos-dia-quadra {
         grid-template-columns: 1fr;

@@ -49,10 +49,49 @@ function obterUsuarioId(token) {
     }
 }
 
+function normalizarCampo(valor) {
+    return String(valor ?? '')
+        .toLowerCase()
+        .replace(/_/g, '')
+}
+
+function obterCampo(objeto, ...nomes) {
+    if (!objeto) return undefined
+
+    const chave = Object.keys(objeto).find(chaveObjeto =>
+        nomes.some(nome => normalizarCampo(chaveObjeto) === normalizarCampo(nome))
+    )
+
+    return chave ? objeto[chave] : undefined
+}
+
+function nomeDia(valor) {
+    const dia = diasSemana.find(
+        item => normalizarCampo(item.valor) === normalizarCampo(valor)
+    )
+
+    return dia?.nome || valor || 'Dia não informado'
+}
+
+function formatarHorario(valor) {
+    if (!valor) return '--:--'
+    return String(valor).substring(0, 5)
+}
+
+function formatarPreco(valor) {
+    if (valor == null || valor === '') return 'Preço não informado'
+
+    return Number(valor).toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL'
+    })
+}
+
 function Quadra({ arena, voltar, acaoInicial }) {
 
     const [quadras, setQuadras] = useState([])
     const [statusQuadras, setStatusQuadras] = useState([])
+    const [detalhesQuadras, setDetalhesQuadras] = useState({})
 
     const [carregando, setCarregando] = useState(false)
     const [mostrarCadastro, setMostrarCadastro] = useState(false)
@@ -75,6 +114,72 @@ function Quadra({ arena, voltar, acaoInicial }) {
         criarDiasIniciais
     )
 
+    async function carregarDetalhesQuadras(listaQuadras, token) {
+        try {
+            const respostaDisponibilidades = await fetch(
+                `${url}/disponiveis`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+            )
+
+            let disponibilidades = []
+
+            if (respostaDisponibilidades.ok) {
+                disponibilidades = await respostaDisponibilidades.json()
+            }
+
+            const detalhes = {}
+
+            await Promise.all(
+                listaQuadras.map(async quadra => {
+                    let tarifas = []
+
+                    try {
+                        const respostaTarifas = await fetch(
+                            `${url}/tarifas/quadra/${quadra.id}`,
+                            {
+                                headers: {
+                                    Authorization: `Bearer ${token}`
+                                }
+                            }
+                        )
+
+                        if (respostaTarifas.ok) {
+                            tarifas = await respostaTarifas.json()
+                        }
+                    } catch {
+                        tarifas = []
+                    }
+
+                    const disponibilidadesDaQuadra = disponibilidades.filter(
+                        disponibilidade => {
+                            const idQuadra = obterCampo(
+                                disponibilidade.quadra,
+                                'id'
+                            )
+
+                            return Number(idQuadra) === Number(quadra.id)
+                        }
+                    )
+
+                    detalhes[quadra.id] = {
+                        disponibilidades: disponibilidadesDaQuadra,
+                        tarifas: Array.isArray(tarifas) ? tarifas : []
+                    }
+                })
+            )
+
+            setDetalhesQuadras(detalhes)
+
+        } catch (error) {
+            console.error('Erro ao carregar horários das quadras:', error)
+            setDetalhesQuadras({})
+        }
+    }
+
     async function carregarQuadras() {
         try {
             setCarregando(true)
@@ -96,7 +201,9 @@ function Quadra({ arena, voltar, acaoInicial }) {
             }
 
             const dados = await resposta.json()
+
             setQuadras(dados)
+            await carregarDetalhesQuadras(dados, token)
 
         } catch (error) {
             setErro(error.message)
@@ -138,6 +245,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
     useEffect(() => {
         if (arena?.id) {
             setQuadras([])
+            setDetalhesQuadras({})
             setStatusQuadras([])
             setStatusId('')
             setDescricao('')
@@ -383,6 +491,90 @@ function Quadra({ arena, voltar, acaoInicial }) {
             setSalvando(false)
         }
     }
+
+    function renderizarHorarios(quadraId) {
+        const dados = detalhesQuadras[quadraId]
+        const disponibilidades = dados?.disponibilidades || []
+
+        if (!dados) {
+            return <span className="informacao-quadra-vazia">Carregando...</span>
+        }
+
+        if (disponibilidades.length === 0) {
+            return <span className="informacao-quadra-vazia">Não configurado</span>
+        }
+
+        return (
+            <ul className="lista-informacoes-quadra">
+                {disponibilidades.map((item, index) => {
+                    const dia = item.Dia_semana ?? item.dia_semana
+                    const inicio = item.Hora_Inicio ?? item.hora_Inicio ?? item.horaInicio
+                    const fim = item.HoraFim ?? item.horaFim ?? item.hora_fim
+
+                    return (
+                        <li key={item.id ?? index}>
+                            <strong>{nomeDia(dia)}</strong>
+                            <span>
+                                {formatarHorario(inicio)} às {formatarHorario(fim)}
+                            </span>
+                        </li>
+                    )
+                })}
+            </ul>
+        )
+    }
+
+
+    function renderizarPrecos(quadraId) {
+        const dados = detalhesQuadras[quadraId]
+        const tarifas = dados?.tarifas || []
+
+        if (!dados) {
+            return <span className="informacao-quadra-vazia">Carregando...</span>
+        }
+
+        if (tarifas.length === 0) {
+            return <span className="informacao-quadra-vazia">Não configurado</span>
+        }
+
+        return (
+            <ul className="lista-informacoes-quadra">
+                {tarifas.map((tarifa, index) => {
+                    const dia =
+                        tarifa.diaSemana ??
+                        tarifa.dia_semana ??
+                        tarifa.Dia_semana
+
+                    const inicio =
+                        tarifa.Hora_Inicio ??
+                        tarifa.hora_Inicio ??
+                        tarifa.horaInicio
+
+                    const fim =
+                        tarifa.HoraFim ??
+                        tarifa.horaFim ??
+                        tarifa.hora_fim
+
+                    const valor =
+                        tarifa.Valor ??
+                        tarifa.valor
+
+                    return (
+                        <li key={tarifa.id ?? index}>
+                            <strong>{nomeDia(dia)}</strong>
+                            <span>
+                                {formatarHorario(inicio)} às {formatarHorario(fim)}
+                            </span>
+                            <span className="preco-informacao-quadra">
+                                {formatarPreco(valor)}
+                            </span>
+                        </li>
+                    )
+                })}
+            </ul>
+        )
+    }
+
 
     if (quadraSelecionada && gerenciarBloqueios) {
         return (
@@ -662,6 +854,8 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                 <tr>
                                     <th>Quadra</th>
                                     <th>Foto</th>
+                                    <th>Horários</th>
+                                    <th>Preços</th>
                                     <th>Taxa de reserva</th>
                                     <th>Status</th>
                                     <th>Ações</th>
@@ -687,6 +881,14 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                                     Sem foto
                                                 </span>
                                             )}
+                                        </td>
+
+                                        <td>
+                                            {renderizarHorarios(quadra.id)}
+                                        </td>
+
+                                        <td>
+                                            {renderizarPrecos(quadra.id)}
                                         </td>
 
                                         <td>
