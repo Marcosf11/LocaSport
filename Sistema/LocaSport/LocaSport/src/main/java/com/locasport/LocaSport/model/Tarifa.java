@@ -1,38 +1,48 @@
+
 package com.locasport.LocaSport.model;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 
-@Entity 
+@Entity
 public class Tarifa {
-    @Id 
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    private LocalTime Hora_Inicio;
-    private LocalTime HoraFim;
-    private BigDecimal Valor;
+
+    @JsonProperty("Hora_Inicio")
+    @Column(name = "hora_inicio")
+    private LocalTime horaInicio;
+
+    @JsonProperty("HoraFim")
+    @Column(name = "hora_fim")
+    private LocalTime horaFim;
+
+    @JsonProperty("Valor")
+    @Column(name = "valor")
+    private BigDecimal valor;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "dia_semana", nullable = false)
     private DiaSemana diaSemana;
 
-    @ManyToOne 
+    @ManyToOne
     @JoinColumn(name = "quadra_Id")
     private Quadra quadra;
- 
-    // Indica se a tarifa está disponível para uso pela arena.
-    // Tarifas inativas são mantidas para preservar o histórico.
+
     @Column(name = "fl_ativo", nullable = false)
     private boolean flAtivo = true;
 
@@ -55,33 +65,33 @@ public class Tarifa {
     public DiaSemana getDiaSemana() {
         return diaSemana;
     }
-    
+
     public void setDiaSemana(DiaSemana diaSemana) {
         this.diaSemana = diaSemana;
     }
 
     public LocalTime getHora_Inicio() {
-        return Hora_Inicio;
+        return horaInicio;
     }
 
-    public void setHora_Inicio(LocalTime hora_Inicio) {
-        Hora_Inicio = hora_Inicio;
+    public void setHora_Inicio(LocalTime horaInicio) {
+        this.horaInicio = horaInicio;
     }
 
     public LocalTime getHoraFim() {
-        return HoraFim;
+        return horaFim;
     }
 
     public void setHoraFim(LocalTime horaFim) {
-        HoraFim = horaFim;
+        this.horaFim = horaFim;
     }
 
     public BigDecimal getValor() {
-        return Valor;
+        return valor;
     }
 
     public void setValor(BigDecimal valor) {
-        Valor = valor;
+        this.valor = valor;
     }
 
     public Quadra getQuadra() {
@@ -91,6 +101,4 @@ public class Tarifa {
     public void setQuadra(Quadra quadra) {
         this.quadra = quadra;
     }
-
-    
 }

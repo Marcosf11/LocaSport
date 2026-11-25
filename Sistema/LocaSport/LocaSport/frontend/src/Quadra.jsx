@@ -377,11 +377,13 @@ function Quadra({ arena, voltar, acaoInicial }) {
         return resposta.json()
     }
 
+
     async function salvarHorariosEPrecos(quadraId, token, usuarioId) {
         const diasAtivos = diasConfigurados.filter(dia => dia.ativo)
 
         for (const dia of diasAtivos) {
 
+            // Cadastro da disponibilidade
             await enviarDados('/disponibilidades', token, {
                 Dia_semana: dia.valor,
                 Hora_Inicio: dia.horaInicio,
@@ -392,17 +394,19 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 }
             })
 
+            // Cadastro da tarifa
             await enviarDados(`/tarifas/usuario/${usuarioId}`, token, {
                 diaSemana: dia.valor,
-                hora_Inicio: dia.horaInicio,
-                horaFim: dia.horaFim,
-                valor: Number(dia.preco),
+                Hora_Inicio: dia.horaInicio,
+                HoraFim: dia.horaFim,
+                Valor: Number(dia.preco),
                 quadra: {
                     id: quadraId
                 }
             })
         }
     }
+
 
     async function cadastrarQuadra(event) {
         event.preventDefault()
