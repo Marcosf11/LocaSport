@@ -6,6 +6,49 @@ import BloqueioQuadra from './BloqueioQuadra'
 
 const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
+const diasSemana = [
+    { nome: 'Segunda-feira', valor: 'SEGUNDA_FEIRA' },
+    { nome: 'Terça-feira', valor: 'TERCA_FEIRA' },
+    { nome: 'Quarta-feira', valor: 'QUARTA_FEIRA' },
+    { nome: 'Quinta-feira', valor: 'QUINTA_FEIRA' },
+    { nome: 'Sexta-feira', valor: 'SEXTA_FEIRA' },
+    { nome: 'Sábado', valor: 'SABADO' },
+    { nome: 'Domingo', valor: 'DOMINGO' }
+]
+
+function criarDiasIniciais() {
+    return diasSemana.map(dia => ({
+        ...dia,
+        ativo: false,
+        horaInicio: '08:00',
+        horaFim: '22:00',
+        preco: ''
+    }))
+}
+
+function obterUsuarioId(token) {
+    try {
+        const partes = token.split('.')
+        const payload = partes[1]
+            .replace(/-/g, '+')
+            .replace(/_/g, '/')
+
+        const dados = JSON.parse(
+            atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))
+        )
+
+        const usuarioId = Number(dados.sub)
+
+        if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+            throw new Error()
+        }
+
+        return usuarioId
+    } catch {
+        throw new Error('Não foi possível identificar o usuário autenticado.')
+    }
+}
+
 function Quadra({ arena, voltar, acaoInicial }) {
 
     const [quadras, setQuadras] = useState([])
@@ -25,6 +68,12 @@ function Quadra({ arena, voltar, acaoInicial }) {
     const [previewFoto, setPreviewFoto] = useState('')
 
     const [quadraSelecionada, setQuadraSelecionada] = useState(null)
+
+    const [taxaPersonalizada, setTaxaPersonalizada] = useState('')
+
+    const [diasConfigurados, setDiasConfigurados] = useState(
+        criarDiasIniciais
+    )
 
     async function carregarQuadras() {
         try {
@@ -95,6 +144,8 @@ function Quadra({ arena, voltar, acaoInicial }) {
             setMostrarCadastro(false)
             setQuadraSelecionada(null)
             setGerenciarBloqueios(false)
+            setTaxaPersonalizada('')
+            setDiasConfigurados(criarDiasIniciais())
 
             carregarQuadras()
             carregarStatus()
@@ -139,6 +190,112 @@ function Quadra({ arena, voltar, acaoInicial }) {
         setPreviewFoto('')
     }
 
+    function atualizarDia(index, campo, valor) {
+        setDiasConfigurados(diasAtuais =>
+            diasAtuais.map((dia, i) =>
+                i === index
+                    ? { ...dia, [campo]: valor }
+                    : dia
+            )
+        )
+    }
+
+    function validarFormulario() {
+        if (!descricao.trim()) {
+            throw new Error('Informe o nome ou a descrição da quadra.')
+        }
+
+        if (!statusId) {
+            throw new Error('Selecione o status da quadra.')
+        }
+
+        if (taxaPersonalizada !== '') {
+            const taxa = Number(taxaPersonalizada)
+
+            if (!Number.isFinite(taxa) || taxa < 0 || taxa > 100) {
+                throw new Error(
+                    'A taxa personalizada deve estar entre 0% e 100%.'
+                )
+            }
+        }
+
+        const diasAtivos = diasConfigurados.filter(dia => dia.ativo)
+
+        if (diasAtivos.length === 0) {
+            throw new Error(
+                'Selecione pelo menos um dia de funcionamento.'
+            )
+        }
+
+        for (const dia of diasAtivos) {
+            if (!dia.horaInicio || !dia.horaFim) {
+                throw new Error(`Informe os horários de ${dia.nome}.`)
+            }
+
+            if (dia.horaInicio >= dia.horaFim) {
+                throw new Error(
+                    `O horário final de ${dia.nome} deve ser posterior ao inicial.`
+                )
+            }
+
+            if (
+                dia.preco === '' ||
+                !Number.isFinite(Number(dia.preco)) ||
+                Number(dia.preco) <= 0
+            ) {
+                throw new Error(`Informe um preço válido para ${dia.nome}.`)
+            }
+        }
+    }
+
+    async function enviarDados(endpoint, token, dados) {
+        const resposta = await fetch(`${url}${endpoint}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify(dados)
+        })
+
+        if (!resposta.ok) {
+            const mensagem = await resposta.text()
+
+            throw new Error(
+                mensagem || `Não foi possível salvar os dados em ${endpoint}.`
+            )
+        }
+
+        return resposta.json()
+    }
+
+    async function salvarHorariosEPrecos(quadraId, token, usuarioId) {
+        const diasAtivos = diasConfigurados.filter(dia => dia.ativo)
+
+        for (const dia of diasAtivos) {
+
+            await enviarDados('/disponibilidades', token, {
+                dia_semana: dia.valor,
+                hora_Inicio: dia.horaInicio,
+                horaFim: dia.horaFim,
+                disponivel: true,
+                quadra: {
+                    id: quadraId
+                }
+            })
+
+            await enviarDados(`/tarifas/usuario/${usuarioId}`, token, {
+                diaSemana: dia.valor,
+                hora_Inicio: dia.horaInicio,
+                horaFim: dia.horaFim,
+                valor: Number(dia.preco),
+                quadra: {
+                    id: quadraId
+                }
+            })
+        }
+    }
+
     async function cadastrarQuadra(event) {
         event.preventDefault()
 
@@ -146,7 +303,10 @@ function Quadra({ arena, voltar, acaoInicial }) {
             setSalvando(true)
             setErro('')
 
+            validarFormulario()
+
             const token = localStorage.getItem('token')
+            const usuarioId = obterUsuarioId(token)
 
             const resposta = await fetch(`${url}/quadras`, {
                 method: 'POST',
@@ -155,13 +315,17 @@ function Quadra({ arena, voltar, acaoInicial }) {
                     Authorization: `Bearer ${token}`
                 },
                 body: JSON.stringify({
-                    descricao: descricao,
+                    descricao: descricao.trim(),
                     arena: {
                         id: arena.id
                     },
                     status: {
                         id: Number(statusId)
-                    }
+                    },
+                    percentualTaxaReserva:
+                        taxaPersonalizada === ''
+                            ? null
+                            : Number(taxaPersonalizada)
                 })
             })
 
@@ -197,13 +361,21 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 }
             }
 
+            await salvarHorariosEPrecos(
+                novaQuadra.id,
+                token,
+                usuarioId
+            )
+
             setDescricao('')
+            setTaxaPersonalizada('')
+            setDiasConfigurados(criarDiasIniciais())
             removerFoto()
             setMostrarCadastro(false)
 
             await carregarQuadras()
 
-            alert('Quadra cadastrada com sucesso!')
+            alert('Quadra, horários e preços cadastrados com sucesso!')
 
         } catch (error) {
             setErro(error.message)
@@ -275,31 +447,152 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 >
                     <h3>Nova Quadra</h3>
 
-                    <label>Nome ou descrição da quadra</label>
+                    <div className="campo-quadra">
+                        <label>Nome ou descrição da quadra</label>
 
-                    <input
-                        type="text"
-                        value={descricao}
-                        onChange={e => setDescricao(e.target.value)}
-                        placeholder="Ex.: Quadra Society 1"
-                        required
-                    />
+                        <input
+                            type="text"
+                            value={descricao}
+                            onChange={e => setDescricao(e.target.value)}
+                            placeholder="Ex.: Quadra Society 1"
+                            required
+                        />
+                    </div>
 
-                    <label>Status da quadra</label>
+                    <div className="campo-quadra">
+                        <label>Status da quadra</label>
 
-                    <select
-                        value={statusId}
-                        onChange={e => setStatusId(e.target.value)}
-                        required
-                    >
-                        <option value="">Selecione o status</option>
+                        <select
+                            value={statusId}
+                            onChange={e => setStatusId(e.target.value)}
+                            required
+                        >
+                            <option value="">Selecione o status</option>
 
-                        {statusQuadras.map(status => (
-                            <option key={status.id} value={status.id}>
-                                {status.descricao}
-                            </option>
+                            {statusQuadras.map(status => (
+                                <option key={status.id} value={status.id}>
+                                    {status.descricao}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="configuracao-taxa-quadra">
+                        <h3>Taxa de reserva</h3>
+
+                        <p>
+                            Taxa padrão da arena:{' '}
+                            <strong>
+                                {Number(arena?.percentualTaxaReserva || 0)
+                                    .toLocaleString('pt-BR')}%
+                            </strong>
+                        </p>
+
+                        <div className="campo-quadra">
+                            <label>Taxa personalizada desta quadra (%)</label>
+
+                            <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                value={taxaPersonalizada}
+                                onChange={e => setTaxaPersonalizada(e.target.value)}
+                                placeholder="Deixe vazio para usar a taxa da arena"
+                            />
+
+                            <small>
+                                Se não preencher, será utilizada a taxa padrão da arena.
+                            </small>
+                        </div>
+                    </div>
+
+                    <div className="configuracao-horarios-quadra">
+                        <h3>Preços e horários de funcionamento</h3>
+
+                        <p>
+                            Selecione os dias de funcionamento e informe
+                            os horários e preços de cada dia.
+                        </p>
+
+                        {diasConfigurados.map((dia, index) => (
+                            <div className="dia-configuracao-quadra" key={dia.valor}>
+                                <label className="selecao-dia-quadra">
+                                    <input
+                                        type="checkbox"
+                                        checked={dia.ativo}
+                                        onChange={e =>
+                                            atualizarDia(
+                                                index,
+                                                'ativo',
+                                                e.target.checked
+                                            )
+                                        }
+                                    />
+
+                                    <strong>{dia.nome}</strong>
+                                </label>
+
+                                {dia.ativo && (
+                                    <div className="campos-dia-quadra">
+                                        <div className="campo-quadra">
+                                            <label>Horário de abertura</label>
+
+                                            <input
+                                                type="time"
+                                                value={dia.horaInicio}
+                                                onChange={e =>
+                                                    atualizarDia(
+                                                        index,
+                                                        'horaInicio',
+                                                        e.target.value
+                                                    )
+                                                }
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="campo-quadra">
+                                            <label>Horário de fechamento</label>
+
+                                            <input
+                                                type="time"
+                                                value={dia.horaFim}
+                                                onChange={e =>
+                                                    atualizarDia(
+                                                        index,
+                                                        'horaFim',
+                                                        e.target.value
+                                                    )
+                                                }
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="campo-quadra">
+                                            <label>Preço do período (R$)</label>
+
+                                            <input
+                                                type="number"
+                                                min="0.01"
+                                                step="0.01"
+                                                value={dia.preco}
+                                                onChange={e =>
+                                                    atualizarDia(
+                                                        index,
+                                                        'preco',
+                                                        e.target.value
+                                                    )
+                                                }
+                                                placeholder="Ex.: 120.00"
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         ))}
-                    </select>
+                    </div>
 
                     <div className="campo-quadra">
                         <label>Foto da quadra</label>
@@ -335,7 +628,9 @@ function Quadra({ arena, voltar, acaoInicial }) {
                         type="submit"
                         disabled={salvando || !statusId}
                     >
-                        {salvando ? 'Salvando...' : 'Salvar Quadra'}
+                        {salvando
+                            ? 'Salvando quadra, horários e preços...'
+                            : 'Salvar Quadra'}
                     </button>
                 </form>
             )}
@@ -367,6 +662,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                 <tr>
                                     <th>Quadra</th>
                                     <th>Foto</th>
+                                    <th>Taxa de reserva</th>
                                     <th>Status</th>
                                     <th>Ações</th>
                                 </tr>
@@ -391,6 +687,12 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                                     Sem foto
                                                 </span>
                                             )}
+                                        </td>
+
+                                        <td>
+                                            {quadra.percentualTaxaReserva != null
+                                                ? `${quadra.percentualTaxaReserva}% (personalizada)`
+                                                : `${arena?.percentualTaxaReserva ?? 0}% (arena)`}
                                         </td>
 
                                         <td>

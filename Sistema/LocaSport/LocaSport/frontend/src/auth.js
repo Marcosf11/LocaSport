@@ -1,10 +1,10 @@
+
 // Funções de autenticação compartilhadas pelo front web.
 
 export const API_URL =
   import.meta.env.VITE_API_URL ||
   'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
-const TEMPO_LIMITE_MS = 20000
 const CHAVE_TOKEN = 'token'
 const CHAVE_USUARIO = 'usuario'
 
@@ -54,23 +54,15 @@ function mensagemPorStatus(status, mensagemApi) {
 
 export async function login(cpf, senha) {
   let resposta
-  const controle = new AbortController()
-  const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS)
 
   try {
     resposta = await fetch(`${API_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cpf: apenasDigitos(cpf), senha }),
-      signal: controle.signal
+      body: JSON.stringify({ cpf: apenasDigitos(cpf), senha })
     })
   } catch (falha) {
-    if (falha.name === 'AbortError') {
-      throw new Error('O servidor demorou para responder. Tente novamente em instantes.', { cause: falha })
-    }
     throw new Error('Não foi possível conectar ao servidor. Verifique sua internet.', { cause: falha })
-  } finally {
-    clearTimeout(limite)
   }
 
   const texto = await resposta.text()

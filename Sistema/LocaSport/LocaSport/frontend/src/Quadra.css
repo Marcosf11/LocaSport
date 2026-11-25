@@ -245,6 +245,73 @@
 }
 
 
+
+.configuracao-taxa-quadra,
+.configuracao-horarios-quadra {
+    margin-top: 24px;
+    padding: 20px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+}
+
+.configuracao-taxa-quadra h3,
+.configuracao-horarios-quadra h3 {
+    margin-top: 0;
+    margin-bottom: 10px;
+}
+
+.configuracao-taxa-quadra p,
+.configuracao-horarios-quadra p {
+    margin-bottom: 16px;
+}
+
+.dia-configuracao-quadra {
+    margin-top: 12px;
+    padding: 16px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+}
+
+.selecao-dia-quadra {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.selecao-dia-quadra input {
+    width: auto;
+    margin: 0;
+}
+
+.campos-dia-quadra {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.campos-dia-quadra .campo-quadra {
+    min-width: 0;
+}
+
+.configuracao-taxa-quadra small {
+    display: block;
+    margin-top: 8px;
+}
+
+@media (max-width: 700px) {
+    .campos-dia-quadra {
+        grid-template-columns: 1fr;
+    }
+
+    .configuracao-taxa-quadra,
+    .configuracao-horarios-quadra {
+        padding: 14px;
+    }
+}
+
+
 /* RESPONSIVIDADE */
 
 @media (max-width: 900px) {
