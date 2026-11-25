@@ -1,3 +1,4 @@
+
 package com.locasport.LocaSport.repository;
 
 import com.locasport.LocaSport.model.Disponibilidade;
@@ -18,4 +19,6 @@ public interface DisponibilidadeRepository extends JpaRepository<Disponibilidade
     List<Disponibilidade> buscarIntervalosDisponiveis(
             @Param("quadraId") Long quadraId,
             @Param("diaSemana") String diaSemana);
+
+    List<Disponibilidade> findByFlAtivoTrueAndDisponivelTrue();
 }
