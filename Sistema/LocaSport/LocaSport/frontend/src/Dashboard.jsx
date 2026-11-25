@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import './Dashboard.css'
 import Arena from './Arena'
+import Relatorios from './Relatorios'
 
 function Dashboard({ usuario, onSair }) {
   const [paginaAtual, setPaginaAtual] = useState('dashboard')
@@ -255,7 +256,6 @@ function Dashboard({ usuario, onSair }) {
           <span>GESTÃO DE ARENAS</span>
         </div>
 
-
         <nav>
           <a
             className={`menu-item ${paginaAtual === 'dashboard' ? 'ativo' : ''}`}
@@ -281,7 +281,15 @@ function Dashboard({ usuario, onSair }) {
             Quadras
           </a>
 
-          <a className="menu-item">Relatórios</a>
+          {/* MENU DE RELATORIOS */}
+
+          <a
+            className={`menu-item ${paginaAtual === 'relatorios' ? 'ativo' : ''}`}
+            onClick={() => setPaginaAtual('relatorios')}
+          >
+            Relatórios
+          </a>
+
           <a className="menu-item">Configurações</a>
         </nav>
 
@@ -297,8 +305,13 @@ function Dashboard({ usuario, onSair }) {
 
         {paginaAtual === 'quadras' ? (
           <Arena acaoInicial="quadras" />
+
         ) : paginaAtual === 'arena' ? (
           <Arena acaoInicial={acaoArena} />
+
+        ) : paginaAtual === 'relatorios' ? (
+          <Relatorios />
+
         ) : (
           <>
 
@@ -415,7 +428,7 @@ function Dashboard({ usuario, onSair }) {
               )}
             </div>
 
-            {/* SITUACAO DAS QUADRAS E ATIVIDADES */}
+            {/* SITUACAO DAS QUADRAS */}
 
             <section className="area-inferior">
 
@@ -452,14 +465,11 @@ function Dashboard({ usuario, onSair }) {
 
             {/* ACOES RAPIDAS */}
 
-
-            {/* ACOES RAPIDAS */}
-
             <section className="card-painel">
               <h3>Ações rápidas</h3>
 
-
               <div className="acoes-rapidas">
+
                 <button
                   className="botao-acao"
                   onClick={() => {
@@ -489,10 +499,9 @@ function Dashboard({ usuario, onSair }) {
                 >
                   Bloquear horários
                 </button>
+
               </div>
-
             </section>
-
 
           </>
         )}
