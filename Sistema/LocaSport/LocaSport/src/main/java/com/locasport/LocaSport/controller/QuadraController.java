@@ -6,9 +6,10 @@ import com.locasport.LocaSport.model.Quadra;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 import com.locasport.LocaSport.Service.AzureStorageService;
+import com.locasport.LocaSport.dto.QuadraClienteResponse;
+
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
-
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -115,13 +116,10 @@ public class QuadraController {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        // Verifica se a quadra pertence ao administrador autenticado.
         Quadra quadra = quadraService.buscarPorId(id, usuario);
 
-        // Envia a imagem ao Azure Blob Storage.
         String fotoUrl = azureStorageService.enviarImagem(arquivo);
 
-        // Atualiza somente a URL da foto.
         quadra.setFotoUrl(fotoUrl);
 
         return quadraService.atualizar(id, quadra, usuario);
@@ -158,14 +156,17 @@ public class QuadraController {
 
         if (mensagem != null
                 && (mensagem.startsWith("Somente administradores")
-                        || mensagem.startsWith("Você não tem permissão"))) {
+                || mensagem.startsWith("Somente clientes")
+                || mensagem.startsWith("Você não tem permissão"))) {
 
             return new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, mensagem);
+                    HttpStatus.FORBIDDEN,
+                    mensagem);
         }
 
         return new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, mensagem);
+                HttpStatus.BAD_REQUEST,
+                mensagem != null ? mensagem : "Não foi possível processar a solicitação.");
     }
 
     @GetMapping("/dashboard/situacao")
@@ -191,6 +192,19 @@ public class QuadraController {
 
         try {
             quadraService.excluir(id, usuario);
+        } catch (IllegalArgumentException e) {
+            throw tratarErro(e);
+        }
+    }
+
+    @GetMapping("/disponiveis")
+    public List<QuadraClienteResponse> listarDisponiveis(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        try {
+            return quadraService.listarDisponiveisParaCliente(usuario);
         } catch (IllegalArgumentException e) {
             throw tratarErro(e);
         }

@@ -1,35 +1,72 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ehAdministrador } from '../auth';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
+
+import { listarQuadrasDisponiveis } from '../auth';
 import { cores } from '../tema';
-
-// Itens do menu de cada perfil. As telas ainda serão implementadas.
-const MENU_ADMIN = [
-  { titulo: 'Agenda do dia', descricao: 'Reservas de hoje nas suas quadras' },
-  { titulo: 'Quadras', descricao: 'Cadastrar, editar e bloquear quadras' },
-  { titulo: 'Preços e horários', descricao: 'Disponibilidade e tarifas' },
-  { titulo: 'Reservas', descricao: 'Confirmar e cancelar reservas' },
-];
-
-const MENU_CLIENTE = [
-  { titulo: 'Reservar quadra', descricao: 'Busque por esporte, data e horário' },
-  { titulo: 'Minhas reservas', descricao: 'Histórico e reservas futuras' },
-  { titulo: 'Avaliar quadras', descricao: 'Dê sua nota para as quadras que usou' },
-];
+import styles from './InicioScreen.styles';
 
 export default function InicioScreen({ usuario, onSair }) {
-  const admin = ehAdministrador(usuario);
-  const menu = admin ? MENU_ADMIN : MENU_CLIENTE;
-  const primeiroNome = usuario?.nome?.split(' ')[0] || '';
+  const [quadras, setQuadras] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const primeiroNome = usuario?.nome?.trim().split(' ')[0] || 'Atleta';
+
+  const carregarQuadras = useCallback(async (atualizacao = false) => {
+    if (atualizacao) {
+      setAtualizando(true);
+    } else {
+      setCarregando(true);
+    }
+
+    setErro('');
+
+    try {
+      const resultado = await listarQuadrasDisponiveis();
+
+      if (!Array.isArray(resultado)) {
+        throw new Error('O servidor retornou uma lista de quadras inválida.');
+      }
+
+      setQuadras(resultado);
+    } catch (falha) {
+      console.error('Erro ao carregar quadras:', falha);
+
+      setErro(
+        falha.message ||
+        'Não foi possível carregar as quadras. Tente novamente.'
+      );
+    } finally {
+      setCarregando(false);
+      setAtualizando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarQuadras();
+  }, [carregarQuadras]);
 
   return (
     <View style={styles.tela}>
       <View style={styles.cabecalho}>
-        <View>
+        <View style={styles.identificacao}>
+          <Text style={styles.marca}>LocaSport</Text>
           <Text style={styles.saudacao}>Olá, {primeiroNome}!</Text>
-          <Text style={styles.perfil}>
-            {admin ? 'Administrador da arena' : 'Atleta'}
+          <Text style={styles.subtitulo}>
+            Encontre uma quadra para jogar.
           </Text>
         </View>
+
         <Pressable
           style={styles.botaoSair}
           onPress={onSair}
@@ -39,81 +76,96 @@ export default function InicioScreen({ usuario, onSair }) {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.lista}>
-        {menu.map((item) => (
-          <View key={item.titulo} style={styles.card}>
-            <Text style={styles.tituloCard}>{item.titulo}</Text>
-            <Text style={styles.descricaoCard}>{item.descricao}</Text>
-            <Text style={styles.emBreve}>Em breve</Text>
+      <View style={styles.conteudo}>
+        <Text style={styles.tituloSecao}>Encontre sua quadra</Text>
+        <Text style={styles.descricaoSecao}>
+          Confira as quadras disponíveis nas arenas.
+        </Text>
+
+        {carregando ? (
+          <View style={styles.estado}>
+            <ActivityIndicator size="large" color={cores.verde} />
+            <Text style={styles.textoEstado}>
+              Carregando quadras...
+            </Text>
           </View>
-        ))}
-      </ScrollView>
+        ) : (
+          <>
+            {erro ? (
+              <View style={styles.estado}>
+                <Text style={styles.textoErro}>{erro}</Text>
+
+                <Pressable
+                  style={styles.botaoTentarNovamente}
+                  onPress={() => carregarQuadras()}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.textoBotaoTentarNovamente}>
+                    Tentar novamente
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              <ScrollView
+                style={styles.lista}
+                contentContainerStyle={styles.listaConteudo}
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={atualizando}
+                    onRefresh={() => carregarQuadras(true)}
+                    tintColor={cores.verde}
+                    colors={[cores.verde]}
+                  />
+                }
+              >
+                {quadras.length === 0 ? (
+                  <View style={styles.estadoVazio}>
+                    <Text style={styles.tituloVazio}>
+                      Nenhuma quadra disponível
+                    </Text>
+                    <Text style={styles.textoVazio}>
+                      No momento, não encontramos quadras ativas para reserva.
+                    </Text>
+                  </View>
+                ) : (
+                  quadras.map((quadra) => (
+                    <View key={quadra.id} style={styles.cardQuadra}>
+                      {quadra.fotoUrl ? (
+                        <Image
+                          source={{ uri: quadra.fotoUrl }}
+                          style={styles.fotoQuadra}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View style={styles.fotoSemImagem}>
+                          <Text style={styles.textoSemImagem}>
+                            Foto não disponível
+                          </Text>
+                        </View>
+                      )}
+
+                      <View style={styles.informacoesQuadra}>
+                        <Text style={styles.nomeQuadra}>
+                          {quadra.descricao || 'Quadra'}
+                        </Text>
+
+                        <Text style={styles.nomeArena}>
+                          {quadra.nomeArena || 'Arena não informada'}
+                        </Text>
+
+                        <Text style={styles.enderecoArena}>
+                          {quadra.enderecoArena || 'Endereço não informado'}
+                        </Text>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </ScrollView>
+            )}
+          </>
+        )}
+      </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  tela: {
-    flex: 1,
-    backgroundColor: cores.fundo,
-  },
-  cabecalho: {
-    backgroundColor: cores.azulEscuro,
-    paddingHorizontal: 24,
-    paddingTop: 56,
-    paddingBottom: 24,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  saudacao: {
-    color: cores.branco,
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  perfil: {
-    color: cores.placeholder,
-    fontSize: 13,
-    marginTop: 4,
-  },
-  botaoSair: {
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  textoSair: {
-    color: cores.branco,
-    fontWeight: '600',
-  },
-  lista: {
-    padding: 24,
-    gap: 12,
-  },
-  card: {
-    backgroundColor: cores.branco,
-    borderRadius: 12,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  tituloCard: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: cores.texto,
-    marginBottom: 4,
-  },
-  descricaoCard: {
-    fontSize: 13,
-    color: cores.textoSecundario,
-  },
-  emBreve: {
-    marginTop: 10,
-    fontSize: 11,
-    fontWeight: '600',
-    color: cores.verdeEscuro,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-});

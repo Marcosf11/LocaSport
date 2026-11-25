@@ -1,5 +1,6 @@
 package com.locasport.LocaSport.repository;
 
+import com.locasport.LocaSport.dto.QuadraClienteResponse;
 import com.locasport.LocaSport.model.Quadra;
 
 import jakarta.persistence.LockModeType;
@@ -57,4 +58,24 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
             @Param("administradorId") Long administradorId,
             @Param("hoje") LocalDate hoje,
             @Param("horaAtual") LocalTime horaAtual);
+
+
+    @Query("""
+        SELECT new com.locasport.LocaSport.dto.QuadraClienteResponse(
+            q.id,
+            q.descricao,
+            q.fotoUrl,
+            a.nome,
+            a.endereco
+        )
+        FROM Quadra q
+        JOIN q.arena a
+        JOIN q.status qs
+        JOIN a.status ast
+        WHERE LOWER(qs.descricao) = 'ativa'
+          AND LOWER(ast.descricao) = 'ativa'
+        ORDER BY a.nome, q.descricao
+        """)
+    List<QuadraClienteResponse> listarQuadrasDisponiveis();
+
 }

@@ -10,6 +10,7 @@ import com.locasport.LocaSport.repository.ArenaRepository;
 import com.locasport.LocaSport.repository.LogQuadraRepository;
 import com.locasport.LocaSport.repository.QuadraRepository;
 import com.locasport.LocaSport.repository.QuadraStatusRepository;
+import com.locasport.LocaSport.dto.QuadraClienteResponse;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -401,4 +402,21 @@ public class QuadraService {
 
                 logQuadraRepository.save(log);
         }
+
+
+        @Transactional(readOnly = true)
+        public List<QuadraClienteResponse> listarDisponiveisParaCliente(
+                Usuario usuario) {
+
+                if (usuario == null || usuario.getId() == null
+                        || usuario.getPerfil() == null
+                        || !"Cliente".equalsIgnoreCase(usuario.getPerfil())) {
+
+                        throw new IllegalArgumentException(
+                                "Somente clientes podem consultar quadras disponíveis.");
+                }
+
+                return quadraRepository.listarQuadrasDisponiveis();
+        }
+
 }
