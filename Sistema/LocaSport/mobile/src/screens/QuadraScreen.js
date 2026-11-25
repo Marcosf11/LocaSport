@@ -60,7 +60,22 @@ function normalizarHorario(horario) {
   return horario.slice(0, 5);
 }
 
-export default function QuadraScreen({ quadra, onVoltar }) {
+function calcularHorarioFinal(horarioInicial, duracaoHoras) {
+  const [hora, minuto] = horarioInicial.split(':').map(Number);
+
+  const totalMinutos = hora * 60 + minuto + duracaoHoras * 60;
+
+  const horaFinal = Math.floor(totalMinutos / 60) % 24;
+  const minutoFinal = totalMinutos % 60;
+
+  return `${String(horaFinal).padStart(2, '0')}:${String(minutoFinal).padStart(2, '0')}:00`;
+}
+
+export default function QuadraScreen({
+  quadra,
+  onVoltar,
+  onContinuarReserva,
+}) {
   const [dataSelecionada, setDataSelecionada] = useState(() => {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
@@ -132,6 +147,35 @@ export default function QuadraScreen({ quadra, onVoltar }) {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
     setDataSelecionada(hoje);
+  }
+
+  function continuarParaResumo() {
+    if (!horarioSelecionado || !quadraId) {
+      return;
+    }
+
+    const horarioFinal = calcularHorarioFinal(
+      horarioSelecionado,
+      duracaoHoras
+    );
+
+    const dadosReserva = {
+      quadra: {
+        id: quadraId,
+      },
+      data: dataConsulta,
+      Hora_Inicio: `${horarioSelecionado}:00`,
+      Hora_Fim: horarioFinal,
+    };
+
+    onContinuarReserva({
+      quadra,
+      data: dataConsulta,
+      duracaoHoras,
+      horarioInicial: horarioSelecionado,
+      horarioFinal,
+      reserva: dadosReserva,
+    });
   }
 
   const hoje = new Date();
@@ -327,10 +371,21 @@ export default function QuadraScreen({ quadra, onVoltar }) {
                   <Text style={styles.textoResumo}>
                     Horário selecionado: {horarioSelecionado}
                   </Text>
+
                   <Text style={styles.textoResumo}>
                     Duração: {duracaoHoras}{' '}
                     {duracaoHoras === 1 ? 'hora' : 'horas'}
                   </Text>
+
+                  <Pressable
+                    style={styles.botaoContinuar}
+                    onPress={continuarParaResumo}
+                    disabled={!onContinuarReserva}
+                  >
+                    <Text style={styles.textoBotaoContinuar}>
+                      Continuar para o resumo
+                    </Text>
+                  </Pressable>
                 </View>
               )}
             </>

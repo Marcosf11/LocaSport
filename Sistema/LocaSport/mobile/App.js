@@ -15,12 +15,14 @@ import LoginScreen from './src/screens/LoginScreen';
 import CadastroScreen from './src/screens/CadastroScreen';
 import InicioScreen from './src/screens/InicioScreen';
 import QuadraScreen from './src/screens/QuadraScreen';
+import ResumoReservaScreen from './src/screens/ResumoReservaScreen';
 
 export default function App() {
   const [usuario, setUsuario] = useState(null);
   const [verificando, setVerificando] = useState(true);
   const [tela, setTela] = useState('login');
   const [quadraSelecionada, setQuadraSelecionada] = useState(null);
+  const [dadosReserva, setDadosReserva] = useState(null);
 
   useEffect(() => {
     carregarSessao()
@@ -37,18 +39,31 @@ export default function App() {
 
   async function sair() {
     await encerrarSessao();
+
     setUsuario(null);
     setQuadraSelecionada(null);
+    setDadosReserva(null);
     setTela('login');
   }
 
   function abrirQuadra(quadra) {
     setQuadraSelecionada(quadra);
+    setDadosReserva(null);
+    setTela('quadra');
+  }
+
+  function continuarParaResumo(dados) {
+    setDadosReserva(dados);
+    setTela('resumoReserva');
+  }
+
+  function voltarParaQuadra() {
     setTela('quadra');
   }
 
   function voltarInicio() {
     setQuadraSelecionada(null);
+    setDadosReserva(null);
     setTela('inicio');
   }
 
@@ -69,6 +84,14 @@ export default function App() {
           <QuadraScreen
             quadra={quadraSelecionada}
             onVoltar={voltarInicio}
+            onContinuarReserva={continuarParaResumo}
+          />
+        ) : tela === 'resumoReserva' && dadosReserva ? (
+          <ResumoReservaScreen
+            dadosReserva={dadosReserva}
+            usuario={usuario}
+            onVoltar={voltarParaQuadra}
+            onVoltarInicio={voltarInicio}
           />
         ) : (
           <InicioScreen

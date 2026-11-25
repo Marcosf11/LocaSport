@@ -1,3 +1,4 @@
+
 package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.model.DiaSemana;
@@ -128,9 +129,7 @@ public class ReservaService {
                 reserva.setUsuario(usuario);
                 reserva.setStatus(pendente);
 
-                BigDecimal percentualTaxa = reserva.getQuadra()
-                        .getArena()
-                        .getPercentualTaxaReserva();
+                BigDecimal percentualTaxa = obterPercentualTaxaReserva(reserva);
 
                 if (percentualTaxa != null
                         && percentualTaxa.compareTo(BigDecimal.ZERO) > 0) {
@@ -151,6 +150,34 @@ public class ReservaService {
                 logReservaRepository.save(log);
 
                 return reservaSalva;
+        }
+
+        /**
+         * Obtém o percentual da taxa de reserva.
+         *
+         * Prioridade:
+         * 1. Percentual personalizado da quadra, quando informado.
+         * 2. Percentual padrão configurado na arena.
+         */
+        private BigDecimal obterPercentualTaxaReserva(Reserva reserva) {
+
+                if (reserva == null
+                        || reserva.getQuadra() == null
+                        || reserva.getQuadra().getArena() == null) {
+                        throw new IllegalArgumentException(
+                                "Não foi possível identificar a arena da reserva.");
+                }
+
+                BigDecimal percentualQuadra =
+                        reserva.getQuadra().getPercentualTaxaReserva();
+
+                if (percentualQuadra != null) {
+                        return percentualQuadra;
+                }
+
+                return reserva.getQuadra()
+                        .getArena()
+                        .getPercentualTaxaReserva();
         }
 
         public BigDecimal calcularValorReserva(

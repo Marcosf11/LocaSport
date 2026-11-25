@@ -1,0 +1,381 @@
+
+import { useState } from 'react';
+
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
+
+import {
+  criarReserva,
+  criarPagamento,
+} from '../auth';
+
+import styles from './ResumoReservaScreen.styles';
+
+function formatarMoeda(valor) {
+  if (valor === null || valor === undefined || valor === '') {
+    return 'Aguardando cálculo';
+  }
+
+  const numero = Number(valor);
+
+  if (!Number.isFinite(numero)) {
+    return 'Aguardando cálculo';
+  }
+
+  return numero.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+}
+
+function formatarData(data) {
+  if (!data) {
+    return 'Data não informada';
+  }
+
+  const [ano, mes, dia] = data.split('-').map(Number);
+
+  if (!ano || !mes || !dia) {
+    return data;
+  }
+
+  return new Date(ano, mes - 1, dia).toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function imagemQrCode(base64) {
+  if (!base64) {
+    return null;
+  }
+
+  if (base64.startsWith('data:image')) {
+    return base64;
+  }
+
+  return `data:image/png;base64,${base64}`;
+}
+
+export default function ResumoReservaScreen({
+  dadosReserva,
+  usuario,
+  onVoltar,
+  onVoltarInicio,
+}) {
+  const [metodoPagamento, setMetodoPagamento] = useState('PIX');
+  const [reservaCriada, setReservaCriada] = useState(null);
+  const [pagamento, setPagamento] = useState(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const quadra = dadosReserva?.quadra;
+
+  const nomeQuadra = quadra?.descricao || 'Quadra';
+  const nomeArena = quadra?.nomeArena || 'Arena não informada';
+  const endereco = quadra?.enderecoArena || 'Endereço não informado';
+
+  async function confirmarReserva() {
+    if (carregando || pagamento) {
+      return;
+    }
+
+    if (metodoPagamento !== 'PIX') {
+      setErro('Este meio de pagamento ainda não está disponível.');
+      return;
+    }
+
+    setCarregando(true);
+    setErro('');
+
+    try {
+      let reserva = reservaCriada;
+
+      if (!reserva) {
+        reserva = await criarReserva(dadosReserva.reserva);
+
+        if (!reserva?.id) {
+          throw new Error(
+            'A reserva foi enviada, mas o servidor não retornou o identificador esperado.'
+          );
+        }
+
+        setReservaCriada(reserva);
+      }
+
+      const novoPagamento = await criarPagamento({
+        reserva: {
+          id: reserva.id,
+        },
+        metodoPagamento,
+      });
+
+      if (!novoPagamento) {
+        throw new Error('O servidor não retornou os dados do pagamento.');
+      }
+
+      setPagamento(novoPagamento);
+    } catch (falha) {
+      setErro(
+        falha.message ||
+        'Não foi possível processar a reserva e gerar o pagamento.'
+      );
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  const qrCode = imagemQrCode(pagamento?.qrCodeBase64);
+
+  return (
+    <View style={styles.tela}>
+      <View style={styles.cabecalho}>
+        <Pressable
+          onPress={pagamento ? onVoltarInicio : onVoltar}
+          style={styles.botaoVoltar}
+        >
+          <Text style={styles.textoVoltar}>‹ Voltar</Text>
+        </Pressable>
+
+        <Text style={styles.marca}>LocaSport</Text>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.conteudoRolagem}
+      >
+        <View style={styles.conteudo}>
+          <Text style={styles.titulo}>
+            {pagamento ? 'Pagamento da reserva' : 'Resumo da reserva'}
+          </Text>
+
+          <Text style={styles.descricao}>
+            Confira os dados da partida antes de prosseguir.
+          </Text>
+
+          <View style={styles.cartao}>
+            <Text style={styles.tituloSecao}>Local da partida</Text>
+
+            <Text style={styles.nomeQuadra}>{nomeQuadra}</Text>
+
+            <Text style={styles.nomeArena}>{nomeArena}</Text>
+
+            <Text style={styles.endereco}>{endereco}</Text>
+
+            <View style={styles.divisor} />
+
+            <Text style={styles.tituloSecao}>Data e horário</Text>
+
+            <Text style={styles.dado}>
+              {formatarData(dadosReserva?.data)}
+            </Text>
+
+            <Text style={styles.dado}>
+              {dadosReserva?.horarioInicial || '--:--'} às{' '}
+              {dadosReserva?.horarioFinal?.slice(0, 5) || '--:--'}
+            </Text>
+
+            <Text style={styles.dado}>
+              {dadosReserva?.duracaoHoras}{' '}
+              {dadosReserva?.duracaoHoras === 1 ? 'hora' : 'horas'}
+            </Text>
+          </View>
+
+          <View style={styles.cartao}>
+            <Text style={styles.tituloSecao}>Valores da reserva</Text>
+
+            <View style={styles.linhaValor}>
+              <Text style={styles.rotuloValor}>
+                Valor total da locação
+              </Text>
+
+              <Text style={styles.valor}>
+                {formatarMoeda(pagamento?.valorTotal)}
+              </Text>
+            </View>
+
+            <View style={styles.linhaValor}>
+              <Text style={styles.rotuloValor}>
+                Taxa de reserva
+              </Text>
+
+              <Text style={styles.valorDestaque}>
+                {formatarMoeda(pagamento?.valorTaxa)}
+              </Text>
+            </View>
+
+            <View style={styles.linhaValor}>
+              <Text style={styles.rotuloValor}>
+                Restante a pagar na arena
+              </Text>
+
+              <Text style={styles.valor}>
+                {formatarMoeda(pagamento?.valorRestante)}
+              </Text>
+            </View>
+
+            {pagamento?.percentualTaxa !== null &&
+              pagamento?.percentualTaxa !== undefined && (
+                <Text style={styles.percentual}>
+                  Taxa aplicada: {pagamento.percentualTaxa}%
+                </Text>
+              )}
+
+            <Text style={styles.observacao}>
+              Somente a taxa de reserva será paga pelo aplicativo.
+              O restante será pago diretamente à arena.
+            </Text>
+          </View>
+
+          {!pagamento ? (
+            <View style={styles.cartao}>
+              <Text style={styles.tituloSecao}>
+                Forma de pagamento
+              </Text>
+
+              <Pressable
+                style={[
+                  styles.opcaoPagamento,
+                  styles.opcaoPagamentoSelecionada,
+                ]}
+                onPress={() => setMetodoPagamento('PIX')}
+              >
+                <View>
+                  <Text style={styles.nomePagamento}>Pix</Text>
+                  <Text style={styles.descricaoPagamento}>
+                    Pagamento da taxa pelo aplicativo
+                  </Text>
+                </View>
+
+                <Text style={styles.selecionado}>✓</Text>
+              </Pressable>
+
+              <View style={styles.opcaoIndisponivel}>
+                <View>
+                  <Text style={styles.nomePagamento}>
+                    Cartão de crédito
+                  </Text>
+                  <Text style={styles.descricaoPagamento}>
+                    Integração ainda não disponível
+                  </Text>
+                </View>
+
+                <Text style={styles.indisponivel}>Em breve</Text>
+              </View>
+
+              <View style={styles.opcaoIndisponivel}>
+                <View>
+                  <Text style={styles.nomePagamento}>
+                    Cartão de débito
+                  </Text>
+                  <Text style={styles.descricaoPagamento}>
+                    Integração ainda não disponível
+                  </Text>
+                </View>
+
+                <Text style={styles.indisponivel}>Em breve</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.cartao}>
+              <Text style={styles.tituloSecao}>
+                Pagamento Pix
+              </Text>
+
+              <Text style={styles.instrucaoPix}>
+                Escaneie o QR Code abaixo ou utilize o código Pix
+                disponibilizado pelo Mercado Pago.
+              </Text>
+
+              {qrCode ? (
+                <Image
+                  source={{ uri: qrCode }}
+                  style={styles.qrCode}
+                  resizeMode="contain"
+                />
+              ) : null}
+
+              {pagamento.qrCodePix ? (
+                <View style={styles.codigoPixContainer}>
+                  <Text style={styles.rotuloCodigoPix}>
+                    Código Pix
+                  </Text>
+
+                  <Text selectable style={styles.codigoPix}>
+                    {pagamento.qrCodePix}
+                  </Text>
+                </View>
+              ) : null}
+
+              {!qrCode && !pagamento.qrCodePix ? (
+                <Text style={styles.avisoPix}>
+                  O pagamento foi criado, mas o código Pix não foi
+                  retornado na resposta. Consulte o status do
+                  pagamento antes de tentar novamente.
+                </Text>
+              ) : null}
+
+              <Text style={styles.avisoPendente}>
+                A reserva permanece pendente até a confirmação
+                real do pagamento pelo Mercado Pago.
+              </Text>
+
+              {pagamento.dataExpiracao ? (
+                <Text style={styles.expiracao}>
+                  Expiração: {pagamento.dataExpiracao}
+                </Text>
+              ) : null}
+            </View>
+          )}
+
+          {erro ? (
+            <View style={styles.caixaErro}>
+              <Text style={styles.textoErro}>{erro}</Text>
+            </View>
+          ) : null}
+
+          {!pagamento ? (
+            <Pressable
+              style={[
+                styles.botaoConfirmar,
+                carregando && styles.botaoDesabilitado,
+              ]}
+              onPress={confirmarReserva}
+              disabled={carregando}
+            >
+              {carregando ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.textoBotaoConfirmar}>
+                  Confirmar reserva e gerar Pix
+                </Text>
+              )}
+            </Pressable>
+          ) : (
+            <Pressable
+              style={styles.botaoConfirmar}
+              onPress={onVoltarInicio}
+            >
+              <Text style={styles.textoBotaoConfirmar}>
+                Voltar ao início
+              </Text>
+            </Pressable>
+          )}
+
+          <Text style={styles.rodape}>
+            O pagamento da taxa não representa a quitação integral
+            da locação da quadra.
+          </Text>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}

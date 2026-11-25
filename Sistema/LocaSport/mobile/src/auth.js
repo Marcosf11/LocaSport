@@ -1,5 +1,6 @@
 
-// Autenticação do app mobile LocaSport.
+// Autenticação e comunicação com a API do app mobile LocaSport.
+
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
@@ -107,6 +108,75 @@ async function interpretarResposta(resposta, valorPadrao = {}) {
   }
 
   return { texto, dados };
+}
+
+// Executa uma requisição autenticada à API.
+async function requisicaoAutenticada(caminho, metodo, corpo) {
+  const token = await obterToken();
+
+  if (!token) {
+    throw new Error('Sua sessão expirou. Faça login novamente.');
+  }
+
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+
+  let resposta;
+
+  try {
+    resposta = await fetch(`${API_URL}${caminho}`, {
+      method: metodo,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        ...(corpo !== undefined
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+      },
+      ...(corpo !== undefined
+        ? { body: JSON.stringify(corpo) }
+        : {}),
+      signal: controle.signal,
+    });
+  } catch (falha) {
+    if (falha.name === 'AbortError') {
+      throw new Error('O servidor demorou para responder. Tente novamente.');
+    }
+
+    throw new Error(
+      'Não foi possível conectar ao servidor. Verifique sua internet.'
+    );
+  } finally {
+    clearTimeout(limite);
+  }
+
+  const { texto, dados } = await interpretarResposta(resposta);
+
+  if (!resposta.ok) {
+    console.error(`ERRO NA API ${caminho}:`, {
+      status: resposta.status,
+      resposta: texto,
+      dados,
+    });
+
+    if (resposta.status === 401) {
+      throw new Error('Sua sessão expirou. Faça login novamente.');
+    }
+
+    const mensagem =
+      dados.mensagem ||
+      dados.message ||
+      dados.detail ||
+      dados.error ||
+      dados.title ||
+      texto;
+
+    throw new Error(
+      mensagem || `Não foi possível concluir a operação. Erro ${resposta.status}.`
+    );
+  }
+
+  return dados;
 }
 
 export async function login(cpf, senha) {
@@ -221,71 +291,10 @@ export async function obterToken() {
 
 // Consulta as quadras ativas de arenas ativas para o cliente autenticado.
 export async function listarQuadrasDisponiveis() {
-  const token = await obterToken();
-
-  if (!token) {
-    throw new Error('Sua sessão expirou. Faça login novamente.');
-  }
-
-  const controle = new AbortController();
-  const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
-
-  let resposta;
-
-  try {
-    resposta = await fetch(`${API_URL}/quadras/disponiveis`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-      signal: controle.signal,
-    });
-  } catch (falha) {
-    if (falha.name === 'AbortError') {
-      throw new Error('O servidor demorou para responder. Tente novamente.');
-    }
-
-    throw new Error('Não foi possível conectar ao servidor. Verifique sua internet.');
-  } finally {
-    clearTimeout(limite);
-  }
-
-  const { texto, dados } = await interpretarResposta(resposta, []);
-
-  if (!resposta.ok) {
-    console.error('ERRO NA API DE QUADRAS:', {
-      status: resposta.status,
-      resposta: texto,
-      dados,
-    });
-
-    if (resposta.status === 401) {
-      throw new Error('Sua sessão expirou. Faça login novamente.');
-    }
-
-    if (resposta.status === 403) {
-      throw new Error(
-        dados.mensagem ||
-        dados.message ||
-        'Acesso permitido somente para clientes.'
-      );
-    }
-
-    const mensagem =
-      dados.mensagem ||
-      dados.message ||
-      dados.detail ||
-      dados.error ||
-      dados.title ||
-      texto;
-
-    throw new Error(
-      `Erro ${resposta.status}: ${
-        mensagem || 'Não foi possível carregar as quadras.'
-      }`
-    );
-  }
+  const dados = await requisicaoAutenticada(
+    '/quadras/disponiveis',
+    'GET'
+  );
 
   if (!Array.isArray(dados)) {
     throw new Error('O servidor retornou uma resposta inválida.');
@@ -308,66 +317,16 @@ export async function consultarHorariosDisponiveis(
     throw new Error('Informe uma data e uma duração válidas.');
   }
 
-  const token = await obterToken();
-
-  if (!token) {
-    throw new Error('Sua sessão expirou. Faça login novamente.');
-  }
-
   const parametros = new URLSearchParams({
     quadraId: String(quadraId),
     data,
     duracaoHoras: String(duracaoHoras),
   });
 
-  const controle = new AbortController();
-  const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
-
-  let resposta;
-
-  try {
-    resposta = await fetch(
-      `${API_URL}/reservas/horarios-disponiveis?${parametros.toString()}`,
-      {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json',
-        },
-        signal: controle.signal,
-      }
-    );
-  } catch (falha) {
-    if (falha.name === 'AbortError') {
-      throw new Error('A consulta demorou para responder. Tente novamente.');
-    }
-
-    throw new Error('Não foi possível conectar ao servidor. Verifique sua internet.');
-  } finally {
-    clearTimeout(limite);
-  }
-
-  const { texto, dados } = await interpretarResposta(resposta, []);
-
-  if (!resposta.ok) {
-    console.error('ERRO NA CONSULTA DE HORÁRIOS:', {
-      status: resposta.status,
-      resposta: texto,
-      dados,
-    });
-
-    if (resposta.status === 401) {
-      throw new Error('Sua sessão expirou. Faça login novamente.');
-    }
-
-    throw new Error(
-      dados.mensagem ||
-      dados.message ||
-      dados.detail ||
-      dados.error ||
-      `Não foi possível consultar os horários. Erro ${resposta.status}.`
-    );
-  }
+  const dados = await requisicaoAutenticada(
+    `/reservas/horarios-disponiveis?${parametros.toString()}`,
+    'GET'
+  );
 
   if (!Array.isArray(dados)) {
     throw new Error('O servidor retornou uma lista de horários inválida.');
@@ -376,15 +335,58 @@ export async function consultarHorariosDisponiveis(
   return dados;
 }
 
+// Cria uma reserva para o cliente autenticado.
+// O backend calcula o valor da locação e controla o status e a expiração.
+export async function criarReserva(dadosReserva) {
+  if (!dadosReserva || typeof dadosReserva !== 'object') {
+    throw new Error('Os dados da reserva são inválidos.');
+  }
+
+  if (
+    !dadosReserva.quadra?.id ||
+    !dadosReserva.data ||
+    !dadosReserva.Hora_Inicio ||
+    !dadosReserva.Hora_Fim
+  ) {
+    throw new Error('Informe a quadra, a data e o horário da reserva.');
+  }
+
+  return requisicaoAutenticada(
+    '/reservas',
+    'POST',
+    dadosReserva
+  );
+}
+
+// Solicita a criação do pagamento para uma reserva.
+// O backend é responsável por calcular a taxa e iniciar a cobrança.
+export async function criarPagamento(dadosPagamento) {
+  if (!dadosPagamento || typeof dadosPagamento !== 'object') {
+    throw new Error('Os dados do pagamento são inválidos.');
+  }
+
+  if (!dadosPagamento.reserva?.id) {
+    throw new Error('Não foi possível identificar a reserva para pagamento.');
+  }
+
+  return requisicaoAutenticada(
+    '/api/pagamentos',
+    'POST',
+    dadosPagamento
+  );
+}
+
 // Recupera o usuário logado, se houver sessão válida.
 export async function carregarSessao() {
   try {
     const token = await armazenamento.ler(CHAVE_TOKEN);
-    const usuario = JSON.parse(await armazenamento.ler(CHAVE_USUARIO));
+    const usuarioSalvo = await armazenamento.ler(CHAVE_USUARIO);
 
-    if (!token || !usuario) {
+    if (!token || !usuarioSalvo) {
       return null;
     }
+
+    const usuario = JSON.parse(usuarioSalvo);
 
     if (usuario.expiraEm && Date.now() >= usuario.expiraEm) {
       await encerrarSessao();

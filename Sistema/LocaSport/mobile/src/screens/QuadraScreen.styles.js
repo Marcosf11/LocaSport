@@ -299,6 +299,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginVertical: 3,
   },
+
+  botaoContinuar: {
+    backgroundColor: cores.verdeEscuro,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 18,
+  },
+
+  textoBotaoContinuar: {
+    color: cores.branco,
+    fontSize: 15,
+    fontWeight: '800',
+  },
 });
 
 export default styles;
