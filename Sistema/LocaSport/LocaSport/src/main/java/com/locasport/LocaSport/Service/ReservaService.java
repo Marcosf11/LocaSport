@@ -1,98 +1,340 @@
+
+package com.locasport.LocaSport.Service;
+
+import com.locasport.LocaSport.model.DiaSemana;
+import com.locasport.LocaSport.model.LogPagamento;
+import com.locasport.LocaSport.model.LogReserva;
+import com.locasport.LocaSport.model.Pagamento;
+import com.locasport.LocaSport.model.Reserva;
+import com.locasport.LocaSport.model.Tarifa;
+import com.locasport.LocaSport.model.Usuario;
+import com.locasport.LocaSport.model.ArenaStatus;
+import com.locasport.LocaSport.model.ReservaStatus;
+
+import com.locasport.LocaSport.repository.LogReservaRepository;
+import com.locasport.LocaSport.repository.LogPagamentoRepository;
+import com.locasport.LocaSport.repository.PagamentoRepository;
+import com.locasport.LocaSport.repository.ReservaRepository;
+import com.locasport.LocaSport.repository.ReservaStatusRepository;
+import com.locasport.LocaSport.repository.QuadraRepository;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.DayOfWeek;
+import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.transaction.annotation.Transactional;
-@Transactional(readOnly = true)
-public List<LocalTime> listarHorariosDisponiveis(
-        Long quadraId,
-        LocalDate data,
-        int duracaoHoras) {
+@Service
+public class ReservaService {
 
-        if (quadraId == null) {
-                throw new IllegalArgumentException(
-                        "A quadra deve ser informada.");
+        private final ReservaRepository reservaRepository;
+        private final LogReservaRepository logReservaRepository;
+        private final TarifaService tarifaService;
+        private final DisponibilidadeService disponibilidadeService;
+        private final ReservaStatusRepository reservaStatusRepository;
+        private final QuadraRepository quadraRepository;
+        private final PagamentoRepository pagamentoRepository;
+        private final LogPagamentoRepository logPagamentoRepository;
+        private final BloqueioQuadraService bloqueioQuadraService;
+
+        public ReservaService(
+                ReservaRepository reservaRepository,
+                LogReservaRepository logReservaRepository,
+                TarifaService tarifaService,
+                DisponibilidadeService disponibilidadeService,
+                ReservaStatusRepository reservaStatusRepository,
+                QuadraRepository quadraRepository,
+                PagamentoRepository pagamentoRepository,
+                LogPagamentoRepository logPagamentoRepository,
+                BloqueioQuadraService bloqueioQuadraService) {
+
+                this.reservaRepository = reservaRepository;
+                this.logReservaRepository = logReservaRepository;
+                this.tarifaService = tarifaService;
+                this.disponibilidadeService = disponibilidadeService;
+                this.reservaStatusRepository = reservaStatusRepository;
+                this.quadraRepository = quadraRepository;
+                this.pagamentoRepository = pagamentoRepository;
+                this.logPagamentoRepository = logPagamentoRepository;
+                this.bloqueioQuadraService = bloqueioQuadraService;
         }
 
-        if (data == null) {
-                throw new IllegalArgumentException(
-                        "A data deve ser informada.");
-        }
+        @Transactional
+        public Reserva salvar(Reserva reserva, Usuario usuario) {
 
-        if (duracaoHoras <= 0) {
-                throw new IllegalArgumentException(
-                        "A duração deve ser maior que zero.");
-        }
-
-        if (data.isBefore(LocalDate.now())) {
-                throw new IllegalArgumentException(
-                        "Não é possível consultar horários de uma data passada.");
-        }
-
-        var quadra = quadraRepository.findById(quadraId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Quadra não encontrada."));
-
-        if (quadra.getArena() == null
-                || quadra.getArena().getStatus() == null
-                || quadra.getArena().getStatus().getTipo()
-                != ArenaStatus.Tipo.ATIVA) {
-
-                throw new IllegalArgumentException(
-                        "Não é possível consultar horários de uma arena inativa.");
-        }
-
-        DayOfWeek dia = data.getDayOfWeek();
-
-        DiaSemana diaSemana = switch (dia) {
-                case MONDAY -> DiaSemana.SEGUNDA_FEIRA;
-                case TUESDAY -> DiaSemana.TERCA_FEIRA;
-                case WEDNESDAY -> DiaSemana.QUARTA_FEIRA;
-                case THURSDAY -> DiaSemana.QUINTA_FEIRA;
-                case FRIDAY -> DiaSemana.SEXTA_FEIRA;
-                case SATURDAY -> DiaSemana.SABADO;
-                case SUNDAY -> DiaSemana.DOMINGO;
-        };
-
-        List<LocalTime> horariosCandidatos =
-                tarifaService.listarHorariosDeInicio(
-                        quadraId,
-                        diaSemana,
-                        duracaoHoras);
-
-        List<LocalTime> horariosDisponiveis =
-                new java.util.ArrayList<>();
-
-        for (LocalTime inicio : horariosCandidatos) {
-
-                LocalTime fim = inicio.plusHours(duracaoHoras);
-
-                // Não oferece horários que já começaram.
-                if (data.equals(LocalDate.now())
-                        && !LocalDateTime.of(data, inicio)
-                        .isAfter(LocalDateTime.now())) {
-                        continue;
+                if (reserva.getQuadra() == null
+                        || reserva.getQuadra().getId() == null) {
+                        throw new IllegalArgumentException(
+                                "A quadra deve ser informada.");
                 }
 
-                Reserva reservaTeste = new Reserva();
+                Long quadraId = reserva.getQuadra().getId();
 
-                reservaTeste.setQuadra(quadra);
-                reservaTeste.setData(data);
-                reservaTeste.setHora_Inicio(inicio);
-                reservaTeste.setHora_Fim(fim);
+                var quadraBloqueada = quadraRepository
+                        .buscarPorIdComBloqueio(quadraId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Quadra não encontrada."));
 
-                try {
-                        // Verifica se o horário está dentro da disponibilidade.
-                        disponibilidadeService.validarDisponibilidade(
-                                reservaTeste);
+                reserva.setQuadra(quadraBloqueada);
 
-                        // Verifica se existe bloqueio na quadra.
-                        bloqueioQuadraService.validarBloqueio(
-                                reservaTeste);
+                if (reserva.getQuadra().getArena() == null
+                        || reserva.getQuadra().getArena().getStatus() == null
+                        || reserva.getQuadra().getArena().getStatus().getTipo()
+                        != ArenaStatus.Tipo.ATIVA) {
+                        throw new IllegalArgumentException(
+                                "Não é possível reservar uma quadra de uma arena inativa.");
+                }
 
-                        // Verifica se existe outra reserva no período.
+                if (reserva.getData() == null
+                        || reserva.getHora_Inicio() == null
+                        || reserva.getHora_Fim() == null
+                        || !reserva.getHora_Fim().isAfter(
+                        reserva.getHora_Inicio())) {
+                        throw new IllegalArgumentException(
+                                "Informe uma data e um período válido.");
+                }
+
+                disponibilidadeService.validarDisponibilidade(reserva);
+                bloqueioQuadraService.validarBloqueio(reserva);
+
+                if (reserva.getData().isBefore(LocalDate.now())) {
+                        throw new IllegalArgumentException(
+                                "Não é possível reservar em uma data passada.");
+                }
+
+                reserva.setValor(calcularValorReserva(reserva));
+
+                boolean existeConflito = reservaRepository.existeConflito(
+                        reserva.getQuadra().getId(),
+                        reserva.getData(),
+                        reserva.getHora_Inicio(),
+                        reserva.getHora_Fim());
+
+                if (existeConflito) {
+                        throw new IllegalArgumentException(
+                                "A quadra já possui uma reserva nesse horário.");
+                }
+
+                ReservaStatus pendente = reservaStatusRepository
+                        .findByDescricaoIgnoreCase("Pendente")
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Status de reserva Pendente não cadastrado."));
+
+                reserva.setUsuario(usuario);
+                reserva.setStatus(pendente);
+
+                BigDecimal percentualTaxa = reserva.getQuadra()
+                        .getArena()
+                        .getPercentualTaxaReserva();
+
+                if (percentualTaxa != null
+                        && percentualTaxa.compareTo(BigDecimal.ZERO) > 0) {
+                        reserva.setDataExpiracao(
+                                LocalDateTime.now().plusMinutes(30));
+                } else {
+                        reserva.setDataExpiracao(null);
+                }
+
+                Reserva reservaSalva = reservaRepository.save(reserva);
+
+                LogReserva log = new LogReserva();
+                log.setAcao("Criacao");
+                log.setData_hora(LocalDateTime.now());
+                log.setUsuario(usuario);
+                log.setReserva(reservaSalva);
+
+                logReservaRepository.save(log);
+
+                return reservaSalva;
+        }
+
+        public BigDecimal calcularValorReserva(
+                BigDecimal valorPorHora,
+                LocalTime horaInicio,
+                LocalTime horaFim) {
+
+                if (valorPorHora == null
+                        || valorPorHora.compareTo(BigDecimal.ZERO) <= 0) {
+                        throw new IllegalArgumentException(
+                                "O valor por hora deve ser maior que zero.");
+                }
+
+                if (horaInicio == null
+                        || horaFim == null
+                        || !horaFim.isAfter(horaInicio)) {
+                        throw new IllegalArgumentException(
+                                "O horário final deve ser posterior ao inicial.");
+                }
+
+                long minutos = Duration.between(
+                        horaInicio, horaFim).toMinutes();
+
+                if (minutos % 60 != 0) {
+                        throw new IllegalArgumentException(
+                                "A duração deve ser em horas completas.");
+                }
+
+                long horas = minutos / 60;
+
+                return valorPorHora.multiply(BigDecimal.valueOf(horas));
+        }
+
+        public Tarifa buscarTarifaDoPeriodo(Reserva reserva) {
+
+                if (reserva.getData() == null
+                        || reserva.getQuadra() == null
+                        || reserva.getQuadra().getId() == null
+                        || reserva.getHora_Inicio() == null
+                        || reserva.getHora_Fim() == null
+                        || !reserva.getHora_Fim().isAfter(
+                        reserva.getHora_Inicio())) {
+                        throw new IllegalArgumentException(
+                                "Informe a quadra, a data e um período válido.");
+                }
+
+                DayOfWeek dia = reserva.getData().getDayOfWeek();
+
+                DiaSemana diaSemana = switch (dia) {
+                        case MONDAY -> DiaSemana.SEGUNDA_FEIRA;
+                        case TUESDAY -> DiaSemana.TERCA_FEIRA;
+                        case WEDNESDAY -> DiaSemana.QUARTA_FEIRA;
+                        case THURSDAY -> DiaSemana.QUINTA_FEIRA;
+                        case FRIDAY -> DiaSemana.SEXTA_FEIRA;
+                        case SATURDAY -> DiaSemana.SABADO;
+                        case SUNDAY -> DiaSemana.DOMINGO;
+                };
+
+                List<Tarifa> tarifas = tarifaService.listarPorQuadraEDia(
+                        reserva.getQuadra().getId(),
+                        diaSemana);
+
+                return tarifas.stream()
+                        .filter(tarifa -> !reserva.getHora_Inicio().isBefore(
+                                tarifa.getHora_Inicio())
+                                && !reserva.getHora_Fim().isAfter(
+                                tarifa.getHoraFim()))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Nenhuma tarifa cobre todo o período solicitado."));
+        }
+
+        public BigDecimal calcularValorReserva(Reserva reserva) {
+
+                Tarifa tarifa = buscarTarifaDoPeriodo(reserva);
+
+                return calcularValorReserva(
+                        tarifa.getValor(),
+                        reserva.getHora_Inicio(),
+                        reserva.getHora_Fim());
+        }
+
+        // Consulta os horários disponíveis para o aplicativo do cliente.
+        @Transactional(readOnly = true)
+        public List<LocalTime> listarHorariosDisponiveis(
+                Long quadraId,
+                LocalDate data,
+                int duracaoHoras) {
+
+                if (quadraId == null) {
+                        throw new IllegalArgumentException(
+                                "A quadra deve ser informada.");
+                }
+
+                if (data == null) {
+                        throw new IllegalArgumentException(
+                                "A data deve ser informada.");
+                }
+
+                if (duracaoHoras <= 0) {
+                        throw new IllegalArgumentException(
+                                "A duração deve ser maior que zero.");
+                }
+
+                LocalDate hoje = LocalDate.now();
+
+                if (data.isBefore(hoje)) {
+                        throw new IllegalArgumentException(
+                                "Não é possível consultar horários de uma data passada.");
+                }
+
+                var quadra = quadraRepository
+                        .buscarPorIdComBloqueio(quadraId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Quadra não encontrada."));
+
+                if (quadra.getArena() == null
+                        || quadra.getArena().getStatus() == null
+                        || quadra.getArena().getStatus().getTipo()
+                        != ArenaStatus.Tipo.ATIVA) {
+                        throw new IllegalArgumentException(
+                                "Não é possível consultar horários de uma arena inativa.");
+                }
+
+                DiaSemana diaSemana = switch (data.getDayOfWeek()) {
+                        case MONDAY -> DiaSemana.SEGUNDA_FEIRA;
+                        case TUESDAY -> DiaSemana.TERCA_FEIRA;
+                        case WEDNESDAY -> DiaSemana.QUARTA_FEIRA;
+                        case THURSDAY -> DiaSemana.QUINTA_FEIRA;
+                        case FRIDAY -> DiaSemana.SEXTA_FEIRA;
+                        case SATURDAY -> DiaSemana.SABADO;
+                        case SUNDAY -> DiaSemana.DOMINGO;
+                };
+
+                List<LocalTime> horariosCandidatos =
+                        tarifaService.listarHorariosDeInicio(
+                                quadraId,
+                                diaSemana,
+                                duracaoHoras);
+
+                List<LocalTime> horariosDisponiveis = new ArrayList<>();
+
+                for (LocalTime inicio : horariosCandidatos) {
+
+                        LocalTime fim = inicio.plusHours(duracaoHoras);
+
+                        if (data.equals(hoje)
+                                && !LocalDateTime.of(data, inicio)
+                                .isAfter(LocalDateTime.now())) {
+                                continue;
+                        }
+
+                        Reserva reservaTeste = new Reserva();
+
+                        reservaTeste.setQuadra(quadra);
+                        reservaTeste.setData(data);
+                        reservaTeste.setHora_Inicio(inicio);
+                        reservaTeste.setHora_Fim(fim);
+
+                        boolean disponivel = true;
+
+                        try {
+                                disponibilidadeService.validarDisponibilidade(
+                                        reservaTeste);
+                        } catch (IllegalArgumentException e) {
+                                disponivel = false;
+                        }
+
+                        if (!disponivel) {
+                                continue;
+                        }
+
+                        try {
+                                bloqueioQuadraService.validarBloqueio(
+                                        reservaTeste);
+                        } catch (IllegalArgumentException e) {
+                                disponivel = false;
+                        }
+
+                        if (!disponivel) {
+                                continue;
+                        }
+
                         boolean existeConflito = reservaRepository.existeConflito(
                                 quadraId,
                                 data,
@@ -102,11 +344,221 @@ public List<LocalTime> listarHorariosDisponiveis(
                         if (!existeConflito) {
                                 horariosDisponiveis.add(inicio);
                         }
+                }
 
-                } catch (IllegalArgumentException e) {
-                        // Horário indisponível, bloqueado ou fora da tarifa.
+                return horariosDisponiveis;
+        }
+
+        @Transactional
+        public void cancelarReservasExpiradas() {
+
+                LocalDateTime agora = LocalDateTime.now();
+
+                List<Reserva> expiradas =
+                        reservaRepository.buscarReservasExpiradas(agora);
+
+                ReservaStatus cancelada = reservaStatusRepository
+                        .findByDescricaoIgnoreCase("Cancelada")
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Status de reserva Cancelada não cadastrado."));
+
+                for (Reserva reservaEncontrada : expiradas) {
+
+                        Reserva reserva = reservaRepository
+                                .buscarPorIdComBloqueio(reservaEncontrada.getId())
+                                .orElse(null);
+
+                        if (reserva == null
+                                || reserva.getStatus() == null
+                                || reserva.getStatus().getDescricao() == null) {
+                                continue;
+                        }
+
+                        if (!"Pendente".equalsIgnoreCase(
+                                reserva.getStatus().getDescricao())) {
+                                continue;
+                        }
+
+                        if (reserva.getDataExpiracao() == null
+                                || reserva.getDataExpiracao().isAfter(agora)) {
+                                continue;
+                        }
+
+                        Pagamento pagamento = pagamentoRepository
+                                .findFirstByReserva_Id(reserva.getId())
+                                .orElse(null);
+
+                        reserva.setStatus(cancelada);
+                        reservaRepository.save(reserva);
+
+                        LogReserva logReserva = new LogReserva();
+                        logReserva.setAcao("ExpiracaoAutomatica");
+                        logReserva.setData_hora(agora);
+                        logReserva.setUsuario(reserva.getUsuario());
+                        logReserva.setReserva(reserva);
+
+                        logReservaRepository.save(logReserva);
+
+                        if (pagamento == null || pagamento.getStatus() == null) {
+                                continue;
+                        }
+
+                        String statusPagamento =
+                                pagamento.getStatus().getDescricao();
+
+                        String acaoLog = null;
+
+                        if ("Pendente".equalsIgnoreCase(statusPagamento)) {
+                                acaoLog = "ReservaExpiradaPagamentoPendente";
+                        } else if ("Aprovado".equalsIgnoreCase(statusPagamento)) {
+                                acaoLog = "ReservaExpiradaPagamentoAprovado";
+                        }
+
+                        if (acaoLog != null) {
+                                LogPagamento logPagamento = new LogPagamento();
+                                logPagamento.setAcao(acaoLog);
+                                logPagamento.setData_hora(agora);
+                                logPagamento.setUsuario(reserva.getUsuario());
+                                logPagamento.setPagamento(pagamento);
+
+                                logPagamentoRepository.save(logPagamento);
+                        }
                 }
         }
 
-        return horariosDisponiveis;
+        @Transactional
+        public Reserva cancelarReserva(Long reservaId, Usuario usuario) {
+
+                if (usuario == null || usuario.getId() == null) {
+                        throw new IllegalArgumentException(
+                                "Usuário não informado.");
+                }
+
+                Reserva reserva = reservaRepository.findById(reservaId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Reserva não encontrada."));
+
+                if (reserva.getUsuario() == null
+                        || !reserva.getUsuario().getId().equals(usuario.getId())) {
+                        throw new IllegalArgumentException(
+                                "Você não tem permissão para cancelar esta reserva.");
+                }
+
+                if (reserva.getStatus() == null
+                        || reserva.getStatus().getDescricao() == null) {
+                        throw new IllegalStateException(
+                                "A reserva não possui status válido.");
+                }
+
+                String statusAtual = reserva.getStatus().getDescricao();
+
+                if (!statusAtual.equalsIgnoreCase("Pendente")
+                        && !statusAtual.equalsIgnoreCase("Confirmada")) {
+                        throw new IllegalArgumentException(
+                                "Esta reserva não pode ser cancelada.");
+                }
+
+                LocalDateTime inicioReserva = LocalDateTime.of(
+                        reserva.getData(),
+                        reserva.getHora_Inicio());
+
+                LocalDateTime agora = LocalDateTime.now();
+
+                if (!inicioReserva.isAfter(agora)) {
+                        throw new IllegalArgumentException(
+                                "Não é possível cancelar uma reserva cujo horário já começou.");
+                }
+
+                boolean elegivelParaEstornoFuturo =
+                        !agora.isAfter(inicioReserva.minusHours(24));
+
+                Pagamento pagamento = pagamentoRepository
+                        .findFirstByReserva_Id(reservaId)
+                        .orElse(null);
+
+                ReservaStatus cancelada = reservaStatusRepository
+                        .findByDescricaoIgnoreCase("Cancelada")
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Status de reserva Cancelada não cadastrado."));
+
+                reserva.setStatus(cancelada);
+
+                LogReserva logReserva = new LogReserva();
+                logReserva.setAcao(elegivelParaEstornoFuturo
+                        ? "CancelamentoComAntecedencia24h"
+                        : "CancelamentoSemAntecedencia24h");
+                logReserva.setData_hora(agora);
+                logReserva.setUsuario(usuario);
+                logReserva.setReserva(reserva);
+
+                logReservaRepository.save(logReserva);
+
+                if (pagamento != null && pagamento.getStatus() != null) {
+
+                        String statusPagamento =
+                                pagamento.getStatus().getDescricao();
+
+                        String acaoLog = null;
+
+                        if ("Pendente".equalsIgnoreCase(statusPagamento)) {
+                                acaoLog = "ReservaCanceladaPagamentoPendente";
+                        } else if ("Aprovado".equalsIgnoreCase(statusPagamento)) {
+                                acaoLog = elegivelParaEstornoFuturo
+                                        ? "ReservaCanceladaPagamentoAprovadoElegivelEstorno"
+                                        : "ReservaCanceladaPagamentoAprovadoSemElegibilidadeEstorno";
+                        }
+
+                        if (acaoLog != null) {
+                                LogPagamento logPagamento = new LogPagamento();
+                                logPagamento.setAcao(acaoLog);
+                                logPagamento.setData_hora(agora);
+                                logPagamento.setUsuario(usuario);
+                                logPagamento.setPagamento(pagamento);
+
+                                logPagamentoRepository.save(logPagamento);
+                        }
+                }
+
+                return reservaRepository.save(reserva);
+        }
+
+        public long contarReservasHojePorAdministrador(
+                Long administradorId) {
+
+                return reservaRepository.contarReservasHojePorAdministrador(
+                        LocalDate.now(),
+                        administradorId);
+        }
+
+        public long contarReservasPendentesPorAdministrador(
+                Long administradorId) {
+
+                return reservaRepository.contarReservasPendentesPorAdministrador(
+                        administradorId);
+        }
+
+        public List<Object[]> contarReservasPorDiaNaSemana(
+                Long administradorId) {
+
+                LocalDate hoje = LocalDate.now();
+                LocalDate inicio = hoje.with(DayOfWeek.MONDAY);
+                LocalDate fim = hoje.with(DayOfWeek.SUNDAY);
+
+                return reservaRepository.contarReservasPorDiaNaSemana(
+                        administradorId,
+                        inicio,
+                        fim);
+        }
+
+        public List<Reserva> buscarProximasReservas(
+                Long administradorId) {
+
+                LocalDate hoje = LocalDate.now();
+                LocalTime horaAtual = LocalTime.now();
+
+                return reservaRepository.buscarProximasReservasPorAdministrador(
+                        administradorId,
+                        hoje,
+                        horaAtual);
+        }
 }
