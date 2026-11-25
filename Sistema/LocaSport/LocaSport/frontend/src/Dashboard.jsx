@@ -281,8 +281,6 @@ function Dashboard({ usuario, onSair }) {
             Quadras
           </a>
 
-          <a className="menu-item">Preços e horários</a>
-          <a className="menu-item">Clientes</a>
           <a className="menu-item">Relatórios</a>
           <a className="menu-item">Configurações</a>
         </nav>
@@ -479,7 +477,7 @@ function Dashboard({ usuario, onSair }) {
                     setPaginaAtual('arena')
                   }}
                 >
-                  Gerenciar horários
+                  Gerenciar quadra
                 </button>
 
                 <button

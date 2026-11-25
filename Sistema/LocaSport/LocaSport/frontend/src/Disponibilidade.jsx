@@ -14,18 +14,45 @@ const diasSemana = [
     { valor: 'DOMINGO', nome: 'Domingo' }
 ]
 
+function obterUsuarioId(token) {
+    try {
+        const parte = token.split('.')[1]
+        const base64 = parte.replace(/-/g, '+').replace(/_/g, '/')
+        const dados = JSON.parse(atob(base64))
+        const usuarioId = Number(dados.sub)
+
+        if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+            throw new Error()
+        }
+
+        return usuarioId
+    } catch {
+        throw new Error('Não foi possível identificar o usuário autenticado. Faça login novamente.')
+    }
+}
+
 function Disponibilidade({ quadra, voltar }) {
     const [disponibilidades, setDisponibilidades] = useState([])
+    const [tarifas, setTarifas] = useState([])
 
     const [diaSemana, setDiaSemana] = useState('SEGUNDA_FEIRA')
     const [horaInicio, setHoraInicio] = useState('08:00')
     const [horaFim, setHoraFim] = useState('22:00')
+    const [preco, setPreco] = useState('')
 
     const [editandoId, setEditandoId] = useState(null)
+    const [tarifaEditandoId, setTarifaEditandoId] = useState(null)
 
     const [carregando, setCarregando] = useState(false)
     const [salvando, setSalvando] = useState(false)
     const [erro, setErro] = useState('')
+
+    function cabecalho(token, json = false) {
+        return {
+            ...(json ? { 'Content-Type': 'application/json' } : {}),
+            Authorization: `Bearer ${token}`
+        }
+    }
 
     async function carregarDisponibilidades() {
         try {
@@ -34,23 +61,33 @@ function Disponibilidade({ quadra, voltar }) {
 
             const token = localStorage.getItem('token')
 
-            const resposta = await fetch(`${url}/disponiveis`, {
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
-            })
+            const [respostaDisponibilidades, respostaTarifas] = await Promise.all([
+                fetch(`${url}/disponiveis`, {
+                    headers: cabecalho(token)
+                }),
+                fetch(`${url}/tarifas/quadra/${quadra.id}`, {
+                    headers: cabecalho(token)
+                })
+            ])
 
-            if (!resposta.ok) {
-                throw new Error(`Erro ${resposta.status} ao carregar horários.`)
+            if (!respostaDisponibilidades.ok) {
+                throw new Error('Erro ao carregar os horários da quadra.')
             }
 
-            const dados = await resposta.json()
+            if (!respostaTarifas.ok) {
+                throw new Error('Erro ao carregar os preços da quadra.')
+            }
 
-            const horariosDaQuadra = dados.filter(
-                item => Number(item.quadra?.id) === Number(quadra.id)
+            const dadosDisponibilidades = await respostaDisponibilidades.json()
+            const dadosTarifas = await respostaTarifas.json()
+
+            setDisponibilidades(
+                dadosDisponibilidades.filter(
+                    item => Number(item.quadra?.id) === Number(quadra.id)
+                )
             )
 
-            setDisponibilidades(horariosDaQuadra)
+            setTarifas(Array.isArray(dadosTarifas) ? dadosTarifas : [])
 
         } catch (error) {
             setErro(error.message)
@@ -69,21 +106,56 @@ function Disponibilidade({ quadra, voltar }) {
         setDiaSemana('SEGUNDA_FEIRA')
         setHoraInicio('08:00')
         setHoraFim('22:00')
+        setPreco('')
         setEditandoId(null)
+        setTarifaEditandoId(null)
         setErro('')
     }
 
+    function buscarTarifa(item) {
+        return tarifas.find(tarifa =>
+            tarifa.diaSemana === (item.Dia_semana ?? item.diaSemana) &&
+            String(tarifa.Hora_Inicio ?? tarifa.horaInicio).slice(0, 5) ===
+                String(item.Hora_Inicio ?? item.horaInicio).slice(0, 5) &&
+            String(tarifa.HoraFim ?? tarifa.horaFim).slice(0, 5) ===
+                String(item.HoraFim ?? item.horaFim).slice(0, 5)
+        )
+    }
+
     function editarDisponibilidade(item) {
+        const tarifa = buscarTarifa(item)
+
         setEditandoId(item.id)
-        setDiaSemana(item.Dia_semana)
-        setHoraInicio(String(item.Hora_Inicio).slice(0, 5))
-        setHoraFim(String(item.HoraFim).slice(0, 5))
+        setTarifaEditandoId(tarifa?.id ?? null)
+        setDiaSemana(item.Dia_semana ?? item.diaSemana)
+        setHoraInicio(String(item.Hora_Inicio ?? item.horaInicio).slice(0, 5))
+        setHoraFim(String(item.HoraFim ?? item.horaFim).slice(0, 5))
+        setPreco(
+            tarifa
+                ? String(tarifa.Valor ?? tarifa.valor ?? '')
+                : ''
+        )
         setErro('')
 
         window.scrollTo({
             top: 0,
             behavior: 'smooth'
         })
+    }
+
+    async function enviarRequisicao(endpoint, metodo, token, dados = null) {
+        const resposta = await fetch(`${url}${endpoint}`, {
+            method: metodo,
+            headers: cabecalho(token, dados !== null),
+            ...(dados !== null ? { body: JSON.stringify(dados) } : {})
+        })
+
+        if (!resposta.ok) {
+            const mensagem = await resposta.text()
+            throw new Error(mensagem || `Erro ${resposta.status} na operação.`)
+        }
+
+        return resposta
     }
 
     async function salvarDisponibilidade(event) {
@@ -94,42 +166,58 @@ function Disponibilidade({ quadra, voltar }) {
             return
         }
 
+        if (preco === '' || !Number.isFinite(Number(preco)) || Number(preco) <= 0) {
+            setErro('Informe um preço válido para este horário.')
+            return
+        }
+
         try {
             setSalvando(true)
             setErro('')
 
             const token = localStorage.getItem('token')
+            const usuarioId = obterUsuarioId(token)
 
-            const dados = {
+            const dadosDisponibilidade = {
                 Dia_semana: diaSemana,
                 Hora_Inicio: horaInicio,
                 HoraFim: horaFim,
                 disponivel: true,
-                quadra: {
-                    id: quadra.id
-                }
+                quadra: { id: quadra.id }
+            }
+
+            const dadosTarifa = {
+                diaSemana,
+                Hora_Inicio: horaInicio,
+                HoraFim: horaFim,
+                Valor: Number(preco),
+                quadra: { id: quadra.id }
             }
 
             const editando = editandoId !== null
 
-            const resposta = await fetch(
+            await enviarRequisicao(
                 editando
-                    ? `${url}/disponibilidades/${editandoId}`
-                    : `${url}/disponibilidades`,
-                {
-                    method: editando ? 'PUT' : 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${token}`
-                    },
-                    body: JSON.stringify(dados)
-                }
+                    ? `/disponibilidades/${editandoId}`
+                    : '/disponibilidades',
+                editando ? 'PUT' : 'POST',
+                token,
+                dadosDisponibilidade
             )
 
-            if (!resposta.ok) {
-                const mensagem = await resposta.text()
-                throw new Error(
-                    mensagem || 'Não foi possível salvar o horário.'
+            if (tarifaEditandoId !== null) {
+                await enviarRequisicao(
+                    `/tarifas/${tarifaEditandoId}/usuario/${usuarioId}`,
+                    'PUT',
+                    token,
+                    dadosTarifa
+                )
+            } else {
+                await enviarRequisicao(
+                    `/tarifas/usuario/${usuarioId}`,
+                    'POST',
+                    token,
+                    dadosTarifa
                 )
             }
 
@@ -138,20 +226,24 @@ function Disponibilidade({ quadra, voltar }) {
 
             alert(
                 editando
-                    ? 'Horário atualizado com sucesso!'
-                    : 'Horário cadastrado com sucesso!'
+                    ? 'Horário e preço atualizados com sucesso!'
+                    : 'Horário e preço cadastrados com sucesso!'
             )
 
         } catch (error) {
             setErro(error.message)
+            await carregarDisponibilidades()
         } finally {
             setSalvando(false)
         }
     }
 
     async function excluirDisponibilidade(id) {
+        const item = disponibilidades.find(disponibilidade => disponibilidade.id === id)
+        const tarifa = item ? buscarTarifa(item) : null
+
         const confirmar = window.confirm(
-            'Deseja realmente excluir este horário?'
+            'Deseja realmente excluir este horário e o preço correspondente?'
         )
 
         if (!confirmar) return
@@ -160,21 +252,19 @@ function Disponibilidade({ quadra, voltar }) {
             setErro('')
 
             const token = localStorage.getItem('token')
+            const usuarioId = obterUsuarioId(token)
 
-            const resposta = await fetch(
-                `${url}/disponibilidades/${id}`,
-                {
-                    method: 'DELETE',
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
+            await enviarRequisicao(
+                `/disponibilidades/${id}`,
+                'DELETE',
+                token
             )
 
-            if (!resposta.ok) {
-                const mensagem = await resposta.text()
-                throw new Error(
-                    mensagem || 'Não foi possível excluir o horário.'
+            if (tarifa) {
+                await enviarRequisicao(
+                    `/tarifas/${tarifa.id}/usuario/${usuarioId}`,
+                    'DELETE',
+                    token
                 )
             }
 
@@ -183,11 +273,11 @@ function Disponibilidade({ quadra, voltar }) {
             }
 
             await carregarDisponibilidades()
-
-            alert('Horário excluído com sucesso!')
+            alert('Horário e preço excluídos com sucesso!')
 
         } catch (error) {
             setErro(error.message)
+            await carregarDisponibilidades()
         }
     }
 
@@ -195,12 +285,26 @@ function Disponibilidade({ quadra, voltar }) {
         return diasSemana.find(dia => dia.valor === valor)?.nome || valor
     }
 
+    function formatarPreco(item) {
+        const tarifa = buscarTarifa(item)
+        const valor = tarifa?.Valor ?? tarifa?.valor
+
+        if (valor === undefined || valor === null || valor === '') {
+            return 'Preço não informado'
+        }
+
+        return Number(valor).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL'
+        })
+    }
+
     return (
         <div className="pagina-disponibilidade">
 
             <div className="cabecalho-disponibilidade">
                 <div>
-                    <h2>Disponibilidade da quadra</h2>
+                    <h2>Gerenciar quadra</h2>
                     <p>{quadra.descricao}</p>
                 </div>
 
@@ -215,8 +319,8 @@ function Disponibilidade({ quadra, voltar }) {
             >
                 <h3>
                     {editandoId !== null
-                        ? 'Editar horário'
-                        : 'Cadastrar horário'}
+                        ? 'Editar horário e preço'
+                        : 'Cadastrar horário e preço'}
                 </h3>
 
                 <label>Dia da semana</label>
@@ -255,6 +359,18 @@ function Disponibilidade({ quadra, voltar }) {
                     </div>
                 </div>
 
+                <label htmlFor="preco-disponibilidade">Preço do horário (R$)</label>
+                <input
+                    id="preco-disponibilidade"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="Ex.: 80,00"
+                    value={preco}
+                    onChange={e => setPreco(e.target.value)}
+                    required
+                />
+
                 {erro && (
                     <p className="erro-disponibilidade">{erro}</p>
                 )}
@@ -264,7 +380,7 @@ function Disponibilidade({ quadra, voltar }) {
                         ? 'Salvando...'
                         : editandoId !== null
                             ? 'Salvar alterações'
-                            : 'Salvar horário'}
+                            : 'Salvar horário e preço'}
                 </button>
 
                 {editandoId !== null && (
@@ -278,12 +394,12 @@ function Disponibilidade({ quadra, voltar }) {
             </form>
 
             <div className="lista-disponibilidade">
-                <h3>Horários cadastrados</h3>
+                <h3>Horários e preços cadastrados</h3>
 
                 {carregando ? (
                     <p>Carregando horários...</p>
                 ) : disponibilidades.length === 0 ? (
-                    <p>Nenhum horário disponível cadastrado para esta quadra.</p>
+                    <p>Nenhum horário cadastrado para esta quadra.</p>
                 ) : (
                     <div className="tabela-disponibilidade">
                         {disponibilidades.map(item => (
@@ -292,13 +408,15 @@ function Disponibilidade({ quadra, voltar }) {
                                 key={item.id}
                             >
                                 <div>
-                                    <strong>{nomeDia(item.Dia_semana)}</strong>
+                                    <strong>{nomeDia(item.Dia_semana ?? item.diaSemana)}</strong>
 
                                     <span>
-                                        {String(item.Hora_Inicio).slice(0, 5)}
+                                        {String(item.Hora_Inicio ?? item.horaInicio).slice(0, 5)}
                                         {' às '}
-                                        {String(item.HoraFim).slice(0, 5)}
+                                        {String(item.HoraFim ?? item.horaFim).slice(0, 5)}
                                     </span>
+
+                                    <span>{formatarPreco(item)}</span>
                                 </div>
 
                                 <div className="acoes-disponibilidade">

@@ -212,6 +212,56 @@ function Quadra({ arena, voltar, acaoInicial }) {
         }
     }
 
+
+    async function excluirQuadra(quadra) {
+        const confirmar = window.confirm(
+            `Deseja realmente EXCLUIR a quadra "${quadra.descricao}"?\n\n` +
+            `Essa operação removerá definitivamente o cadastro e suas configurações. ` +
+            `O histórico de auditoria será preservado. ` +
+            `Se houver reservas vinculadas, a exclusão será impedida.\n\n` +
+            `Essa ação não poderá ser desfeita.`
+        )
+
+        if (!confirmar) return
+
+        try {
+            setErro('')
+
+            const token = localStorage.getItem('token')
+
+            const resposta = await fetch(
+                `${url}/quadras/${quadra.id}/excluir`,
+                {
+                    method: 'DELETE',
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+            )
+
+            if (!resposta.ok) {
+                const mensagem = await resposta.text()
+                throw new Error(
+                    mensagem || 'Não foi possível excluir a quadra.'
+                )
+            }
+
+            setQuadras(quadrasAtuais =>
+                quadrasAtuais.filter(item => item.id !== quadra.id)
+            )
+
+            setDetalhesQuadras(detalhesAtuais => {
+                const novosDetalhes = { ...detalhesAtuais }
+                delete novosDetalhes[quadra.id]
+                return novosDetalhes
+            })
+
+            alert('Quadra excluída definitivamente com sucesso!')
+
+        } catch (error) {
+            setErro(error.message)
+        }
+    }
     async function carregarStatus() {
         try {
             const token = localStorage.getItem('token')
@@ -914,7 +964,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                                         setGerenciarBloqueios(false)
                                                     }}
                                                 >
-                                                    Gerenciar horários
+                                                    Gerenciar quadra
                                                 </button>
 
                                                 <button
@@ -926,6 +976,15 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                                 >
                                                     Gerenciar bloqueios
                                                 </button>
+
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => excluirQuadra(quadra)}
+                                                >
+                                                    Excluir quadra
+                                                </button>
+
                                             </div>
                                         </td>
                                     </tr>

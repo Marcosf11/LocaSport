@@ -33,4 +33,6 @@ public interface BloqueioQuadraRepository
             @Param("horaInicio") LocalTime horaInicio,
             @Param("horaFim") LocalTime horaFim
     );
+
+    void deleteByQuadraId(Long quadraId);
 }

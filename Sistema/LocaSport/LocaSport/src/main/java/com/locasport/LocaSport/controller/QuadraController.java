@@ -180,4 +180,19 @@ public class QuadraController {
             throw tratarErro(e);
         }
     }
+
+    @DeleteMapping("/{id}/excluir")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void excluir(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+
+        try {
+            quadraService.excluir(id, usuario);
+        } catch (IllegalArgumentException e) {
+            throw tratarErro(e);
+        }
+    }
 }

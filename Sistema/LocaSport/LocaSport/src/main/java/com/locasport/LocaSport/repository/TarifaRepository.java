@@ -12,4 +12,6 @@ public interface TarifaRepository extends JpaRepository<Tarifa, Long>{
     List<Tarifa> findByQuadraIdAndFlAtivoTrue(Long id);
 
     List<Tarifa> findByQuadraIdAndDiaSemanaAndFlAtivoTrue(Long id, DiaSemana diasemana);
+
+    void deleteByQuadraId(Long quadraId);
 }

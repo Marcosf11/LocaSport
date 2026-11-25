@@ -2,12 +2,7 @@ package com.locasport.LocaSport.model;
 
 import java.time.LocalDateTime;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.JoinColumn;
+import jakarta.persistence.*;
 
 @Entity
 public class LogQuadra {
@@ -15,18 +10,26 @@ public class LogQuadra {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long Id;
-    
+
     private String acao;
 
-     private LocalDateTime data_hora;
+    private LocalDateTime data_hora;
 
     @ManyToOne
     @JoinColumn(name = "usuario_id")
     private Usuario usuario;
 
     @ManyToOne
-    @JoinColumn(name = "quadra_id")
+    @JoinColumn(name = "quadra_id", nullable = true)
     private Quadra quadra;
+
+    @Column(name = "quadra_id_registro")
+    private Long quadraId;
+
+    @Column(name = "descricao_quadra_registro")
+    private String descricaoQuadra;
+
+    
 
     public LogQuadra() {
     }
@@ -69,5 +72,21 @@ public class LogQuadra {
 
     public void setQuadra(Quadra quadra) {
         this.quadra = quadra;
+    }
+
+    public Long getQuadraId() {
+        return quadraId;
+    }
+
+    public void setQuadraId(Long quadraId) {
+        this.quadraId = quadraId;
+    }
+
+    public String getDescricaoQuadra() {
+        return descricaoQuadra;
+    }
+
+    public void setDescricaoQuadra(String descricaoQuadra) {
+        this.descricaoQuadra = descricaoQuadra;
     }
 }

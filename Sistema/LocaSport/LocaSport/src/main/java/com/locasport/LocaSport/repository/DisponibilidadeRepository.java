@@ -21,4 +21,5 @@ public interface DisponibilidadeRepository extends JpaRepository<Disponibilidade
             @Param("diaSemana") String diaSemana);
 
     List<Disponibilidade> findByFlAtivoTrueAndDisponivelTrue();
+    void deleteByQuadraId(Long quadraId);
 }
