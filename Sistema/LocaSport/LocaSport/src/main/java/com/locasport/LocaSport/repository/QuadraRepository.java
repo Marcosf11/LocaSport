@@ -60,27 +60,29 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
             @Param("horaAtual") LocalTime horaAtual);
 
 
+
     @Query("""
-    SELECT new com.locasport.LocaSport.dto.QuadraClienteResponse(
-        q.id,
-        q.descricao,
-        q.fotoUrl,
-        a.nome,
-        a.endereco,
-        (
-            SELECT MIN(t.valor)
-            FROM Tarifa t
-            WHERE t.quadra = q
-              AND t.flAtivo = true
+        SELECT new com.locasport.LocaSport.dto.QuadraClienteResponse(
+            q.id,
+            q.descricao,
+            q.fotoUrl,
+            a.nome,
+            a.endereco,
+            (
+                SELECT MIN(t.valor)
+                FROM Tarifa t
+                WHERE t.quadra = q
+                  AND t.flAtivo = true
+            ),
+            null
         )
-    )
-    FROM Quadra q
-    JOIN q.arena a
-    JOIN q.status qs
-    JOIN a.status ast
-    WHERE LOWER(qs.descricao) = 'ativa'
-      AND LOWER(ast.descricao) = 'ativa'
-    ORDER BY a.nome, q.descricao
-    """)
+        FROM Quadra q
+        JOIN q.arena a
+        JOIN q.status qs
+        JOIN a.status ast
+        WHERE LOWER(qs.descricao) = 'ativa'
+          AND LOWER(ast.descricao) = 'ativa'
+        ORDER BY a.nome, q.descricao
+        """)
     List<QuadraClienteResponse> listarQuadrasDisponiveis();
 }
