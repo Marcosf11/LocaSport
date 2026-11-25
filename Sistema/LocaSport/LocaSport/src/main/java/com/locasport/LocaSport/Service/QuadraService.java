@@ -370,7 +370,7 @@ public class QuadraService {
                 logQuadraRepository.flush();
 
                 // Remove as configurações vinculadas.
-                disponibilidadeRepository.deleteByQuadraId(quadraId);
+                disponibilidadeRepository.excluirPorQuadraId(quadraId);
                 tarifaRepository.deleteByQuadraId(quadraId);
                 bloqueioQuadraRepository.deleteByQuadraId(quadraId);
 

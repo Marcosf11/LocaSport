@@ -3,11 +3,15 @@ package com.locasport.LocaSport.repository;
 
 import com.locasport.LocaSport.model.Disponibilidade;
 import org.springframework.data.jpa.repository.JpaRepository;
-import java.util.List;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.transaction.annotation.Transactional;
 
-public interface DisponibilidadeRepository extends JpaRepository<Disponibilidade, Long> {
+import java.util.List;
+
+public interface DisponibilidadeRepository
+        extends JpaRepository<Disponibilidade, Long> {
 
     @Query("""
             SELECT d FROM Disponibilidade d
@@ -21,5 +25,12 @@ public interface DisponibilidadeRepository extends JpaRepository<Disponibilidade
             @Param("diaSemana") String diaSemana);
 
     List<Disponibilidade> findByFlAtivoTrueAndDisponivelTrue();
-    void deleteByQuadraId(Long quadraId);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            DELETE FROM Disponibilidade d
+            WHERE d.quadra.id = :quadraId
+            """)
+    void excluirPorQuadraId(@Param("quadraId") Long quadraId);
 }
