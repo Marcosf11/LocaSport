@@ -347,7 +347,7 @@ public class QuadraService {
                 String descricaoQuadra = quadra.getDescricao();
 
                 // Preserva e desvincula os logs anteriores.
-                List<LogQuadra> logs = logQuadraRepository.findByQuadraId(quadraId);
+                List<LogQuadra> logs = logQuadraRepository.findByQuadra_Id(quadraId);
 
                 for (LogQuadra log : logs) {
                         log.setQuadraId(quadraId);
