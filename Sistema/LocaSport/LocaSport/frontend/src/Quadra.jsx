@@ -383,9 +383,9 @@ function Quadra({ arena, voltar, acaoInicial }) {
         for (const dia of diasAtivos) {
 
             await enviarDados('/disponibilidades', token, {
-                dia_semana: dia.valor,
-                hora_Inicio: dia.horaInicio,
-                horaFim: dia.horaFim,
+                Dia_semana: dia.valor,
+                Hora_Inicio: dia.horaInicio,
+                HoraFim: dia.horaFim,
                 disponivel: true,
                 quadra: {
                     id: quadraId
@@ -524,7 +524,6 @@ function Quadra({ arena, voltar, acaoInicial }) {
         )
     }
 
-
     function renderizarPrecos(quadraId) {
         const dados = detalhesQuadras[quadraId]
         const tarifas = dados?.tarifas || []
@@ -574,7 +573,6 @@ function Quadra({ arena, voltar, acaoInicial }) {
             </ul>
         )
     }
-
 
     if (quadraSelecionada && gerenciarBloqueios) {
         return (
