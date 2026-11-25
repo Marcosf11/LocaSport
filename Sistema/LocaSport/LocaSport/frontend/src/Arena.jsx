@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import './Arena.css'
 import Quadra from './Quadra'
 
-function Arena() {
+function Arena({ acaoInicial }) {
     const [tela, setTela] = useState('lista')
     const [arenaSelecionada, setArenaSelecionada] = useState(null)
 
@@ -26,8 +26,11 @@ function Arena() {
 
     const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
-    async function carregarArenas() {
+    // CARREGAR ARENAS
+
+    async function carregarArenas(abrirQuadras = false) {
         try {
+            setCarregando(true)
             const token = localStorage.getItem('token')
 
             const resposta = await fetch(`${url}/arenas`, {
@@ -43,12 +46,22 @@ function Arena() {
             const dados = await resposta.json()
             setArenas(dados)
 
+            if (abrirQuadras && dados.length > 0) {
+                setArenaSelecionada(dados[0])
+                setTela('quadras')
+                await carregarQuadras(dados[0].id)
+            } else if (abrirQuadras && dados.length === 0) {
+                setTela('lista')
+            }
+
         } catch (erro) {
             setErro(erro.message)
         } finally {
             setCarregando(false)
         }
     }
+
+    // CARREGAR STATUS
 
     async function carregarStatus() {
         try {
@@ -71,6 +84,8 @@ function Arena() {
             setErro(erro.message)
         }
     }
+
+    // CARREGAR QUADRAS
 
     async function carregarQuadras(arenaId) {
         setCarregandoQuadras(true)
@@ -103,10 +118,17 @@ function Arena() {
         }
     }
 
+    // CARREGAMENTO INICIAL
+
     useEffect(() => {
-        carregarArenas()
+        setTela('lista')
+        setArenaSelecionada(null)
+
+        carregarArenas(acaoInicial === 'quadras')
         carregarStatus()
-    }, [])
+    }, [acaoInicial])
+
+    // CADASTRAR ARENA
 
     async function cadastrarArena(e) {
         e.preventDefault()
@@ -159,6 +181,8 @@ function Arena() {
             setErro(erro.message)
         }
     }
+
+    // VISUALIZAR ARENA
 
     function visualizarArena(arena) {
         setArenaSelecionada(arena)
@@ -322,19 +346,29 @@ function Arena() {
                 </>
             )}
 
-                        {/* TELA 3: QUADRAS DA ARENA */}
+            {/* TELA 3: QUADRAS DA ARENA */}
 
-            {tela === 'quadras' && (
-                <Quadra
-                    arena={arenaSelecionada}
-                    voltar={() => {
-                        setErroQuadras('')
-                        setTela('lista')
-                    }}
-                />
+            {tela === 'quadras' && arenaSelecionada && (
+                <>
+                    {erroQuadras && <p>{erroQuadras}</p>}
+
+                    {carregandoQuadras ? (
+                        <p>Carregando quadras...</p>
+                    ) : (
+                        <Quadra
+                            arena={arenaSelecionada}
+                            acaoInicial={acaoInicial}
+                            voltar={() => {
+                                setErroQuadras('')
+                                setTela('lista')
+                            }}
+                        />
+                    )}
+                </>
             )}
 
         </div>
     )
 }
+
 export default Arena

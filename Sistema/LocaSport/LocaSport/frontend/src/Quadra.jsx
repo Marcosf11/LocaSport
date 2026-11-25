@@ -6,7 +6,7 @@ import BloqueioQuadra from './BloqueioQuadra'
 
 const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
-function Quadra({ arena, voltar }) {
+function Quadra({ arena, voltar, acaoInicial }) {
 
     const [quadras, setQuadras] = useState([])
     const [statusQuadras, setStatusQuadras] = useState([])
@@ -100,6 +100,10 @@ function Quadra({ arena, voltar }) {
             carregarStatus()
         }
     }, [arena?.id])
+
+    useEffect(() => {
+        setMostrarCadastro(acaoInicial === 'cadastrar')
+    }, [acaoInicial])
 
     function selecionarFoto(event) {
         const arquivo = event.target.files[0]
@@ -234,7 +238,7 @@ function Quadra({ arena, voltar }) {
 
             <div className="cabecalho-quadras">
                 <div>
-                    <h1>{arena?.nome}</h1>
+                    <h1>Quadras</h1>
                     <p>Gerenciamento das quadras desta arena.</p>
                 </div>
 
@@ -260,7 +264,7 @@ function Quadra({ arena, voltar }) {
                         setMostrarCadastro(!mostrarCadastro)
                     }}
                 >
-                    {mostrarCadastro ? 'Cancelar' : '+ Cadastrar Quadra'}
+                    {mostrarCadastro ? 'Cancelar' : '+ Nova quadra'}
                 </button>
             </div>
 
@@ -323,7 +327,9 @@ function Quadra({ arena, voltar }) {
                         )}
                     </div>
 
-                    {erro && <p className="erro-quadras">{erro}</p>}
+                    {erro && (
+                        <p className="erro-quadras">{erro}</p>
+                    )}
 
                     <button
                         type="submit"
@@ -346,47 +352,82 @@ function Quadra({ arena, voltar }) {
                     <p>Cadastre a primeira quadra desta arena.</p>
                 </div>
             ) : (
-                <div className="lista-quadras">
-                    {quadras.map(quadra => (
-                        <div className="card-quadra" key={quadra.id}>
+                <>
+                    {(acaoInicial === 'horarios' || acaoInicial === 'bloqueios') && (
+                        <p className="aviso-acao-rapida">
+                            {acaoInicial === 'horarios'
+                                ? 'Selecione uma quadra para gerenciar os horários.'
+                                : 'Selecione uma quadra para bloquear horários.'}
+                        </p>
+                    )}
 
-                            {quadra.fotoUrl && (
-                                <img
-                                    src={quadra.fotoUrl}
-                                    alt={`Foto da ${quadra.descricao}`}
-                                    className="foto-card-quadra"
-                                />
-                            )}
+                    <div className="tabela-quadras-container">
+                        <table className="tabela-quadras">
+                            <thead>
+                                <tr>
+                                    <th>Quadra</th>
+                                    <th>Foto</th>
+                                    <th>Status</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
 
-                            <h3>{quadra.descricao}</h3>
+                            <tbody>
+                                {quadras.map(quadra => (
+                                    <tr key={quadra.id}>
+                                        <td>
+                                            <strong>{quadra.descricao}</strong>
+                                        </td>
 
-                            <span className="status-quadra">
-                                {quadra.status?.descricao || 'Não informado'}
-                            </span>
+                                        <td>
+                                            {quadra.fotoUrl ? (
+                                                <img
+                                                    src={quadra.fotoUrl}
+                                                    alt={`Foto da ${quadra.descricao}`}
+                                                    className="foto-tabela-quadra"
+                                                />
+                                            ) : (
+                                                <span className="sem-foto">
+                                                    Sem foto
+                                                </span>
+                                            )}
+                                        </td>
 
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setQuadraSelecionada(quadra)
-                                    setGerenciarBloqueios(false)
-                                }}
-                            >
-                                Gerenciar horários
-                            </button>
+                                        <td>
+                                            <span className="status-quadra">
+                                                {quadra.status?.descricao || 'Não informado'}
+                                            </span>
+                                        </td>
 
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setQuadraSelecionada(quadra)
-                                    setGerenciarBloqueios(true)
-                                }}
-                            >
-                                Gerenciar bloqueios
-                            </button>
+                                        <td>
+                                            <div className="acoes-tabela-quadra">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setQuadraSelecionada(quadra)
+                                                        setGerenciarBloqueios(false)
+                                                    }}
+                                                >
+                                                    Gerenciar horários
+                                                </button>
 
-                        </div>
-                    ))}
-                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setQuadraSelecionada(quadra)
+                                                        setGerenciarBloqueios(true)
+                                                    }}
+                                                >
+                                                    Gerenciar bloqueios
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </>
             )}
 
         </div>

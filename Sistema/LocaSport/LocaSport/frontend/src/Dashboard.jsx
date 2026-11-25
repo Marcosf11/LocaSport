@@ -5,20 +5,30 @@ import Arena from './Arena'
 
 function Dashboard() {
   const [paginaAtual, setPaginaAtual] = useState('dashboard')
+  const [acaoArena, setAcaoArena] = useState('')
   const [reservasHoje, setReservasHoje] = useState('--')
   const [quadrasAtivas, setQuadrasAtivas] = useState('--')
   const [erroDashboard, setErroDashboard] = useState('')
   const [reservasPendentes, setReservasPendentes] = useState('--')
+
   const [reservasSemana, setReservasSemana] = useState([])
   const [proximasReservas, setProximasReservas] = useState([])
+
+  const [situacaoQuadras, setSituacaoQuadras] = useState({
+    disponiveis: 0,
+    ocupadas: 0,
+    bloqueadas: 0
+  })
+
+  const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+
+  // DADOS DO GRAFICO SEMANAL
 
   const diasSemana = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 
   const hoje = new Date()
   const diaSemana = hoje.getDay()
   const diferencaSegunda = diaSemana === 0 ? -6 : 1 - diaSemana
-
-
 
   const segunda = new Date(hoje)
   segunda.setDate(hoje.getDate() + diferencaSegunda)
@@ -30,17 +40,12 @@ function Dashboard() {
     const ano = data.getFullYear()
     const mes = String(data.getMonth() + 1).padStart(2, '0')
     const diaMes = String(data.getDate()).padStart(2, '0')
+
     const dataFormatada = `${ano}-${mes}-${diaMes}`
 
     const registro = reservasSemana.find(
       item => item[0] === dataFormatada
     )
-
-    const [situacaoQuadras, setSituacaoQuadras] = useState({
-      disponiveis: 0,
-      ocupadas: 0,
-      bloqueadas: 0
-    })
 
     return {
       dia,
@@ -53,7 +58,7 @@ function Dashboard() {
     1
   )
 
-  const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+  // QUADRAS ATIVAS
 
   async function carregarQuadrasAtivas() {
     try {
@@ -98,7 +103,6 @@ function Dashboard() {
       ).length
 
       setQuadrasAtivas(totalAtivas)
-      setErroDashboard('')
 
     } catch (erro) {
       setErroDashboard(erro.message)
@@ -106,14 +110,8 @@ function Dashboard() {
     }
   }
 
-  useEffect(() => {
-    carregarQuadrasAtivas()
-    carregarReservasHoje()
-    carregarReservasPendentes()
-    carregarReservasSemana()
-    carregarProximasReservas()
-    carregarSituacaoQuadras()
-  }, [])
+  // RESERVAS DE HOJE
+
   async function carregarReservasHoje() {
     try {
       const token = localStorage.getItem('token')
@@ -135,30 +133,10 @@ function Dashboard() {
       setReservasHoje('--')
       setErroDashboard(erro.message)
     }
-
-    async function carregarReservasPendentes() {
-      try {
-        const token = localStorage.getItem('token')
-
-        const resposta = await fetch(`${url}/reservas/dashboard/pendentes`, {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        })
-
-        if (!resposta.ok) {
-          throw new Error('Não foi possível carregar as reservas pendentes.')
-        }
-
-        const total = await resposta.json()
-        setReservasPendentes(total)
-
-      } catch (erro) {
-        setReservasPendentes('--')
-        setErroDashboard(erro.message)
-      }
-    }
   }
+
+  // RESERVAS PENDENTES
+
   async function carregarReservasPendentes() {
     try {
       const token = localStorage.getItem('token')
@@ -181,6 +159,8 @@ function Dashboard() {
       setErroDashboard(erro.message)
     }
   }
+
+  // RESERVAS DA SEMANA
 
   async function carregarReservasSemana() {
     try {
@@ -205,6 +185,8 @@ function Dashboard() {
     }
   }
 
+  // PROXIMAS RESERVAS
+
   async function carregarProximasReservas() {
     try {
       const token = localStorage.getItem('token')
@@ -228,6 +210,8 @@ function Dashboard() {
     }
   }
 
+  // SITUACAO DAS QUADRAS
+
   async function carregarSituacaoQuadras() {
     try {
       const token = localStorage.getItem('token')
@@ -250,6 +234,17 @@ function Dashboard() {
     }
   }
 
+  // CARREGAMENTO INICIAL
+
+  useEffect(() => {
+    carregarQuadrasAtivas()
+    carregarReservasHoje()
+    carregarReservasPendentes()
+    carregarReservasSemana()
+    carregarProximasReservas()
+    carregarSituacaoQuadras()
+  }, [])
+
   return (
     <div className="dashboard-layout">
 
@@ -259,6 +254,7 @@ function Dashboard() {
           <h2>LocaSport</h2>
           <span>GESTÃO DE ARENAS</span>
         </div>
+
 
         <nav>
           <a
@@ -278,7 +274,13 @@ function Dashboard() {
             Minha Arena
           </a>
 
-          <a className="menu-item">Quadras</a>
+          <a
+            className={`menu-item ${paginaAtual === 'quadras' ? 'ativo' : ''}`}
+            onClick={() => setPaginaAtual('quadras')}
+          >
+            Quadras
+          </a>
+
           <a className="menu-item">Preços e horários</a>
           <a className="menu-item">Clientes</a>
           <a className="menu-item">Relatórios</a>
@@ -295,10 +297,13 @@ function Dashboard() {
 
       <main className="conteudo-dashboard">
 
-        {paginaAtual === 'arena' ? (
-          <Arena />
+        {paginaAtual === 'quadras' ? (
+          <Arena acaoInicial="quadras" />
+        ) : paginaAtual === 'arena' ? (
+          <Arena acaoInicial={acaoArena} />
         ) : (
           <>
+
             <header className="topo-dashboard">
               <div>
                 <h1>Dashboard</h1>
@@ -313,6 +318,8 @@ function Dashboard() {
                 {erroDashboard}
               </p>
             )}
+
+            {/* INDICADORES */}
 
             <section className="indicadores">
 
@@ -331,12 +338,9 @@ function Dashboard() {
                 <h2>{quadrasAtivas}</h2>
               </div>
 
-              <div className="card-indicador">
-                <span>Clientes cadastrados</span>
-                <h2>--</h2>
-              </div>
-
             </section>
+
+            {/* RESERVAS DA SEMANA */}
 
             <section className="area-inferior">
 
@@ -373,6 +377,8 @@ function Dashboard() {
 
             </section>
 
+            {/* PROXIMAS RESERVAS */}
+
             <div className="card-painel">
               <h3>Próximas reservas</h3>
 
@@ -396,7 +402,7 @@ function Dashboard() {
 
                       <div>
                         <strong>
-                          {reserva.quadra?.nome || 'Quadra'}
+                          {reserva.quadra?.descricao || 'Quadra'}
                         </strong>
 
                         <p>
@@ -410,6 +416,8 @@ function Dashboard() {
                 </div>
               )}
             </div>
+
+            {/* SITUACAO DAS QUADRAS E ATIVIDADES */}
 
             <section className="area-inferior">
 
@@ -442,30 +450,58 @@ function Dashboard() {
                 </div>
               </div>
 
-              <div className="card-painel">
-                <h3>Atividades recentes</h3>
-                <p>
-                  As últimas movimentações da arena
-                  aparecerão neste espaço.
-                </p>
+            </section>
+
+            {/* ACOES RAPIDAS */}
+
+
+            {/* ACOES RAPIDAS */}
+
+            <section className="card-painel">
+              <h3>Ações rápidas</h3>
+
+
+              <div className="acoes-rapidas">
+                <button
+                  className="botao-acao"
+                  onClick={() => {
+                    setAcaoArena('cadastrar')
+                    setPaginaAtual('arena')
+                  }}
+                >
+                  Cadastrar quadra
+                </button>
+
+                <button
+                  className="botao-acao"
+                  onClick={() => {
+                    setAcaoArena('horarios')
+                    setPaginaAtual('arena')
+                  }}
+                >
+                  Gerenciar horários
+                </button>
+
+                <button
+                  className="botao-acao"
+                  onClick={() => {
+                    setAcaoArena('bloqueios')
+                    setPaginaAtual('arena')
+                  }}
+                >
+                  Bloquear horários
+                </button>
               </div>
 
             </section>
 
-            <section className="card-painel">
-              <h3>Ações rápidas</h3>
-              <p>
-                Atalhos para cadastro de quadras,
-                gerenciamento de horários e bloqueios.
-              </p>
-            </section>
 
           </>
         )}
 
       </main>
 
-    </div >
+    </div>
   )
 }
 

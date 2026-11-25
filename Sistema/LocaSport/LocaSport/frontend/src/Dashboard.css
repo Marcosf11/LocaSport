@@ -333,6 +333,48 @@
   text-align: center;
 }
 
+/* AÇÕES RÁPIDAS */
+
+.acoes-rapidas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 15px;
+}
+
+.botao-acao {
+    padding: 12px 20px;
+    background: #101d30;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s;
+}
+
+.botao-acao:hover {
+    background: #243348;
+    transform: translateY(-2px);
+}
+
+.botao-acao:active {
+    transform: translateY(0);
+}
+
+/* RESPONSIVIDADE DAS AÇÕES */
+
+@media (max-width: 700px) {
+    .acoes-rapidas {
+        flex-direction: column;
+    }
+
+    .botao-acao {
+        width: 100%;
+    }
+}
+
 @media (max-width: 450px) {
   .indicadores {
     grid-template-columns: 1fr;
