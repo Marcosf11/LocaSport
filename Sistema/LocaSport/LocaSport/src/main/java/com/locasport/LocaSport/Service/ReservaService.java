@@ -1,4 +1,10 @@
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.DayOfWeek;
+import java.util.List;
 
+import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public List<LocalTime> listarHorariosDisponiveis(
         Long quadraId,
