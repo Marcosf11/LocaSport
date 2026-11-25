@@ -31,7 +31,11 @@ function formatarPreco(preco) {
   })} / hora`;
 }
 
-export default function InicioScreen({ usuario, onSair }) {
+export default function InicioScreen({
+  usuario,
+  onSair,
+  onSelecionarQuadra,
+}) {
   const [quadras, setQuadras] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
@@ -50,7 +54,12 @@ export default function InicioScreen({ usuario, onSair }) {
 
     try {
       const resultado = await listarQuadrasDisponiveis();
-console.log('DADOS RECEBIDOS DAS QUADRAS:', JSON.stringify(resultado, null, 2));
+
+      console.log(
+        'DADOS RECEBIDOS DAS QUADRAS:',
+        JSON.stringify(resultado, null, 2)
+      );
+
       if (!Array.isArray(resultado)) {
         throw new Error('O servidor retornou uma lista de quadras inválida.');
       }
@@ -145,7 +154,13 @@ console.log('DADOS RECEBIDOS DAS QUADRAS:', JSON.stringify(resultado, null, 2));
               </View>
             ) : (
               quadras.map((quadra) => (
-                <View key={quadra.id} style={styles.cardQuadra}>
+                <Pressable
+                  key={quadra.id}
+                  style={styles.cardQuadra}
+                  onPress={() => onSelecionarQuadra(quadra)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ver detalhes da quadra ${quadra.descricao || ''}`}
+                >
                   {quadra.fotoUrl ? (
                     <Image
                       source={{ uri: quadra.fotoUrl }}
@@ -180,8 +195,12 @@ console.log('DADOS RECEBIDOS DAS QUADRAS:', JSON.stringify(resultado, null, 2));
                     <Text style={styles.enderecoArena}>
                       {quadra.enderecoArena || 'Endereço não informado'}
                     </Text>
+
+                    <Text style={styles.indicacaoToque}>
+                      Toque para ver detalhes →
+                    </Text>
                   </View>
-                </View>
+                </Pressable>
               ))
             )}
           </ScrollView>

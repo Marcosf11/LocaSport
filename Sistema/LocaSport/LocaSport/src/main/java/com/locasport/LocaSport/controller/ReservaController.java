@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.controller;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import com.locasport.LocaSport.Service.ReservaService;
@@ -8,6 +10,7 @@ import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -66,6 +69,30 @@ public class ReservaController {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Não foi possível cancelar a reserva.");
+        }
+    }
+
+    @GetMapping("/horarios-disponiveis")
+    public List<LocalTime> listarHorariosDisponiveis(
+            @RequestParam Long quadraId,
+            @RequestParam
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate data,
+            @RequestParam(defaultValue = "1") int duracaoHoras,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        buscarUsuarioAutenticado(jwt);
+
+        try {
+            return reservaService.listarHorariosDisponiveis(
+                    quadraId,
+                    data,
+                    duracaoHoras);
+
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    e.getMessage());
         }
     }
 

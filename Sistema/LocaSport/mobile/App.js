@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -13,11 +14,13 @@ import { cores } from './src/tema';
 import LoginScreen from './src/screens/LoginScreen';
 import CadastroScreen from './src/screens/CadastroScreen';
 import InicioScreen from './src/screens/InicioScreen';
+import QuadraScreen from './src/screens/QuadraScreen';
 
 export default function App() {
   const [usuario, setUsuario] = useState(null);
   const [verificando, setVerificando] = useState(true);
   const [tela, setTela] = useState('login');
+  const [quadraSelecionada, setQuadraSelecionada] = useState(null);
 
   useEffect(() => {
     carregarSessao()
@@ -35,7 +38,18 @@ export default function App() {
   async function sair() {
     await encerrarSessao();
     setUsuario(null);
+    setQuadraSelecionada(null);
     setTela('login');
+  }
+
+  function abrirQuadra(quadra) {
+    setQuadraSelecionada(quadra);
+    setTela('quadra');
+  }
+
+  function voltarInicio() {
+    setQuadraSelecionada(null);
+    setTela('inicio');
   }
 
   if (verificando) {
@@ -51,7 +65,18 @@ export default function App() {
       <StatusBar style="light" />
 
       {usuario ? (
-        <InicioScreen usuario={usuario} onSair={sair} />
+        tela === 'quadra' && quadraSelecionada ? (
+          <QuadraScreen
+            quadra={quadraSelecionada}
+            onVoltar={voltarInicio}
+          />
+        ) : (
+          <InicioScreen
+            usuario={usuario}
+            onSair={sair}
+            onSelecionarQuadra={abrirQuadra}
+          />
+        )
       ) : tela === 'cadastro' ? (
         <CadastroScreen
           onVoltarLogin={() => setTela('login')}
