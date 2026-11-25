@@ -1,0 +1,75 @@
+/* Estilos específicos da tela de login (o layout base vem do App.css) */
+
+.card-login {
+  max-width: 440px;
+}
+
+.marca-mobile {
+  display: none;
+  margin-bottom: 24px;
+}
+
+.marca-mobile h1 {
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #0f2c39;
+  margin-bottom: 8px;
+}
+
+.marca-mobile .linha-verde {
+  margin-bottom: 0;
+}
+
+.campo-senha {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.campo-senha input {
+  padding-right: 84px;
+}
+
+.botao-mostrar-senha {
+  position: absolute;
+  right: 6px;
+  background: none;
+  border: none;
+  color: #059669;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.botao-mostrar-senha:hover {
+  background-color: rgba(16, 185, 129, 0.1);
+}
+
+.campo input[aria-invalid='true'] {
+  border-color: #ef4444;
+}
+
+.mensagem-erro {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.85rem;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+button[type='submit']:disabled {
+  background-color: #6ee7b7;
+  cursor: not-allowed;
+}
+
+/* Em telas menores o painel esquerdo some, então mostramos a marca no card */
+@media (max-width: 968px) {
+  .marca-mobile {
+    display: block;
+  }
+}
