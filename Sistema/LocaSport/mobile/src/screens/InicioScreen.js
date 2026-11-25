@@ -14,6 +14,23 @@ import { listarQuadrasDisponiveis } from '../auth';
 import { cores } from '../tema';
 import styles from './InicioScreen.styles';
 
+function formatarPreco(preco) {
+  if (preco === null || preco === undefined || preco === '') {
+    return 'Preço não informado';
+  }
+
+  const valor = Number(preco);
+
+  if (!Number.isFinite(valor)) {
+    return 'Preço não informado';
+  }
+
+  return `A partir de ${valor.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  })} / hora`;
+}
+
 export default function InicioScreen({ usuario, onSair }) {
   const [quadras, setQuadras] = useState([]);
   const [carregando, setCarregando] = useState(true);
@@ -33,7 +50,7 @@ export default function InicioScreen({ usuario, onSair }) {
 
     try {
       const resultado = await listarQuadrasDisponiveis();
-
+console.log('DADOS RECEBIDOS DAS QUADRAS:', JSON.stringify(resultado, null, 2));
       if (!Array.isArray(resultado)) {
         throw new Error('O servidor retornou uma lista de quadras inválida.');
       }
@@ -89,81 +106,85 @@ export default function InicioScreen({ usuario, onSair }) {
               Carregando quadras...
             </Text>
           </View>
-        ) : (
-          <>
-            {erro ? (
-              <View style={styles.estado}>
-                <Text style={styles.textoErro}>{erro}</Text>
+        ) : erro ? (
+          <View style={styles.estado}>
+            <Text style={styles.textoErro}>{erro}</Text>
 
-                <Pressable
-                  style={styles.botaoTentarNovamente}
-                  onPress={() => carregarQuadras()}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.textoBotaoTentarNovamente}>
-                    Tentar novamente
-                  </Text>
-                </Pressable>
+            <Pressable
+              style={styles.botaoTentarNovamente}
+              onPress={() => carregarQuadras()}
+              accessibilityRole="button"
+            >
+              <Text style={styles.textoBotaoTentarNovamente}>
+                Tentar novamente
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <ScrollView
+            style={styles.lista}
+            contentContainerStyle={styles.listaConteudo}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={atualizando}
+                onRefresh={() => carregarQuadras(true)}
+                tintColor={cores.verde}
+                colors={[cores.verde]}
+              />
+            }
+          >
+            {quadras.length === 0 ? (
+              <View style={styles.estadoVazio}>
+                <Text style={styles.tituloVazio}>
+                  Nenhuma quadra disponível
+                </Text>
+                <Text style={styles.textoVazio}>
+                  No momento, não encontramos quadras ativas para reserva.
+                </Text>
               </View>
             ) : (
-              <ScrollView
-                style={styles.lista}
-                contentContainerStyle={styles.listaConteudo}
-                showsVerticalScrollIndicator={false}
-                refreshControl={
-                  <RefreshControl
-                    refreshing={atualizando}
-                    onRefresh={() => carregarQuadras(true)}
-                    tintColor={cores.verde}
-                    colors={[cores.verde]}
-                  />
-                }
-              >
-                {quadras.length === 0 ? (
-                  <View style={styles.estadoVazio}>
-                    <Text style={styles.tituloVazio}>
-                      Nenhuma quadra disponível
+              quadras.map((quadra) => (
+                <View key={quadra.id} style={styles.cardQuadra}>
+                  {quadra.fotoUrl ? (
+                    <Image
+                      source={{ uri: quadra.fotoUrl }}
+                      style={styles.fotoQuadra}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.fotoSemImagem}>
+                      <Text style={styles.textoSemImagem}>
+                        Foto não disponível
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={styles.informacoesQuadra}>
+                    <Text style={styles.nomeQuadra}>
+                      {quadra.descricao || 'Quadra'}
                     </Text>
-                    <Text style={styles.textoVazio}>
-                      No momento, não encontramos quadras ativas para reserva.
+
+                    <Text style={styles.modalidade}>
+                      {quadra.modalidade || 'Modalidade não informada'}
+                    </Text>
+
+                    <Text style={styles.preco}>
+                      {formatarPreco(quadra.preco)}
+                    </Text>
+
+                    <Text style={styles.nomeArena}>
+                      {quadra.nomeArena || 'Arena não informada'}
+                    </Text>
+
+                    <Text style={styles.enderecoArena}>
+                      {quadra.enderecoArena || 'Endereço não informado'}
                     </Text>
                   </View>
-                ) : (
-                  quadras.map((quadra) => (
-                    <View key={quadra.id} style={styles.cardQuadra}>
-                      {quadra.fotoUrl ? (
-                        <Image
-                          source={{ uri: quadra.fotoUrl }}
-                          style={styles.fotoQuadra}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <View style={styles.fotoSemImagem}>
-                          <Text style={styles.textoSemImagem}>
-                            Foto não disponível
-                          </Text>
-                        </View>
-                      )}
-
-                      <View style={styles.informacoesQuadra}>
-                        <Text style={styles.nomeQuadra}>
-                          {quadra.descricao || 'Quadra'}
-                        </Text>
-
-                        <Text style={styles.nomeArena}>
-                          {quadra.nomeArena || 'Arena não informada'}
-                        </Text>
-
-                        <Text style={styles.enderecoArena}>
-                          {quadra.enderecoArena || 'Endereço não informado'}
-                        </Text>
-                      </View>
-                    </View>
-                  ))
-                )}
-              </ScrollView>
+                </View>
+              ))
             )}
-          </>
+          </ScrollView>
         )}
       </View>
     </View>

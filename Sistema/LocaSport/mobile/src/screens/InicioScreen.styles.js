@@ -194,6 +194,21 @@ const styles = StyleSheet.create({
     marginTop: 8,
     lineHeight: 20,
   },
+
+  modalidade: {
+    color: '#64748B',
+    fontSize: 14,
+    fontWeight: '500',
+    marginTop: 5,
+  },
+
+  preco: {
+    color: '#16A34A',
+    fontSize: 17,
+    fontWeight: '700',
+    marginTop: 8,
+    marginBottom: 5,
+  },
 });
 
 export default styles;
