@@ -215,18 +215,14 @@ function Quadra({ arena, voltar, acaoInicial }) {
 
     async function excluirQuadra(quadra) {
         const confirmar = window.confirm(
-            `Deseja realmente EXCLUIR a quadra "${quadra.descricao}"?\n\n` +
-            `Essa operação removerá definitivamente o cadastro e suas configurações. ` +
-            `O histórico de auditoria será preservado. ` +
-            `Se houver reservas vinculadas, a exclusão será impedida.\n\n` +
-            `Essa ação não poderá ser desfeita.`
+            `Deseja realmente excluir "${quadra.descricao}"?`
         )
 
         if (!confirmar) return
 
-        try {
-            setErro('')
+        setErro('')
 
+        try {
             const token = localStorage.getItem('token')
 
             const resposta = await fetch(
@@ -246,17 +242,17 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 )
             }
 
-            setQuadras(quadrasAtuais =>
-                quadrasAtuais.filter(item => item.id !== quadra.id)
+            setQuadras(atuais =>
+                atuais.filter(item => item.id !== quadra.id)
             )
 
-            setDetalhesQuadras(detalhesAtuais => {
-                const novosDetalhes = { ...detalhesAtuais }
-                delete novosDetalhes[quadra.id]
-                return novosDetalhes
+            setDetalhesQuadras(atuais => {
+                const novos = { ...atuais }
+                delete novos[quadra.id]
+                return novos
             })
 
-            alert('Quadra excluída definitivamente com sucesso!')
+            alert('Quadra excluída definitivamente!')
 
         } catch (error) {
             setErro(error.message)

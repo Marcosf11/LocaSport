@@ -53,7 +53,7 @@ public class QuadraService {
                         DisponibilidadeRepository disponibilidadeRepository,
                         TarifaRepository tarifaRepository,
                         BloqueioQuadraRepository bloqueioQuadraRepository,
-                AvaliacaoRepository avaliacaoRepository) {
+                        AvaliacaoRepository avaliacaoRepository) {
 
                 this.quadraRepository = quadraRepository;
                 this.logQuadraRepository = logQuadraRepository;
@@ -335,37 +335,25 @@ public class QuadraService {
         @Transactional
         public void excluir(Long id, Usuario usuario) {
 
-                // 1. Validar administrador
                 validarAdministrador(usuario);
 
-                // 2. Buscar quadra
                 Quadra quadra = quadraRepository.findById(id)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Quadra não encontrada."));
 
-                // 3. Validar se a quadra pertence ao administrador
                 validarProprietario(quadra, usuario);
 
                 Long quadraId = quadra.getId();
                 String descricaoQuadra = quadra.getDescricao();
 
-                // 4. Preservar histórico: não excluir quadras com reservas
+                // Preservar reservas e seu histórico
                 if (reservaRepository.existsByQuadraId(quadraId)) {
                         throw new IllegalArgumentException(
                                         "Não é possível excluir esta quadra porque existem "
-                                                        + "reservas vinculadas a ela. Inative a quadra "
-                                                        + "para preservar o histórico.");
+                                                        + "reservas vinculadas. A quadra não será removida.");
                 }
 
-                // 5. Preservar histórico: não excluir quadras com avaliações
-                if (avaliacaoRepository.existsByQuadraId(quadraId)) {
-                        throw new IllegalArgumentException(
-                                        "Não é possível excluir esta quadra porque existem "
-                                                        + "avaliações vinculadas a ela. Inative a quadra "
-                                                        + "para preservar o histórico.");
-                }
-
-                // 6. Desvincular logs antigos e preservar os dados da quadra
+                // Preservar os registros antigos de auditoria
                 List<LogQuadra> logs = logQuadraRepository.findByQuadra_Id(quadraId);
 
                 for (LogQuadra log : logs) {
@@ -377,7 +365,7 @@ public class QuadraService {
                 logQuadraRepository.saveAll(logs);
                 logQuadraRepository.flush();
 
-                // 7. Registrar a exclusão definitiva
+                // Registrar a exclusão
                 LogQuadra logExclusao = new LogQuadra();
                 logExclusao.setAcao("Exclusao");
                 logExclusao.setData_hora(LocalDateTime.now());
@@ -389,14 +377,12 @@ public class QuadraService {
                 logQuadraRepository.save(logExclusao);
                 logQuadraRepository.flush();
 
-                // 8. Excluir configurações vinculadas à quadra
+                // Excluir configurações vinculadas
                 disponibilidadeRepository.excluirPorQuadraId(quadraId);
-
                 tarifaRepository.deleteByQuadraId(quadraId);
-
                 bloqueioQuadraRepository.deleteByQuadraId(quadraId);
 
-                // 9. Excluir fisicamente o cadastro da quadra
+                // Excluir definitivamente
                 quadraRepository.delete(quadra);
                 quadraRepository.flush();
         }
