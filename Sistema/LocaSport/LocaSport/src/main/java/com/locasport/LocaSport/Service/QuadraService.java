@@ -26,7 +26,7 @@ import com.locasport.LocaSport.repository.BloqueioQuadraRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import com.locasport.LocaSport.repository.AvaliacaoRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,6 +41,7 @@ public class QuadraService {
         private final DisponibilidadeRepository disponibilidadeRepository;
         private final TarifaRepository tarifaRepository;
         private final BloqueioQuadraRepository bloqueioQuadraRepository;
+        private final AvaliacaoRepository avaliacaoRepository;
         private static final Logger LOGGER = LoggerFactory.getLogger(QuadraService.class);
 
         public QuadraService(
@@ -51,7 +52,8 @@ public class QuadraService {
                         ReservaRepository reservaRepository,
                         DisponibilidadeRepository disponibilidadeRepository,
                         TarifaRepository tarifaRepository,
-                        BloqueioQuadraRepository bloqueioQuadraRepository) {
+                        BloqueioQuadraRepository bloqueioQuadraRepository,
+                AvaliacaoRepository avaliacaoRepository) {
 
                 this.quadraRepository = quadraRepository;
                 this.logQuadraRepository = logQuadraRepository;
@@ -61,6 +63,7 @@ public class QuadraService {
                 this.disponibilidadeRepository = disponibilidadeRepository;
                 this.tarifaRepository = tarifaRepository;
                 this.bloqueioQuadraRepository = bloqueioQuadraRepository;
+                this.avaliacaoRepository = avaliacaoRepository;
         }
 
         @Transactional
