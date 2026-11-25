@@ -95,6 +95,20 @@ function mensagemPorStatus(status, mensagemApi) {
   return mensagemApi || 'Não foi possível fazer login.';
 }
 
+async function interpretarResposta(resposta, valorPadrao = {}) {
+  const texto = await resposta.text();
+
+  let dados;
+
+  try {
+    dados = texto ? JSON.parse(texto) : valorPadrao;
+  } catch {
+    dados = { mensagem: texto };
+  }
+
+  return { texto, dados };
+}
+
 export async function login(cpf, senha) {
   const controle = new AbortController();
   const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
@@ -123,15 +137,7 @@ export async function login(cpf, senha) {
     clearTimeout(limite);
   }
 
-  const texto = await resposta.text();
-
-  let dados;
-
-  try {
-    dados = texto ? JSON.parse(texto) : {};
-  } catch {
-    dados = { mensagem: texto };
-  }
+  const { dados } = await interpretarResposta(resposta);
 
   if (!resposta.ok) {
     const mensagemApi =
@@ -195,15 +201,7 @@ export async function cadastrarUsuario(dados) {
     clearTimeout(limite);
   }
 
-  const texto = await resposta.text();
-
-  let resultado;
-
-  try {
-    resultado = texto ? JSON.parse(texto) : {};
-  } catch {
-    resultado = { mensagem: texto };
-  }
+  const { dados: resultado } = await interpretarResposta(resposta);
 
   if (!resposta.ok) {
     throw new Error(
@@ -253,52 +251,126 @@ export async function listarQuadrasDisponiveis() {
     clearTimeout(limite);
   }
 
-  const texto = await resposta.text();
+  const { texto, dados } = await interpretarResposta(resposta, []);
 
-  let dados;
+  if (!resposta.ok) {
+    console.error('ERRO NA API DE QUADRAS:', {
+      status: resposta.status,
+      resposta: texto,
+      dados,
+    });
 
-  try {
-    dados = texto ? JSON.parse(texto) : [];
-  } catch {
-    dados = { mensagem: texto };
+    if (resposta.status === 401) {
+      throw new Error('Sua sessão expirou. Faça login novamente.');
+    }
+
+    if (resposta.status === 403) {
+      throw new Error(
+        dados.mensagem ||
+        dados.message ||
+        'Acesso permitido somente para clientes.'
+      );
+    }
+
+    const mensagem =
+      dados.mensagem ||
+      dados.message ||
+      dados.detail ||
+      dados.error ||
+      dados.title ||
+      texto;
+
+    throw new Error(
+      `Erro ${resposta.status}: ${
+        mensagem || 'Não foi possível carregar as quadras.'
+      }`
+    );
   }
-
- if (!resposta.ok) {
-   console.error('ERRO NA API DE QUADRAS:', {
-     status: resposta.status,
-     resposta: texto,
-     dados,
-   });
-
-   if (resposta.status === 401) {
-     throw new Error('Sua sessão expirou. Faça login novamente.');
-   }
-
-   if (resposta.status === 403) {
-     throw new Error(
-       dados.mensagem ||
-       dados.message ||
-       'Acesso permitido somente para clientes.'
-     );
-   }
-
-   const mensagem =
-     dados.mensagem ||
-     dados.message ||
-     dados.detail ||
-     dados.error ||
-     dados.title ||
-     texto;
-
-   throw new Error(
-     `Erro ${resposta.status}: ${
-       mensagem || 'Não foi possível carregar as quadras.'
-     }`
-   );
- }
 
   if (!Array.isArray(dados)) {
     throw new Error('O servidor retornou uma resposta inválida.');
+  }
+
+  return dados;
+}
+
+// Consulta os horários disponíveis de uma quadra para uma data e duração.
+export async function consultarHorariosDisponiveis(
+  quadraId,
+  data,
+  duracaoHoras
+) {
+  if (!quadraId) {
+    throw new Error('Não foi possível identificar a quadra selecionada.');
+  }
+
+  if (!data || !Number.isInteger(duracaoHoras) || duracaoHoras < 1) {
+    throw new Error('Informe uma data e uma duração válidas.');
+  }
+
+  const token = await obterToken();
+
+  if (!token) {
+    throw new Error('Sua sessão expirou. Faça login novamente.');
+  }
+
+  const parametros = new URLSearchParams({
+    quadraId: String(quadraId),
+    data,
+    duracaoHoras: String(duracaoHoras),
+  });
+
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+
+  let resposta;
+
+  try {
+    resposta = await fetch(
+      `${API_URL}/reservas/horarios-disponiveis?${parametros.toString()}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+        },
+        signal: controle.signal,
+      }
+    );
+  } catch (falha) {
+    if (falha.name === 'AbortError') {
+      throw new Error('A consulta demorou para responder. Tente novamente.');
+    }
+
+    throw new Error('Não foi possível conectar ao servidor. Verifique sua internet.');
+  } finally {
+    clearTimeout(limite);
+  }
+
+  const { texto, dados } = await interpretarResposta(resposta, []);
+
+  if (!resposta.ok) {
+    console.error('ERRO NA CONSULTA DE HORÁRIOS:', {
+      status: resposta.status,
+      resposta: texto,
+      dados,
+    });
+
+    if (resposta.status === 401) {
+      throw new Error('Sua sessão expirou. Faça login novamente.');
+    }
+
+    throw new Error(
+      dados.mensagem ||
+      dados.message ||
+      dados.detail ||
+      dados.error ||
+      `Não foi possível consultar os horários. Erro ${resposta.status}.`
+    );
+  }
+
+  if (!Array.isArray(dados)) {
+    throw new Error('O servidor retornou uma lista de horários inválida.');
   }
 
   return dados;

@@ -1,5 +1,8 @@
 
+import { useEffect, useState } from 'react';
+
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -7,7 +10,13 @@ import {
   View,
 } from 'react-native';
 
+import {
+  consultarHorariosDisponiveis,
+} from '../auth';
+
 import styles from './QuadraScreen.styles';
+
+const DURACOES = [1, 2, 3, 4];
 
 function formatarPreco(preco) {
   if (preco === null || preco === undefined || preco === '') {
@@ -26,7 +35,110 @@ function formatarPreco(preco) {
   })} / hora`;
 }
 
+function dataLocalISO(data) {
+  const ano = data.getFullYear();
+  const mes = String(data.getMonth() + 1).padStart(2, '0');
+  const dia = String(data.getDate()).padStart(2, '0');
+
+  return `${ano}-${mes}-${dia}`;
+}
+
+function formatarData(data) {
+  return data.toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function normalizarHorario(horario) {
+  if (typeof horario !== 'string') {
+    return null;
+  }
+
+  return horario.slice(0, 5);
+}
+
 export default function QuadraScreen({ quadra, onVoltar }) {
+  const [dataSelecionada, setDataSelecionada] = useState(() => {
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    return hoje;
+  });
+
+  const [duracaoHoras, setDuracaoHoras] = useState(1);
+  const [horarios, setHorarios] = useState([]);
+  const [horarioSelecionado, setHorarioSelecionado] = useState(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const quadraId = quadra?.id ?? quadra?.quadraId;
+
+  const dataConsulta = dataLocalISO(dataSelecionada);
+
+  useEffect(() => {
+    let ativo = true;
+
+    async function carregarHorarios() {
+      setCarregando(true);
+      setErro('');
+      setHorarios([]);
+      setHorarioSelecionado(null);
+
+      try {
+        const resultado = await consultarHorariosDisponiveis(
+          quadraId,
+          dataConsulta,
+          duracaoHoras
+        );
+
+        if (!ativo) {
+          return;
+        }
+
+        setHorarios(
+          resultado
+            .map(normalizarHorario)
+            .filter(Boolean)
+        );
+      } catch (falha) {
+        if (ativo) {
+          setErro(falha.message || 'Não foi possível consultar os horários.');
+        }
+      } finally {
+        if (ativo) {
+          setCarregando(false);
+        }
+      }
+    }
+
+    carregarHorarios();
+
+    return () => {
+      ativo = false;
+    };
+  }, [quadraId, dataConsulta, duracaoHoras]);
+
+  function alterarData(dias) {
+    setDataSelecionada((atual) => {
+      const novaData = new Date(atual);
+      novaData.setDate(novaData.getDate() + dias);
+      return novaData;
+    });
+  }
+
+  function voltarParaHoje() {
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    setDataSelecionada(hoje);
+  }
+
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+
+  const ehHoje = dataSelecionada.getTime() === hoje.getTime();
+
   return (
     <View style={styles.tela}>
       <View style={styles.cabecalho}>
@@ -82,15 +194,147 @@ export default function QuadraScreen({ quadra, onVoltar }) {
           <Text style={styles.titulo}>Faça sua reserva</Text>
 
           <Text style={styles.descricao}>
-            Escolha esta quadra para consultar as datas e os horários
-            disponíveis para jogar.
+            Escolha uma data e a duração da partida para consultar os
+            horários disponíveis nesta quadra.
           </Text>
 
-          <View style={styles.botaoIndisponivel}>
-            <Text style={styles.textoBotaoIndisponivel}>
-              Consulta de horários em implementação
-            </Text>
+          <Text style={styles.subtitulo}>Data da reserva</Text>
+
+          <View style={styles.navegacaoData}>
+            <Pressable
+              style={styles.botaoData}
+              onPress={() => alterarData(-1)}
+              disabled={ehHoje}
+            >
+              <Text
+                style={[
+                  styles.textoBotaoData,
+                  ehHoje && styles.textoDesabilitado,
+                ]}
+              >
+                ‹
+              </Text>
+            </Pressable>
+
+            <View style={styles.dataCentral}>
+              <Text style={styles.textoData}>
+                {formatarData(dataSelecionada)}
+              </Text>
+
+              {!ehHoje && (
+                <Pressable onPress={voltarParaHoje}>
+                  <Text style={styles.linkHoje}>Voltar para hoje</Text>
+                </Pressable>
+              )}
+            </View>
+
+            <Pressable
+              style={styles.botaoData}
+              onPress={() => alterarData(1)}
+            >
+              <Text style={styles.textoBotaoData}>›</Text>
+            </Pressable>
           </View>
+
+          <Text style={styles.subtitulo}>Duração da partida</Text>
+
+          <View style={styles.opcoesDuracao}>
+            {DURACOES.map((duracao) => {
+              const selecionada = duracaoHoras === duracao;
+
+              return (
+                <Pressable
+                  key={duracao}
+                  style={[
+                    styles.opcaoDuracao,
+                    selecionada && styles.opcaoDuracaoSelecionada,
+                  ]}
+                  onPress={() => setDuracaoHoras(duracao)}
+                >
+                  <Text
+                    style={[
+                      styles.textoDuracao,
+                      selecionada && styles.textoDuracaoSelecionada,
+                    ]}
+                  >
+                    {duracao} {duracao === 1 ? 'hora' : 'horas'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.subtitulo}>Horários disponíveis</Text>
+
+          {carregando ? (
+            <View style={styles.estadoConsulta}>
+              <ActivityIndicator size="large" color="#16834A" />
+              <Text style={styles.textoEstado}>
+                Consultando horários...
+              </Text>
+            </View>
+          ) : erro ? (
+            <View style={styles.mensagemErro}>
+              <Text style={styles.textoErro}>{erro}</Text>
+
+              <Pressable
+                style={styles.botaoTentarNovamente}
+                onPress={() => {
+                  setDataSelecionada(new Date(dataSelecionada));
+                }}
+              >
+                <Text style={styles.textoTentarNovamente}>
+                  Tentar novamente
+                </Text>
+              </Pressable>
+            </View>
+          ) : horarios.length === 0 ? (
+            <View style={styles.semHorarios}>
+              <Text style={styles.textoSemHorarios}>
+                Não há horários disponíveis para esta data e duração.
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View style={styles.listaHorarios}>
+                {horarios.map((horario) => {
+                  const selecionado = horarioSelecionado === horario;
+
+                  return (
+                    <Pressable
+                      key={horario}
+                      style={[
+                        styles.opcaoHorario,
+                        selecionado && styles.opcaoHorarioSelecionada,
+                      ]}
+                      onPress={() => setHorarioSelecionado(horario)}
+                    >
+                      <Text
+                        style={[
+                          styles.textoHorario,
+                          selecionado && styles.textoHorarioSelecionado,
+                        ]}
+                      >
+                        {horario}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {horarioSelecionado && (
+                <View style={styles.resumoSelecao}>
+                  <Text style={styles.textoResumo}>
+                    Horário selecionado: {horarioSelecionado}
+                  </Text>
+                  <Text style={styles.textoResumo}>
+                    Duração: {duracaoHoras}{' '}
+                    {duracaoHoras === 1 ? 'hora' : 'horas'}
+                  </Text>
+                </View>
+              )}
+            </>
+          )}
         </View>
       </ScrollView>
     </View>

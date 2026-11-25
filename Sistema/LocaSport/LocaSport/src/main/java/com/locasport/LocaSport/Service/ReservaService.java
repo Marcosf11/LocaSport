@@ -1,4 +1,3 @@
-
 package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.model.DiaSemana;
@@ -263,8 +262,9 @@ public class ReservaService {
                                 "Não é possível consultar horários de uma data passada.");
                 }
 
+                // Consulta simples, sem FOR UPDATE, pois esta transação é readOnly.
                 var quadra = quadraRepository
-                        .buscarPorIdComBloqueio(quadraId)
+                        .findById(quadraId)
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "Quadra não encontrada."));
 
