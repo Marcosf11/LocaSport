@@ -99,15 +99,19 @@ public class SecurityConfig {
 
     // Cadeia exclusiva para notificações do Mercado Pago.
     // Não exige JWT: o controller valida a assinatura HMAC.
+
     @Bean
     @Order(1)
     public SecurityFilterChain webhookSecurityFilterChain(
             HttpSecurity http) throws Exception {
 
         http
-                .securityMatcher(
-                        "/api/webhooks/mercado-pago",
-                        "/api/webhooks/mercado-pago/**")
+                .securityMatcher(request -> {
+                    String uri = request.getRequestURI();
+
+                    return uri.endsWith("/api/webhooks/mercado-pago")
+                            || uri.endsWith("/api/webhooks/mercado-pago/");
+                })
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
