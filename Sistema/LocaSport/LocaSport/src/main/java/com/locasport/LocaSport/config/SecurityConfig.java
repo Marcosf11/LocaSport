@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.config;
 
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 
@@ -75,11 +76,18 @@ public class SecurityConfig {
     }
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${app.cors.allowed-origins:${APP_CORS_ALLOWED_ORIGINS:"
+                    + "http://localhost:5173,"
+                    + "https://locasport-admin-ghcxfxhpg8cybsa2.southafricanorth-01.azurewebsites.net}}")
+            String origensPermitidas) {
         CorsConfiguration configuracao = new CorsConfiguration();
 
         configuracao.setAllowedOrigins(
-                List.of("http://localhost:5173"));
+                Arrays.stream(origensPermitidas.split(","))
+                        .map(String::trim)
+                        .filter(origem -> !origem.isEmpty() && !origem.contains("*"))
+                        .toList());
 
         configuracao.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
