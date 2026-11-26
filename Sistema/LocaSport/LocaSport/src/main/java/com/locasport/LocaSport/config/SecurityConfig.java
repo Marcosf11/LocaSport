@@ -75,7 +75,6 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-
         CorsConfiguration configuracao = new CorsConfiguration();
 
         configuracao.setAllowedOrigins(
@@ -84,12 +83,8 @@ public class SecurityConfig {
         configuracao.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
-        configuracao.setAllowedHeaders(
-                List.of("*"));
-
-        configuracao.setExposedHeaders(
-                List.of("Retry-After"));
-
+        configuracao.setAllowedHeaders(List.of("*"));
+        configuracao.setExposedHeaders(List.of("Retry-After"));
         configuracao.setAllowCredentials(false);
         configuracao.setMaxAge(3600L);
 
@@ -108,55 +103,60 @@ public class SecurityConfig {
             LoginRateLimitFilter loginRateLimitFilter) throws Exception {
 
         http
-            .cors(Customizer.withDefaults())
-            .csrf(csrf -> csrf.disable())
-            .sessionManagement(session -> session
-                    .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .cors(Customizer.withDefaults())
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-            .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> auth
 
-                    .requestMatchers(HttpMethod.OPTIONS, "/**")
-                    .permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**")
+                        .permitAll()
 
-                    .requestMatchers(
-                            HttpMethod.POST,
-                            "/auth/login",
-                            "/usuarios",
-                            "/api/usuarios",
-                            "/api/usuarios/admin-setup",
-                            "/api/webhooks/mercado-pago")
-                    .permitAll()
+                        // Webhook público: a segurança é validada pela assinatura HMAC.
+                        .requestMatchers(
+                                "/api/webhooks/mercado-pago",
+                                "/api/webhooks/mercado-pago/**")
+                        .permitAll()
 
-                    .requestMatchers(
-                            "/swagger-ui.html",
-                            "/swagger-ui/**",
-                            "/v3/api-docs",
-                            "/v3/api-docs/**")
-                    .permitAll()
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/auth/login",
+                                "/usuarios",
+                                "/api/usuarios",
+                                "/api/usuarios/admin-setup")
+                        .permitAll()
 
-                    .requestMatchers(HttpMethod.GET, "/")
-                    .permitAll()
+                        .requestMatchers(
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs",
+                                "/v3/api-docs/**")
+                        .permitAll()
 
-                    .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.GET, "/")
+                        .permitAll()
 
-            .oauth2ResourceServer(oauth2 ->
-                    oauth2.jwt(Customizer.withDefaults()))
+                        .anyRequest().authenticated())
 
-            .addFilterBefore(
-                    loginRateLimitFilter,
-                    BearerTokenAuthenticationFilter.class)
+                .oauth2ResourceServer(oauth2 ->
+                        oauth2.jwt(Customizer.withDefaults()))
 
-            .addFilterAfter(
-                    usuarioAtivoFilter,
-                    BearerTokenAuthenticationFilter.class);
+                .addFilterBefore(
+                        loginRateLimitFilter,
+                        BearerTokenAuthenticationFilter.class)
+
+                .addFilterAfter(
+                        usuarioAtivoFilter,
+                        BearerTokenAuthenticationFilter.class);
 
         return http.build();
     }
 
     @Bean
     public FilterRegistrationBean<LoginRateLimitFilter>
-            loginRateLimitFilterRegistration(
-                    LoginRateLimitFilter filter) {
+    loginRateLimitFilterRegistration(
+            LoginRateLimitFilter filter) {
 
         FilterRegistrationBean<LoginRateLimitFilter> registration =
                 new FilterRegistrationBean<>(filter);
