@@ -6,33 +6,16 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: cores.fundo,
   },
-  cabecalho: {
-    backgroundColor: cores.azulEscuro,
-    paddingHorizontal: 24,
-    paddingTop: 55,
-    paddingBottom: 24,
-  },
-  botaoVoltar: {
-    alignSelf: 'flex-start',
-    marginBottom: 14,
-  },
-  textoVoltar: {
-    color: cores.verde,
-    fontSize: 14,
-    fontWeight: '700',
-  },
   titulo: {
-    color: cores.branco,
+    color: cores.azulEscuro,
     fontSize: 24,
     fontWeight: '700',
   },
-  subtitulo: {
-    color: cores.placeholder,
-    fontSize: 13,
-    marginTop: 4,
-  },
   conteudo: {
-    padding: 20,
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    padding: 16,
     gap: 16,
   },
   card: {

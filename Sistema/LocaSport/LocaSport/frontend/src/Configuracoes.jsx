@@ -18,7 +18,7 @@ function Aviso({ aviso }) {
   )
 }
 
-function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlterada, onCadastrarAdministrador }) {
+function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlterada }) {
   const [nome, setNome] = useState(usuario?.nome || '')
   const [email, setEmail] = useState('')
   const [original, setOriginal] = useState({ nome: usuario?.nome || '', email: '' })
@@ -116,11 +116,6 @@ function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlterada, onCadast
         <h1>Configurações</h1>
         <p>Gerencie os dados da sua conta.</p>
       </header>
-
-      <section className="config-card">
-        <h2>Administradores</h2>
-        <button type="button" className="config-botao" onClick={onCadastrarAdministrador}>Cadastrar administrador</button>
-      </section>
 
       <section className="config-card">
         <h2>Dados pessoais</h2>

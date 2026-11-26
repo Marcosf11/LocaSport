@@ -2,9 +2,8 @@ import { StyleSheet } from 'react-native';
 import { cores } from '../tema';
 
 export default StyleSheet.create({
-  marca: { color: cores.verdeClaro },
-  local: { flexShrink: 1, maxWidth: '60%', flexDirection: 'row', gap: 5, alignItems: 'center', minHeight: 36 },
-  localTexto: { color: '#d8e6e9', fontSize: 13, flexShrink: 1 },
+  local: { alignSelf: 'flex-start', flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44 },
+  localTexto: { color: cores.azulEscuro, fontSize: 13, flexShrink: 1 },
   busca: { flexDirection: 'row', alignItems: 'center', backgroundColor: cores.branco, borderRadius: 12, paddingHorizontal: 12, borderColor: '#dbe5e7', borderWidth: 1, gap: 8 },
   entradaBusca: { flex: 1, minHeight: 48, color: cores.texto },
   card: { flexDirection: 'row', backgroundColor: cores.branco, borderWidth: 1, borderColor: '#dbe5e7', borderRadius: 16, padding: 8, gap: 3, alignItems: 'flex-start' },

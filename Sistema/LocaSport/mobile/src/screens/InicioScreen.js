@@ -7,10 +7,11 @@ import { useSessao } from '../../App';
 import { consultarHorariosDisponiveis, listarQuadrasDisponiveis, requisicaoAutenticada } from '../auth';
 import { distanciaKm, filtrarQuadras, horaCurta, moeda, normalizar, useConsulta } from '../cliente';
 import { cores } from '../tema';
-import { Acao, Cabecalho, Estado } from './Cliente';
+import { Acao, CabecalhoInterno, Estado } from './Cliente';
 import base from './Cliente.styles';
 import styles from './InicioScreen.styles';
 import Mapa from './Mapa';
+import FavoritosConteudo from './FavoritosConteudo';
 
 const filtrosVazios = { modalidade: '', preco: '', distancia: '', data: '', hora: '' };
 const listarFavoritos = () => requisicaoAutenticada('/api/cliente/favoritos', 'GET');
@@ -165,16 +166,18 @@ export default function InicioScreen({ somenteFavoritos = false }) {
     } });
   }
 
+  if (somenteFavoritos) {
+    return (
+      <FavoritosConteudo quadras={exibidos} total={favoritos.carregando || favoritos.erro ? null : favoritos.dados.length}
+        localizacao={localizacao} carregando={carregando} erro={erro} erroAoRemover={erroFavorito}
+        bloqueado={salvando || favoritos.carregando || !!favoritos.erro} recarregar={recarregar}
+        onAbrir={abrir} onRemover={alternarFavorito} onExplorar={() => router.navigate('/')} />
+    );
+  }
+
   return (
     <View style={base.fundo}>
-      {somenteFavoritos ? <Cabecalho titulo="Favoritos" /> : (
-        <Cabecalho titulo={<>Loca<Text style={styles.marca}>Sport</Text></>}>
-          <Pressable style={styles.local} accessibilityRole="button" disabled={buscandoLocal} onPress={() => localizar()}>
-            <Ionicons name="location-outline" size={19} color={cores.verdeClaro} />
-            <Text numberOfLines={1} style={styles.localTexto}>{buscandoLocal ? 'Localizando…' : rotuloLocal}</Text>
-          </Pressable>
-        </Cabecalho>
-      )}
+      <CabecalhoInterno />
       <FlatList
         data={erro ? [] : exibidos}
         keyExtractor={item => String(item.id)}
@@ -184,7 +187,11 @@ export default function InicioScreen({ somenteFavoritos = false }) {
         onRefresh={recarregar}
         ItemSeparatorComponent={Separador}
         ListHeaderComponent={<>
-          {!somenteFavoritos && <View style={base.painel}>
+          <View style={base.painel}>
+            <Pressable style={styles.local} accessibilityRole="button" disabled={buscandoLocal} onPress={() => localizar()}>
+              <Ionicons name="location-outline" size={19} color={cores.verdeEscuro} />
+              <Text style={styles.localTexto}>{buscandoLocal ? 'Localizando…' : rotuloLocal}</Text>
+            </Pressable>
             <Text style={base.titulo}>Encontre sua quadra</Text>
             <View style={styles.busca}>
               <Ionicons name="search-outline" size={20} color={cores.rotulo} />
@@ -227,11 +234,11 @@ export default function InicioScreen({ somenteFavoritos = false }) {
                 <Acao key={item} titulo={item} ativo={ordem === item} onPress={() => setOrdem(item)} />)}
             </View>
             {mapa && !carregando && !erro && <Mapa quadras={exibidos} />}
-          </View>}
-          <Estado erro={erroFavorito || (!somenteFavoritos ? favoritos.erro : '')} carregar={favoritos.carregar} />
+          </View>
+          <Estado erro={erroFavorito || favoritos.erro} carregar={favoritos.carregar} />
         </>}
         ListEmptyComponent={<Estado carregando={carregando && !erro} erro={erro} carregar={recarregar}
-          vazio={somenteFavoritos ? 'Suas quadras favoritas aparecem aqui.' : 'Nenhuma quadra encontrada.'} />}
+          vazio="Nenhuma quadra encontrada." />}
         renderItem={({ item }) => <Card quadra={item} distancia={item.distancia ?? distanciaKm(localizacao, item)}
           favorito={favoritos.dados.includes(item.id)} bloqueado={salvando || favoritos.carregando || !!favoritos.erro}
           onFavorito={() => alternarFavorito(item.id)} onAbrir={() => abrir(item)} />}

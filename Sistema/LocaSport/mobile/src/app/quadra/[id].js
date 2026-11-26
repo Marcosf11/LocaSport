@@ -5,7 +5,7 @@ import { useSessao } from '../../../App';
 import { listarQuadrasDisponiveis } from '../../auth';
 import { useConsulta } from '../../cliente';
 import QuadraScreen from '../../screens/QuadraScreen';
-import { Acao } from '../../screens/Cliente';
+import { Acao, CabecalhoInterno } from '../../screens/Cliente';
 import styles from '../../screens/Cliente.styles';
 
 export default function Quadra() {
@@ -24,11 +24,13 @@ export default function Quadra() {
             router.push('/resumo');
           }} />
       ) : (
-        <View style={styles.central}>
-          {carregando ? <ActivityIndicator /> : <Text style={styles.secundario}>{erro || 'Quadra indisponível.'}</Text>}
-          {!!erro && <Acao titulo="Tentar novamente" onPress={carregar} />}
-          <Acao titulo="Voltar" onPress={voltar} />
-        </View>
+        <>
+          <CabecalhoInterno onVoltar={voltar} />
+          <View style={styles.central}>
+            {carregando ? <ActivityIndicator /> : <Text style={styles.secundario}>{erro || 'Quadra indisponível.'}</Text>}
+            {!!erro && <Acao titulo="Tentar novamente" onPress={carregar} />}
+          </View>
+        </>
       )}
     </SafeAreaView>
   );

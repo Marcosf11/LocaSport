@@ -8,32 +8,6 @@ const styles = StyleSheet.create({
     backgroundColor: cores.fundo,
   },
 
-  cabecalho: {
-    backgroundColor: cores.azulEscuro,
-    paddingTop: 50,
-    paddingHorizontal: 20,
-    paddingBottom: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  botaoVoltar: {
-    marginRight: 20,
-    paddingVertical: 5,
-  },
-
-  textoVoltar: {
-    color: cores.branco,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-
-  marca: {
-    color: cores.verde,
-    fontSize: 17,
-    fontWeight: '800',
-  },
-
   foto: {
     width: '100%',
     height: 240,

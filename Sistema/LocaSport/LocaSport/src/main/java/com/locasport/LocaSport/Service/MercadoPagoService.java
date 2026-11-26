@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.TreeSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.nio.charset.StandardCharsets;
 import com.locasport.LocaSport.model.MetodoCartao;
 import java.util.List;
@@ -28,6 +29,10 @@ public class MercadoPagoService {
             LoggerFactory.getLogger(MercadoPagoService.class);
 
     private static final ObjectMapper ERROS_JSON = new ObjectMapper();
+    private static final Pattern CAMPO_CHECKOUT = Pattern.compile(
+            "(?<![a-zA-Z0-9_])(expiration_time|not_allowed_types|not_allowed_ids|max_installments|"
+                    + "capture_mode|processing_mode|external_reference|total_amount|unit_price|quantity|"
+                    + "payer[./]email|email)(?![a-zA-Z0-9_])");
 
     private final RestClient mercadoPagoRestClient;
 
@@ -176,30 +181,40 @@ public class MercadoPagoService {
                     .body(order).retrieve().body(Map.class);
         } catch (RestClientResponseException erro) {
             int http = erro.getStatusCode().value();
-            String codigo = codigoMercadoPago(erro);
+            ErroCheckout detalhe = identificarErroCheckout(erro);
             String referencia = erro.getResponseHeaders() == null ? null : erro.getResponseHeaders().getFirst("x-request-id");
             if (referencia == null || !referencia.matches("[a-zA-Z0-9_-]{1,80}")) referencia = "indisponível";
-            log.warn("Falha ao iniciar cartão. Etapa: {}, pagamento: {}, Mercado Pago HTTP: {}, código: {}, referência: {}",
-                    etapa, pagamentoId, http, codigo, referencia);
+            log.warn("Falha ao iniciar cartão. Etapa: {}, pagamento: {}, Mercado Pago HTTP: {}, código: {}, campo: {}, referência: {}",
+                    etapa, pagamentoId, http, detalhe.codigo(), detalhe.campo(), referencia);
             String mensagem = http == 401 || http == 403
                     ? "O Mercado Pago não autorizou o checkout de cartão para a conta configurada."
                     : http >= 500 ? "O Mercado Pago está indisponível para iniciar o pagamento com cartão."
                     : "O Mercado Pago rejeitou a solicitação de checkout do cartão.";
-            throw new CheckoutCartaoException(mensagem + " (MP " + http + ", " + codigo + ", ref. " + referencia + ")");
+            String campo = detalhe.campo() == null ? "" : ", campo " + detalhe.campo();
+            throw new CheckoutCartaoException(mensagem + " (MP " + http + ", " + detalhe.codigo()
+                    + campo + ", ref. " + referencia + ")");
         }
     }
 
-    private static String codigoMercadoPago(RestClientResponseException erro) {
+    private static ErroCheckout identificarErroCheckout(RestClientResponseException erro) {
         try {
             var corpo = ERROS_JSON.readTree(erro.getResponseBodyAsString());
-            if (corpo == null) return "sem_codigo";
-            String codigo = corpo.path("errors").path(0).path("code").asText("");
+            if (corpo == null) return new ErroCheckout("sem_codigo", null);
+            var primeiro = corpo.path("errors").path(0);
+            String codigo = primeiro.path("code").asText("");
             if (codigo.isBlank()) codigo = corpo.path("error").asText("");
-            return codigo.matches("[a-z][a-z0-9_]{0,59}") ? codigo : "sem_codigo";
+            if (!codigo.matches("[a-z][a-z0-9_]{0,59}")) codigo = "sem_codigo";
+
+            var campo = CAMPO_CHECKOUT.matcher(primeiro.path("details").toString() + " "
+                    + corpo.path("details") + " " + primeiro.path("message").asText("") + " "
+                    + corpo.path("message").asText(""));
+            return new ErroCheckout(codigo, campo.find() ? campo.group(1).replace('/', '.') : null);
         } catch (java.io.IOException e) {
-            return "sem_codigo";
+            return new ErroCheckout("sem_codigo", null);
         }
     }
+
+    private record ErroCheckout(String codigo, String campo) {}
 
     public static class CheckoutCartaoException extends RestClientException {
         public CheckoutCartaoException(String mensagem) {

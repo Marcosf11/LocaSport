@@ -26,6 +26,26 @@ export function Cabecalho({ titulo, descricao, children }) {
   );
 }
 
+export function CabecalhoInterno({ onVoltar }) {
+  return (
+    <View style={styles.cabecalhoInterno}>
+      <View style={styles.ladoCabecalho}>
+        {!!onVoltar && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onVoltar}
+            android_ripple={{ color: '#ffffff26', borderless: true }}
+            style={styles.voltarInterno}>
+            <Ionicons name="arrow-back" size={23} color={cores.branco} />
+          </Pressable>
+        )}
+      </View>
+      <Text accessibilityRole="header" style={styles.marcaInterna}>
+        Loca<Text style={styles.marcaVerde}>Sport</Text>
+      </Text>
+      <View style={styles.ladoCabecalho} />
+    </View>
+  );
+}
+
 export function Estado({ carregando, erro, vazio, carregar }) {
   if (carregando) return <View style={styles.estado}><ActivityIndicator color={cores.verdeEscuro} /></View>;
   if (!erro && !vazio) return null;

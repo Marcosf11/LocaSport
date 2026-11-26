@@ -18,6 +18,8 @@ import {
   verificarPagamentoPix,
   iniciarCheckoutCartao,
 } from '../auth';
+import { CabecalhoInterno } from './Cliente';
+import { LocalDaReserva, ValoresDaReserva } from './ResumoDadosReserva';
 import styles from './ResumoReservaScreen.styles';
 import CheckoutCartao, { nomesCartao } from './CheckoutCartao';
 import { useAcompanharCartao } from '../checkoutCartao';
@@ -274,16 +276,7 @@ export default function ResumoReservaScreen({
           </View>
         </Modal>
       )}
-      <View style={styles.cabecalho}>
-        <Pressable
-          onPress={pagamento ? onVoltarInicio : onVoltar}
-          style={styles.botaoVoltar}
-        >
-          <Text style={styles.textoVoltar}>‹ Voltar</Text>
-        </Pressable>
-
-        <Text style={styles.marca}>LocaSport</Text>
-      </View>
+      <CabecalhoInterno onVoltar={pagamento ? onVoltarInicio : onVoltar} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -303,89 +296,10 @@ export default function ResumoReservaScreen({
             <Text style={styles.descricao}>Confira os dados da partida antes de prosseguir.</Text>
           )}
 
-          <View style={styles.cartao}>
-            <Text style={styles.tituloSecao}>Local da partida</Text>
-
-            <Text style={styles.nomeQuadra}>{nomeQuadra}</Text>
-
-            <Text style={styles.nomeArena}>{nomeArena}</Text>
-
-            <Text style={styles.endereco}>{endereco}</Text>
-
-            <View style={styles.divisor} />
-
-            <Text style={styles.tituloSecao}>Data e horário</Text>
-
-            <Text style={styles.dado}>
-              {formatarData(dadosReserva?.data)}
-            </Text>
-
-            <Text style={styles.dado}>
-              {faixaHoraria}
-            </Text>
-
-            <Text style={styles.dado}>
-              {dadosReserva?.duracaoHoras}{' '}
-              {dadosReserva?.duracaoHoras === 1 ? 'hora' : 'horas'}
-            </Text>
-          </View>
-
-          <View style={styles.cartao}>
-            <Text style={styles.tituloSecao}>Valores da reserva</Text>
-
-            {carregandoOrcamento && !pagamento ? (
-              <View>
-                <ActivityIndicator color="#2563EB" />
-                <Text style={styles.observacao}>
-                  Calculando os valores da reserva...
-                </Text>
-              </View>
-            ) : (
-              <>
-                <View style={styles.linhaValor}>
-                  <Text style={styles.rotuloValor}>
-                    Valor total da locação
-                  </Text>
-
-                  <Text style={styles.valor}>
-                    {formatarMoeda(valores?.valorTotal)}
-                  </Text>
-                </View>
-
-                <View style={styles.linhaValor}>
-                  <Text style={styles.rotuloValor}>
-                    {pagamentoAprovado ? 'Taxa de reserva paga' : 'Taxa de reserva'}
-                  </Text>
-
-                  <Text style={styles.valorDestaque}>
-                    {formatarMoeda(valores?.valorTaxa)}
-                  </Text>
-                </View>
-
-                <View style={styles.linhaValor}>
-                  <Text style={styles.rotuloValor}>
-                    Restante a pagar na arena
-                  </Text>
-
-                  <Text style={styles.valor}>
-                    {formatarMoeda(valores?.valorRestante)}
-                  </Text>
-                </View>
-
-                {valores?.percentualTaxa !== null &&
-                  valores?.percentualTaxa !== undefined && (
-                    <Text style={styles.percentual}>
-                      Taxa aplicada: {valores.percentualTaxa}%
-                    </Text>
-                  )}
-              </>
-            )}
-
-            <Text style={styles.observacao}>
-              Somente a taxa de reserva será paga pelo aplicativo.
-              O restante será pago diretamente à arena.
-            </Text>
-          </View>
+          <LocalDaReserva nomeQuadra={nomeQuadra} nomeArena={nomeArena} endereco={endereco}
+            data={formatarData(dadosReserva?.data)} horario={faixaHoraria} duracao={dadosReserva?.duracaoHoras} />
+          <ValoresDaReserva valores={valores} formatarMoeda={formatarMoeda}
+            calculando={carregandoOrcamento && !pagamento} pago={pagamentoAprovado} encerrado={pagamentoEncerrado} />
 
           {!pagamento ? (
             <View style={styles.cartao}>

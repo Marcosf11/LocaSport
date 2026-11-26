@@ -341,7 +341,6 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
             usuario={usuario}
             onUsuarioAtualizado={onUsuarioAtualizado}
             onSenhaAlterada={() => onSair('senhaAlterada')}
-            onCadastrarAdministrador={() => setPaginaAtual('cadastroAdministrador')}
           />
 
         ) : (

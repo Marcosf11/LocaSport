@@ -17,6 +17,7 @@ import {
 import { horaCurta } from '../cliente';
 import AvaliacoesQuadra from './AvaliacoesQuadra';
 import CalendarioReserva from './CalendarioReserva';
+import { CabecalhoInterno } from './Cliente';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { cores } from '../tema';
 import styles from './QuadraScreen.styles';
@@ -174,13 +175,7 @@ export default function QuadraScreen({
 
   return (
     <View style={styles.tela}>
-      <View style={styles.cabecalho}>
-        <Pressable onPress={onVoltar} style={styles.botaoVoltar}>
-          <Text style={styles.textoVoltar}>‹ Voltar</Text>
-        </Pressable>
-
-        <Text style={styles.marca}>LocaSport</Text>
-      </View>
+      <CabecalhoInterno onVoltar={onVoltar} />
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {quadra.fotoUrl ? (

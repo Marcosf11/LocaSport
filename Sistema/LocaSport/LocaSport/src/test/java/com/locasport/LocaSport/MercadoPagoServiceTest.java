@@ -67,7 +67,8 @@ class MercadoPagoServiceTest {
         servidor.expect(requestTo("https://api.mercadopago.com/v1/orders"))
                 .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON).header("x-request-id", "mp-ref-123")
                         .body("""
-                              {"errors":[{"code":"property_value","message":"detalhe privado do provedor"}]}
+                              {"errors":[{"code":"property_value","message":"detalhe privado do provedor",
+                                "details":[{"field":"payer.email","value":"cliente@example.com"}]}]}
                               """));
 
         var falha = assertThrows(MercadoPagoService.CheckoutCartaoException.class,
@@ -75,8 +76,9 @@ class MercadoPagoServiceTest {
                         10L, new BigDecimal("15.00"), "cliente@example.com", MetodoCartao.CARTAO_CREDITO,
                         Duration.ofMinutes(15)));
 
-        assertTrue(falha.getMessage().contains("MP 400, property_value, ref. mp-ref-123"));
+        assertTrue(falha.getMessage().contains("MP 400, property_value, campo payer.email, ref. mp-ref-123"));
         assertFalse(falha.getMessage().contains("detalhe privado"));
+        assertFalse(falha.getMessage().contains("cliente@example.com"));
         servidor.verify();
     }
 

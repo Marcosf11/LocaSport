@@ -19,6 +19,7 @@ import {
 } from '../auth';
 import { cores } from '../tema';
 import { styles } from './ConfiguracoesScreen.styles';
+import { CabecalhoInterno } from './Cliente';
 
 function Aviso({ aviso }) {
   if (!aviso) return null;
@@ -151,23 +152,13 @@ export default function ConfiguracoesScreen({ usuario, onVoltar, onUsuarioAtuali
       style={styles.tela}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.cabecalho}>
-        <Pressable
-          style={styles.botaoVoltar}
-          onPress={onVoltar}
-          accessibilityRole="button"
-          hitSlop={10}
-        >
-          <Text style={styles.textoVoltar}>← Voltar</Text>
-        </Pressable>
-        <Text style={styles.titulo}>Configurações</Text>
-        <Text style={styles.subtitulo}>Gerencie os dados da sua conta.</Text>
-      </View>
+      <CabecalhoInterno onVoltar={onVoltar} />
 
       <ScrollView
         contentContainerStyle={styles.conteudo}
         keyboardShouldPersistTaps="handled"
       >
+        <Text style={styles.titulo} accessibilityRole="header">Configurações</Text>
         <View style={styles.card}>
           <Text style={styles.tituloCard}>Dados pessoais</Text>
           <Text style={styles.descricaoCard}>Nome e e-mail da sua conta.</Text>
