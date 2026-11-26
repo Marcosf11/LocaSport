@@ -3,6 +3,7 @@ package com.locasport.LocaSport.Service;
 import com.locasport.LocaSport.model.Usuario;
 
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
@@ -15,6 +16,7 @@ import java.time.Instant;
 public class JwtService {
 
     private static final long EXPIRACAO_SEGUNDOS = 3600;
+    private static final String VERSAO_SESSAO = "versaoSessao";
 
     private final JwtEncoder jwtEncoder;
 
@@ -33,6 +35,7 @@ public class JwtService {
                 .subject(usuario.getId().toString())
                 .claim("usuarioId", usuario.getId())
                 .claim("perfil", usuario.getPerfil())
+                .claim(VERSAO_SESSAO, usuario.getVersaoSessao())
                 .build();
 
         JwsHeader header = JwsHeader
@@ -42,6 +45,12 @@ public class JwtService {
         return jwtEncoder.encode(
                 JwtEncoderParameters.from(header, claims)
         ).getTokenValue();
+    }
+
+    public static boolean sessaoAtual(Jwt jwt, Usuario usuario) {
+        Object versao = jwt.getClaims().get(VERSAO_SESSAO);
+        if (versao == null) return usuario.getVersaoSessao() == 0;
+        return versao instanceof Number numero && numero.longValue() == usuario.getVersaoSessao();
     }
 
     public long getExpiracaoSegundos() {

@@ -2,6 +2,7 @@ package com.locasport.LocaSport.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.hibernate.annotations.DynamicUpdate;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,11 +11,11 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.FetchType;
 import java.time.LocalDateTime;
 
 @Entity
+@DynamicUpdate
 public class Usuario {
 
     @Id
@@ -38,7 +39,40 @@ public class Usuario {
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String senha;
 
+    @JsonIgnore
+    @Column(name = "versao_sessao")
+    private Long versaoSessao;
+
+    @JsonIgnore
+    @Column(name = "tentativas_troca_senha")
+    private Integer tentativasTrocaSenha;
+
+    @JsonIgnore
+    @Column(name = "janela_troca_senha_ate")
+    private LocalDateTime janelaTrocaSenhaAte;
+
     private String perfil;
+
+    public long getVersaoSessao() {
+        return versaoSessao == null ? 0 : versaoSessao;
+    }
+
+    public void revogarSessoes() {
+        versaoSessao = getVersaoSessao() + 1;
+    }
+
+    public int getTentativasTrocaSenha() {
+        return tentativasTrocaSenha == null ? 0 : tentativasTrocaSenha;
+    }
+
+    public LocalDateTime getJanelaTrocaSenhaAte() {
+        return janelaTrocaSenhaAte;
+    }
+
+    public void registrarTentativasTrocaSenha(int tentativas, LocalDateTime janelaAte) {
+        tentativasTrocaSenha = tentativas;
+        janelaTrocaSenhaAte = janelaAte;
+    }
 
     // Armazena o CPF criptografado.
     @Column(name = "cpf", length = 100)

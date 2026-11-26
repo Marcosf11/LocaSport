@@ -83,6 +83,13 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 13,
   },
+  avisoLogin: {
+    backgroundColor: '#dcfce7',
+    color: '#166534',
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 13,
+  },
   mensagemErro: {
     backgroundColor: cores.erroFundo,
     borderWidth: 1,

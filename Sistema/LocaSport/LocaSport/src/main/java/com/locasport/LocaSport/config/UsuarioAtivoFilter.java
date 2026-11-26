@@ -2,6 +2,7 @@
 package com.locasport.LocaSport.config;
 
 import com.locasport.LocaSport.model.Usuario;
+import com.locasport.LocaSport.Service.JwtService;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import jakarta.servlet.FilterChain;
@@ -55,6 +56,7 @@ public class UsuarioAtivoFilter extends OncePerRequestFilter {
                     .orElse(null);
 
             if (usuario == null
+                    || !JwtService.sessaoAtual(jwtAuth.getToken(), usuario)
                     || usuario.getStatus() == null
                     || !"Ativo".equalsIgnoreCase(
                             usuario.getStatus().getDescricao())) {

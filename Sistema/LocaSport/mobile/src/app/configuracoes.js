@@ -5,11 +5,11 @@ import ConfiguracoesScreen from '../screens/ConfiguracoesScreen';
 import styles from '../screens/Cliente.styles';
 
 export default function Configuracoes() {
-  const { usuario, setUsuario } = useSessao();
+  const { usuario, setUsuario, sair } = useSessao();
   return (
     <SafeAreaView style={styles.fundo} edges={['bottom']}>
       <ConfiguracoesScreen usuario={usuario} onUsuarioAtualizado={setUsuario}
-        onVoltar={() => router.dismissTo('/perfil')} />
+        onSenhaAlterada={() => sair('senhaAlterada')} onVoltar={() => router.dismissTo('/perfil')} />
     </SafeAreaView>
   );
 }

@@ -15,7 +15,7 @@ import { cpfValido, formatarCpf, login } from '../auth';
 import { cores } from '../tema';
 import { styles } from './LoginScreen.styles';
 
-export default function LoginScreen({ onLoginSucesso, onIrParaCadastro }) {
+export default function LoginScreen({ onLoginSucesso, onIrParaCadastro, aviso }) {
   const [cpf, setCpf] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -111,6 +111,7 @@ export default function LoginScreen({ onLoginSucesso, onIrParaCadastro }) {
             </Pressable>
           </View>
 
+          {!!aviso && <Text style={styles.avisoLogin} accessibilityLiveRegion="polite">{aviso}</Text>}
           {erro ? (
             <Text style={styles.mensagemErro}>{erro}</Text>
           ) : null}

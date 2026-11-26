@@ -176,7 +176,7 @@ async function requisicaoConta(caminho, opcoes = {}) {
     if (resposta.status === 401) {
       throw new Error('Sua sessão expirou. Saia e entre novamente.')
     }
-    const mensagem = typeof dados === 'string' ? dados : dados?.mensagem || dados?.message
+    const mensagem = typeof dados === 'string' ? dados : dados?.detail || dados?.mensagem || dados?.message
     throw new Error(mensagem || `Erro ${resposta.status} ao salvar os dados.`)
   }
 
@@ -187,9 +187,16 @@ export function buscarMinhaConta(id) {
   return requisicaoConta(`/api/usuarios/${id}`)
 }
 
-// Envia só os campos alterados: { nome?, email?, senha? }
+// Envia só os campos alterados: { nome?, email? }
 export function atualizarMinhaConta(id, dados) {
   return requisicaoConta(`/api/usuarios/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(dados)
+  })
+}
+
+export function alterarMinhaSenha(dados) {
+  return requisicaoConta('/auth/senha', {
     method: 'PUT',
     body: JSON.stringify(dados)
   })

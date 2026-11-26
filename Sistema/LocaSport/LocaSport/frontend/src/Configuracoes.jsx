@@ -3,6 +3,7 @@ import './Configuracoes.css'
 import {
   buscarMinhaConta,
   atualizarMinhaConta,
+  alterarMinhaSenha,
   atualizarUsuarioSalvo,
   validarNovaSenha,
   emailValido
@@ -17,7 +18,7 @@ function Aviso({ aviso }) {
   )
 }
 
-function Configuracoes({ usuario, onUsuarioAtualizado }) {
+function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlterada }) {
   const [nome, setNome] = useState(usuario?.nome || '')
   const [email, setEmail] = useState('')
   const [original, setOriginal] = useState({ nome: usuario?.nome || '', email: '' })
@@ -25,6 +26,7 @@ function Configuracoes({ usuario, onUsuarioAtualizado }) {
   const [salvandoDados, setSalvandoDados] = useState(false)
   const [avisoDados, setAvisoDados] = useState(null)
 
+  const [senhaAtual, setSenhaAtual] = useState('')
   const [novaSenha, setNovaSenha] = useState('')
   const [confirmarSenha, setConfirmarSenha] = useState('')
   const [mostrarSenha, setMostrarSenha] = useState(false)
@@ -99,10 +101,8 @@ function Configuracoes({ usuario, onUsuarioAtualizado }) {
 
     setSalvandoSenha(true)
     try {
-      await atualizarMinhaConta(usuario.id, { senha: novaSenha })
-      setNovaSenha('')
-      setConfirmarSenha('')
-      setAvisoSenha({ tipo: 'sucesso', texto: 'Senha alterada com sucesso! Use a nova senha no próximo login.' })
+      await alterarMinhaSenha({ senhaAtual, novaSenha, confirmarSenha })
+      onSenhaAlterada()
     } catch (falha) {
       setAvisoSenha({ tipo: 'erro', texto: falha.message })
     } finally {
@@ -170,7 +170,12 @@ function Configuracoes({ usuario, onUsuarioAtualizado }) {
           Mínimo de 8 caracteres, com letra maiúscula, minúscula, número e caractere especial.
         </p>
 
-        <form onSubmit={salvarSenha} noValidate>
+        <form onSubmit={salvarSenha}>
+          <div className="config-campo">
+            <label htmlFor="config-senha-atual">Senha atual</label>
+            <input id="config-senha-atual" type={mostrarSenha ? 'text' : 'password'}
+              value={senhaAtual} onChange={e => setSenhaAtual(e.target.value)} autoComplete="current-password" required />
+          </div>
           <div className="config-campo">
             <label htmlFor="config-nova-senha">Nova senha</label>
             <input
@@ -179,6 +184,7 @@ function Configuracoes({ usuario, onUsuarioAtualizado }) {
               value={novaSenha}
               onChange={(e) => setNovaSenha(e.target.value)}
               autoComplete="new-password"
+              required
             />
           </div>
 
@@ -190,6 +196,7 @@ function Configuracoes({ usuario, onUsuarioAtualizado }) {
               value={confirmarSenha}
               onChange={(e) => setConfirmarSenha(e.target.value)}
               autoComplete="new-password"
+              required
             />
           </div>
 
@@ -207,7 +214,7 @@ function Configuracoes({ usuario, onUsuarioAtualizado }) {
           <button
             type="submit"
             className="config-botao"
-            disabled={salvandoSenha || !novaSenha}
+            disabled={salvandoSenha || !senhaAtual || !novaSenha || !confirmarSenha}
           >
             {salvandoSenha ? 'Alterando...' : 'Alterar senha'}
           </button>

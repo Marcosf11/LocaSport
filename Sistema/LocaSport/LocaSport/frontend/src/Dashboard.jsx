@@ -4,6 +4,7 @@ import './Dashboard.css'
 import Arena from './Arena'
 import Relatorios from './Relatorios'
 import Configuracoes from './Configuracoes'
+import ReservasPainel from './ReservasPainel'
 
 function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
   const [paginaAtual, setPaginaAtual] = useState('dashboard')
@@ -265,8 +266,14 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
             Dashboard
           </a>
 
-          <a className="menu-item">Agenda</a>
-          <a className="menu-item">Reservas</a>
+          <button type="button" className={`menu-item ${paginaAtual === 'agenda' ? 'ativo' : ''}`}
+            aria-current={paginaAtual === 'agenda' ? 'page' : undefined} onClick={() => setPaginaAtual('agenda')}>
+            Agenda
+          </button>
+          <button type="button" className={`menu-item ${paginaAtual === 'reservas' ? 'ativo' : ''}`}
+            aria-current={paginaAtual === 'reservas' ? 'page' : undefined} onClick={() => setPaginaAtual('reservas')}>
+            Reservas
+          </button>
 
           <a
             className={`menu-item ${paginaAtual === 'arena' ? 'ativo' : ''}`}
@@ -309,7 +316,10 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
 
       <main className="conteudo-dashboard">
 
-        {paginaAtual === 'quadras' ? (
+        {paginaAtual === 'agenda' || paginaAtual === 'reservas' ? (
+          <ReservasPainel key={paginaAtual} url={url} agenda={paginaAtual === 'agenda'} />
+
+        ) : paginaAtual === 'quadras' ? (
           <Arena acaoInicial="quadras" />
 
         ) : paginaAtual === 'arena' ? (
@@ -322,6 +332,7 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
           <Configuracoes
             usuario={usuario}
             onUsuarioAtualizado={onUsuarioAtualizado}
+            onSenhaAlterada={() => onSair('senhaAlterada')}
           />
 
         ) : (

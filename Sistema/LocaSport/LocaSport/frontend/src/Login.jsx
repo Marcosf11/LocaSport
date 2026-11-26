@@ -8,7 +8,7 @@ import {
   ehAdministrador
 } from './auth'
 
-function Login({ onLoginSucesso }) {
+function Login({ onLoginSucesso, aviso }) {
   const [cpf, setCpf] = useState('')
   const [senha, setSenha] = useState('')
   const [mostrarSenha, setMostrarSenha] = useState(false)
@@ -77,6 +77,7 @@ function Login({ onLoginSucesso }) {
             <p>Acesse o painel administrativo do LocaSport.</p>
           </div>
 
+          {aviso && <p className="aviso-login" role="status">{aviso}</p>}
           <form onSubmit={fazerLogin} noValidate>
             <div className="campo">
               <label htmlFor="cpf">CPF</label>

@@ -22,7 +22,13 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
     @Query("SELECT q FROM Quadra q WHERE q.id = :id")
     Optional<Quadra> buscarPorIdComBloqueio(@Param("id") Long id);
 
-    List<Quadra> findByArenaId(Long arenaId);
+    @Query("""
+            SELECT q FROM Quadra q
+            LEFT JOIN q.status s
+            WHERE q.arena.id = :arenaId AND (s.descricao IS NULL OR LOWER(s.descricao) <> 'excluída')
+            ORDER BY q.descricao, q.id
+            """)
+    List<Quadra> listarVisiveisPorArena(@Param("arenaId") Long arenaId);
 
     @Query("""
             SELECT COUNT(q)

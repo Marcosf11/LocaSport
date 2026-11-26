@@ -2,6 +2,7 @@
 package com.locasport.LocaSport.repository;
 
 import com.locasport.LocaSport.model.Reserva;
+import com.locasport.LocaSport.dto.ReservaPainelResponse;
 
 import jakarta.persistence.LockModeType;
 
@@ -17,6 +18,24 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 public interface ReservaRepository extends JpaRepository<Reserva, Long> {
+
+  @Query("""
+      SELECT new com.locasport.LocaSport.dto.ReservaPainelResponse(
+        r.id, r.data, r.Hora_Inicio, r.Hora_Fim, a.nome, q.descricao,
+        cliente.nome, rs.descricao, r.valor, r.Status_Pagamento
+      )
+      FROM Reserva r
+      JOIN r.quadra q
+      JOIN q.arena a
+      LEFT JOIN r.usuario cliente
+      LEFT JOIN r.status rs
+      WHERE a.administrador.id = :administradorId AND r.data BETWEEN :inicio AND :fim
+      ORDER BY r.data, r.Hora_Inicio, r.id
+      """)
+  List<ReservaPainelResponse> listarNoPeriodo(
+      @Param("administradorId") Long administradorId,
+      @Param("inicio") LocalDate inicio,
+      @Param("fim") LocalDate fim);
 
   @Query("""
       SELECT COUNT(r) > 0
@@ -107,5 +126,14 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       """)
   List<Reserva> minhasReservas(@Param("usuarioId") Long usuarioId);
 
-  boolean existsByQuadraId(Long quadraId);
+  @Query("""
+      SELECT COUNT(r) > 0 FROM Reserva r
+      WHERE r.quadra.id = :quadraId
+        AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo')
+        AND (r.data > :hoje OR (r.data = :hoje AND r.Hora_Fim > :horaAtual))
+      """)
+  boolean existeReservaEmAberto(
+      @Param("quadraId") Long quadraId,
+      @Param("hoje") LocalDate hoje,
+      @Param("horaAtual") LocalTime horaAtual);
 }

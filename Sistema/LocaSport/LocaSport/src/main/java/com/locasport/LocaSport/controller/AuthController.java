@@ -1,6 +1,8 @@
 package com.locasport.LocaSport.controller;
 
 import com.locasport.LocaSport.Service.JwtService;
+import com.locasport.LocaSport.Service.UsuarioService;
+import com.locasport.LocaSport.dto.AlterarSenhaRequest;
 import com.locasport.LocaSport.Service.ProtecaoDadosService;
 import com.locasport.LocaSport.dto.LoginRequest;
 import com.locasport.LocaSport.dto.LoginResponse;
@@ -8,6 +10,11 @@ import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
@@ -19,19 +26,38 @@ public class AuthController {
         private final UsuarioRepository usuarioRepository;
         private final ProtecaoDadosService protecaoDadosService;
         private final JwtService jwtService;
+        private final UsuarioService usuarioService;
         private static final int LIMITE_TENTATIVAS = 5;
         private static final int TEMPO_BLOQUEIO_MINUTOS = 15;
 
         public AuthController(
                         UsuarioRepository usuarioRepository,
                         ProtecaoDadosService protecaoDadosService,
-                        JwtService jwtService) {
+                        JwtService jwtService,
+                        UsuarioService usuarioService) {
                 this.usuarioRepository = usuarioRepository;
                 this.protecaoDadosService = protecaoDadosService;
                 this.jwtService = jwtService;
+                this.usuarioService = usuarioService;
+        }
+
+        @PutMapping("/senha")
+        public ResponseEntity<ProblemDetail> alterarSenha(
+                        @AuthenticationPrincipal Jwt jwt,
+                        @RequestBody AlterarSenhaRequest dados) {
+                try {
+                        usuarioService.alterarSenha(jwt, dados);
+                        return ResponseEntity.noContent().build();
+                } catch (ResponseStatusException erro) {
+                        return ResponseEntity.status(erro.getStatusCode()).body(erro.getBody());
+                } catch (IllegalArgumentException erro) {
+                        return ResponseEntity.badRequest()
+                                .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, erro.getMessage()));
+                }
         }
 
         @PostMapping("/login")
+        @Transactional(noRollbackFor = ResponseStatusException.class)
         public LoginResponse login(@RequestBody LoginRequest request) {
 
                 if (request == null
@@ -55,7 +81,7 @@ public class AuthController {
                 }
 
                 Usuario usuario = usuarioRepository
-                                .findByCpfIndice(indiceCpf)
+                                .buscarPorCpfComBloqueio(indiceCpf)
                                 .orElseThrow(() -> new ResponseStatusException(
                                                 HttpStatus.UNAUTHORIZED,
                                                 "CPF ou senha inválidos."));

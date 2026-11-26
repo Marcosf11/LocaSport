@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import com.locasport.LocaSport.Service.ReservaService;
+import com.locasport.LocaSport.dto.ReservaPainelResponse;
 import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
@@ -148,6 +149,21 @@ public class ReservaController {
 
         return reservaService.contarReservasPorDiaNaSemana(
                 usuario.getId());
+    }
+
+    @GetMapping("/painel")
+    public List<ReservaPainelResponse> listarNoPeriodo(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
+            @AuthenticationPrincipal Jwt jwt) {
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (fim.isBefore(inicio) || fim.toEpochDay() - inicio.toEpochDay() >= 366) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecione um período de até 366 dias.");
+        }
+        return reservaService.listarNoPeriodo(usuario.getId(), inicio, fim);
     }
 
     @GetMapping("/dashboard/proximas")

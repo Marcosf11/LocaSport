@@ -127,45 +127,12 @@ const styles = StyleSheet.create({
     borderColor: cores.borda,
   },
 
-  botaoData: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: cores.azulEscuro,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  textoBotaoData: {
-    color: cores.branco,
-    fontSize: 27,
-    fontWeight: '700',
-    lineHeight: 30,
-  },
-
-  textoDesabilitado: {
-    opacity: 0.35,
-  },
-
-  dataCentral: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: 5,
-  },
-
   textoData: {
     color: cores.texto,
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
     textTransform: 'capitalize',
-  },
-
-  linkHoje: {
-    color: cores.verdeEscuro,
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 5,
   },
 
   opcoesDuracao: {

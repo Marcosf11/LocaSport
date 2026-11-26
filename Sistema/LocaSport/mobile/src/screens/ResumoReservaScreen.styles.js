@@ -284,10 +284,31 @@ const styles = StyleSheet.create({
     marginTop: 15,
   },
 
-  expiracao: {
-    color: cores.textoSecundario,
-    fontSize: 12,
-    marginTop: 10,
+  prazoPix: {
+    backgroundColor: '#fef3c7',
+    color: '#78350f',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 8,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  fundoConfirmacao: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+    backgroundColor: '#0f2c39a6',
+  },
+
+  cartaoConfirmacao: {
+    width: '100%',
+    maxWidth: 440,
+    maxHeight: '90%',
+    backgroundColor: cores.branco,
+    padding: 18,
+    borderRadius: 18,
   },
 
   caixaErro: {

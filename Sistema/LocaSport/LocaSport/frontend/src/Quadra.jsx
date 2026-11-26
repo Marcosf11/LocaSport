@@ -90,6 +90,7 @@ function formatarPreco(valor) {
 function Quadra({ arena, voltar, acaoInicial }) {
 
     const [quadras, setQuadras] = useState([])
+    const [busca, setBusca] = useState('')
     const [statusQuadras, setStatusQuadras] = useState([])
     const [detalhesQuadras, setDetalhesQuadras] = useState({})
 
@@ -98,6 +99,8 @@ function Quadra({ arena, voltar, acaoInicial }) {
     const [salvando, setSalvando] = useState(false)
 
     const [descricao, setDescricao] = useState('')
+    const [excluindoId, setExcluindoId] = useState(null)
+    const [avisoExclusao, setAvisoExclusao] = useState('')
     const [modalidade, setModalidade] = useState('')
     const [modalidadeEdicao, setModalidadeEdicao] = useState('')
     const [salvandoModalidade, setSalvandoModalidade] = useState(false)
@@ -218,13 +221,16 @@ function Quadra({ arena, voltar, acaoInicial }) {
 
 
     async function excluirQuadra(quadra) {
+        if (excluindoId != null) return
         const confirmar = window.confirm(
-            `Deseja realmente excluir "${quadra.descricao}"?`
+            `Excluir "${quadra.descricao}" da lista? O histórico será preservado.`
         )
 
         if (!confirmar) return
 
         setErro('')
+        setAvisoExclusao('')
+        setExcluindoId(quadra.id)
 
         try {
             const token = localStorage.getItem('token')
@@ -240,10 +246,8 @@ function Quadra({ arena, voltar, acaoInicial }) {
             )
 
             if (!resposta.ok) {
-                const mensagem = await resposta.text()
-                throw new Error(
-                    mensagem || 'Não foi possível excluir a quadra.'
-                )
+                const problema = await resposta.json().catch(() => null)
+                throw new Error(problema?.detail || 'Não foi possível excluir a quadra. Tente novamente.')
             }
 
             setQuadras(atuais =>
@@ -256,10 +260,12 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 return novos
             })
 
-            alert('Quadra excluída definitivamente!')
+            setAvisoExclusao(`“${quadra.descricao}” foi removida da lista.`)
 
         } catch (error) {
             setErro(error.message)
+        } finally {
+            setExcluindoId(null)
         }
     }
     async function carregarStatus() {
@@ -295,6 +301,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
     useEffect(() => {
         if (arena?.id) {
             setQuadras([])
+            setBusca('')
             setDetalhesQuadras({})
             setStatusQuadras([])
             setStatusId('')
@@ -696,40 +703,39 @@ function Quadra({ arena, voltar, acaoInicial }) {
         )
     }
 
+    const normalizarNome = valor => (valor || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    const termo = normalizarNome(busca.trim())
+    const quadrasFiltradas = termo ? quadras.filter(quadra => normalizarNome(quadra.descricao).includes(termo)) : quadras
+
     return (
         <div className="pagina-quadras">
 
-            <div className="cabecalho-quadras">
+            <header className="cabecalho-quadras">
                 <div>
                     <h1>Quadras</h1>
-                    <p>Gerenciamento das quadras desta arena.</p>
+                    <p>{[arena?.nome, !carregando && `${quadras.length} ${quadras.length === 1 ? 'quadra cadastrada' : 'quadras cadastradas'}`].filter(Boolean).join(' · ')}</p>
                 </div>
-
-                <button
-                    type="button"
-                    className="botao-voltar-quadras"
-                    onClick={voltar}
-                >
-                    Voltar para Minhas Arenas
-                </button>
-            </div>
-
-            <div className="cabecalho-quadras">
-                <div>
-                    <h2>Quadras cadastradas</h2>
-                    <p>Gerencie as quadras deste estabelecimento.</p>
-                </div>
-
-                <button
-                    type="button"
-                    onClick={() => {
+                <div className="comandos-quadras">
+                    <button type="button" className="botao-voltar-quadras" onClick={voltar}>
+                        ‹ Minhas Arenas
+                    </button>
+                    <button type="button" aria-expanded={mostrarCadastro} onClick={() => {
                         setErro('')
-                        setMostrarCadastro(!mostrarCadastro)
-                    }}
-                >
-                    {mostrarCadastro ? 'Cancelar' : '+ Nova quadra'}
-                </button>
-            </div>
+                        setAvisoExclusao('')
+                        setMostrarCadastro(valor => !valor)
+                    }}>
+                        {mostrarCadastro ? 'Cancelar cadastro' : '+ Nova quadra'}
+                    </button>
+                </div>
+            </header>
+
+            {quadras.length > 0 && (
+                <label className="busca-quadras">
+                    <span>Buscar por nome</span>
+                    <input type="search" placeholder="Nome da quadra" value={busca}
+                        onChange={evento => setBusca(evento.target.value)} />
+                </label>
+            )}
 
             {mostrarCadastro && (
                 <form
@@ -933,8 +939,9 @@ function Quadra({ arena, voltar, acaoInicial }) {
             )}
 
             {erro && !mostrarCadastro && (
-                <p className="erro-quadras">{erro}</p>
+                <p className="erro-quadras" role="alert">{erro}</p>
             )}
+            {!!avisoExclusao && <p className="aviso-exclusao-quadra" role="status">{avisoExclusao}</p>}
 
             {carregando ? (
                 <p>Carregando quadras...</p>
@@ -943,6 +950,8 @@ function Quadra({ arena, voltar, acaoInicial }) {
                     <h3>Nenhuma quadra cadastrada</h3>
                     <p>Cadastre a primeira quadra desta arena.</p>
                 </div>
+            ) : quadrasFiltradas.length === 0 ? (
+                <p className="quadras-vazias" role="status">Nenhuma quadra encontrada para “{busca.trim()}”.</p>
             ) : (
                 <>
                     {(acaoInicial === 'horarios' || acaoInicial === 'bloqueios') && (
@@ -958,7 +967,6 @@ function Quadra({ arena, voltar, acaoInicial }) {
                             <thead>
                                 <tr>
                                     <th>Quadra</th>
-                                    <th>Foto</th>
                                     <th>Horários</th>
                                     <th>Preços</th>
                                     <th>Taxa de reserva</th>
@@ -968,48 +976,41 @@ function Quadra({ arena, voltar, acaoInicial }) {
                             </thead>
 
                             <tbody>
-                                {quadras.map(quadra => (
+                                {quadrasFiltradas.map(quadra => (
                                     <tr key={quadra.id}>
-                                        <td>
-                                            <strong>{quadra.descricao}</strong>
-                                            {quadra.modalidade && <div>{quadra.modalidade}</div>}
+                                        <td className="celula-identificacao-quadra">
+                                            <div className="identificacao-quadra">
+                                                {quadra.fotoUrl && (
+                                                    <img src={quadra.fotoUrl} alt="" className="foto-tabela-quadra" />
+                                                )}
+                                                <div>
+                                                    <strong>{quadra.descricao}</strong>
+                                                    {quadra.modalidade && <div className="modalidade-tabela-quadra">{quadra.modalidade}</div>}
+                                                </div>
+                                            </div>
                                         </td>
 
-                                        <td>
-                                            {quadra.fotoUrl ? (
-                                                <img
-                                                    src={quadra.fotoUrl}
-                                                    alt={`Foto da ${quadra.descricao}`}
-                                                    className="foto-tabela-quadra"
-                                                />
-                                            ) : (
-                                                <span className="sem-foto">
-                                                    Sem foto
-                                                </span>
-                                            )}
-                                        </td>
-
-                                        <td>
+                                        <td data-rotulo="Horários">
                                             {renderizarHorarios(quadra.id)}
                                         </td>
 
-                                        <td>
+                                        <td data-rotulo="Preços">
                                             {renderizarPrecos(quadra.id)}
                                         </td>
 
-                                        <td>
+                                        <td data-rotulo="Taxa de reserva">
                                             {quadra.percentualTaxaReserva != null
                                                 ? `${quadra.percentualTaxaReserva}% (personalizada)`
                                                 : `${arena?.percentualTaxaReserva ?? 0}% (arena)`}
                                         </td>
 
-                                        <td>
-                                            <span className="status-quadra">
+                                        <td data-rotulo="Status">
+                                            <span className={`status-quadra ${quadra.status?.descricao?.toLowerCase() === 'ativa' ? 'status-quadra-ativa' : ''}`}>
                                                 {quadra.status?.descricao || 'Não informado'}
                                             </span>
                                         </td>
 
-                                        <td>
+                                        <td className="celula-acoes-quadra">
                                             <div className="acoes-tabela-quadra">
                                                 <button
                                                     type="button"
@@ -1036,9 +1037,11 @@ function Quadra({ arena, voltar, acaoInicial }) {
 
                                                 <button
                                                     type="button"
+                                                    className="botao-excluir-quadra"
+                                                    disabled={excluindoId != null}
                                                     onClick={() => excluirQuadra(quadra)}
                                                 >
-                                                    Excluir quadra
+                                                    {excluindoId === quadra.id ? 'Excluindo…' : 'Excluir quadra'}
                                                 </button>
 
                                             </div>

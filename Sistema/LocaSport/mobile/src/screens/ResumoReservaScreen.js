@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -81,6 +82,7 @@ export default function ResumoReservaScreen({
   const [metodoPagamento, setMetodoPagamento] = useState('PIX');
   const [reservaCriada, setReservaCriada] = useState(null);
   const [pagamento, setPagamento] = useState(null);
+  const [confirmacaoFechada, setConfirmacaoFechada] = useState(false);
   const [orcamento, setOrcamento] = useState(null);
   const [carregandoOrcamento, setCarregandoOrcamento] = useState(true);
   const [carregando, setCarregando] = useState(false);
@@ -188,6 +190,10 @@ export default function ResumoReservaScreen({
 
   const statusPagamento = statusDoPagamento(pagamento);
   const pagamentoAprovado = statusPagamento === 'aprovado';
+  const reservaConfirmada = pagamentoAprovado &&
+    pagamento?.reserva?.status?.descricao?.toLowerCase() === 'confirmada';
+  const reservaId = pagamento?.reserva?.id ?? reservaCriada?.id;
+  const faixaHoraria = `${dadosReserva?.horarioInicial || '--:--'} às ${dadosReserva?.horarioFinal?.slice(0, 5) || '--:--'}`;
   const pagamentoEncerrado =
     statusPagamento === 'expirado' || statusPagamento === 'recusado';
 
@@ -227,6 +233,30 @@ export default function ResumoReservaScreen({
 
   return (
     <View style={styles.tela}>
+      {reservaConfirmada && !confirmacaoFechada && (
+        <Modal transparent animationType="fade" onRequestClose={() => setConfirmacaoFechada(true)}>
+          <View style={styles.fundoConfirmacao}>
+            <View style={styles.cartaoConfirmacao} accessibilityViewIsModal>
+              <ScrollView>
+                <Text style={styles.titulo} accessibilityRole="header">Reserva confirmada</Text>
+                <Text style={styles.pagamentoAprovado}>✓ Taxa de reserva paga via Pix</Text>
+                {reservaId != null && <Text style={styles.dado}>Reserva nº {reservaId}</Text>}
+                <Text style={styles.nomeQuadra}>{nomeQuadra}</Text>
+                <Text style={styles.nomeArena}>{nomeArena}</Text>
+                <Text style={styles.endereco}>{endereco}</Text>
+                <Text style={styles.dado}>{formatarData(dadosReserva?.data)}</Text>
+                <Text style={styles.dado}>{faixaHoraria}</Text>
+                <Text style={styles.dado}>Taxa paga: {formatarMoeda(valores?.valorTaxa)}</Text>
+                <Text style={styles.dado}>Restante na arena: {formatarMoeda(valores?.valorRestante)}</Text>
+              </ScrollView>
+              <Pressable style={styles.botaoConfirmar} accessibilityRole="button"
+                onPress={() => setConfirmacaoFechada(true)}>
+                <Text style={styles.textoBotaoConfirmar}>Fechar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+      )}
       <View style={styles.cabecalho}>
         <Pressable
           onPress={pagamento ? onVoltarInicio : onVoltar}
@@ -244,12 +274,17 @@ export default function ResumoReservaScreen({
       >
         <View style={styles.conteudo}>
           <Text style={styles.titulo}>
-            {pagamento ? 'Pagamento da reserva' : 'Resumo da reserva'}
+            {reservaConfirmada ? 'Reserva confirmada' : pagamento ? 'Pagamento da reserva' : 'Resumo da reserva'}
           </Text>
 
-          <Text style={styles.descricao}>
-            Confira os dados da partida antes de prosseguir.
-          </Text>
+          {pagamentoAprovado ? (
+            <Text style={reservaConfirmada ? styles.pagamentoAprovado : styles.pagamentoEncerrado}>
+              {reservaConfirmada ? '✓ Taxa de reserva paga via Pix.' :
+                'Pix recebido. A reserva ainda consta como não confirmada. Consulte o status em Minhas reservas.'}
+            </Text>
+          ) : !pagamento && (
+            <Text style={styles.descricao}>Confira os dados da partida antes de prosseguir.</Text>
+          )}
 
           <View style={styles.cartao}>
             <Text style={styles.tituloSecao}>Local da partida</Text>
@@ -269,8 +304,7 @@ export default function ResumoReservaScreen({
             </Text>
 
             <Text style={styles.dado}>
-              {dadosReserva?.horarioInicial || '--:--'} às{' '}
-              {dadosReserva?.horarioFinal?.slice(0, 5) || '--:--'}
+              {faixaHoraria}
             </Text>
 
             <Text style={styles.dado}>
@@ -303,7 +337,7 @@ export default function ResumoReservaScreen({
 
                 <View style={styles.linhaValor}>
                   <Text style={styles.rotuloValor}>
-                    Taxa de reserva
+                    {pagamentoAprovado ? 'Taxa de reserva paga' : 'Taxa de reserva'}
                   </Text>
 
                   <Text style={styles.valorDestaque}>
@@ -385,69 +419,53 @@ export default function ResumoReservaScreen({
                 <Text style={styles.indisponivel}>Em breve</Text>
               </View>
             </View>
-          ) : (
+          ) : !pagamentoAprovado && (
             <View style={styles.cartao}>
               <Text style={styles.tituloSecao}>
                 Pagamento Pix
               </Text>
 
-              <Text style={styles.instrucaoPix}>
-                Escaneie o QR Code abaixo ou utilize o código Pix
-                disponibilizado pelo Mercado Pago.
-              </Text>
-
-              {qrCode ? (
-                <Image
-                  source={{ uri: qrCode }}
-                  style={styles.qrCode}
-                  resizeMode="contain"
-                />
-              ) : null}
-
-              {pagamento.qrCodePix ? (
-                <View style={styles.codigoPixContainer}>
-                  <Text style={styles.rotuloCodigoPix}>
-                    Código Pix
-                  </Text>
-
-                  <Text selectable style={styles.codigoPix}>
-                    {pagamento.qrCodePix}
-                  </Text>
-                </View>
-              ) : null}
-
-              {!qrCode && !pagamento.qrCodePix ? (
-                <Text style={styles.avisoPix}>
-                  O pagamento foi criado, mas o código Pix não foi
-                  retornado na resposta. Consulte o status do
-                  pagamento antes de tentar novamente.
-                </Text>
-              ) : null}
-
-              {pagamentoAprovado ? (
-                <Text style={styles.pagamentoAprovado}>
-                  ✓ Pagamento confirmado! Sua reserva está garantida.
-                </Text>
-              ) : pagamentoEncerrado ? (
+              {pagamentoEncerrado ? (
                 <Text style={styles.pagamentoEncerrado}>
                   Este Pix {statusPagamento === 'expirado' ? 'expirou' : 'foi recusado'}.
-                  Volte ao início e faça uma nova reserva.
+                  Faça uma nova reserva para gerar outro código.
                 </Text>
               ) : (
-                <View style={styles.aguardandoPagamento}>
-                  <ActivityIndicator size="small" color="#10b981" />
-                  <Text style={styles.textoAguardando}>
-                    Aguardando a confirmação do pagamento. Esta tela
-                    atualiza sozinha assim que o Pix for pago.
+                <>
+                  <Text accessibilityLiveRegion="polite" style={styles.prazoPix}>
+                    Você tem até 30 minutos a partir da criação da reserva para pagar o Pix.
+                    Após esse prazo, a reserva expira.
                   </Text>
-                </View>
-              )}
+                  <Text style={styles.instrucaoPix}>
+                    Escaneie o QR Code ou utilize o código Pix.
+                  </Text>
 
-              {pagamento.dataExpiracao ? (
-                <Text style={styles.expiracao}>
-                  Expiração: {pagamento.dataExpiracao}
-                </Text>
-              ) : null}
+                  {!!qrCode && (
+                    <Image source={{ uri: qrCode }} style={styles.qrCode} resizeMode="contain" />
+                  )}
+
+                  {!!pagamento.qrCodePix && (
+                    <View style={styles.codigoPixContainer}>
+                      <Text style={styles.rotuloCodigoPix}>Código Pix</Text>
+                      <Text selectable style={styles.codigoPix}>{pagamento.qrCodePix}</Text>
+                    </View>
+                  )}
+
+                  {!qrCode && !pagamento.qrCodePix && (
+                    <Text style={styles.avisoPix}>
+                      O pagamento foi criado, mas o código Pix não foi retornado.
+                      Consulte o status do pagamento antes de tentar novamente.
+                    </Text>
+                  )}
+
+                  <View style={styles.aguardandoPagamento}>
+                    <ActivityIndicator size="small" color="#10b981" />
+                    <Text style={styles.textoAguardando}>
+                      Aguardando o pagamento. A confirmação da reserva aparece automaticamente.
+                    </Text>
+                  </View>
+                </>
+              )}
             </View>
           )}
 
@@ -491,7 +509,7 @@ export default function ResumoReservaScreen({
               onPress={onVoltarInicio}
             >
               <Text style={styles.textoBotaoConfirmar}>
-                Voltar ao início
+                Ver minhas reservas
               </Text>
             </Pressable>
           )}

@@ -191,13 +191,19 @@ function App() {
     sessaoValida() ? obterUsuario() : null
   )
 
-  function sair() {
+  const [avisoLogin, setAvisoLogin] = useState('')
+
+  function sair(motivo) {
     encerrarSessao()
+    setAvisoLogin(motivo === 'senhaAlterada' ? 'Senha alterada. Entre novamente com a nova senha.' : '')
     setUsuario(null)
   }
 
   if (!usuario || !ehAdministrador(usuario)) {
-    return <Login onLoginSucesso={setUsuario} />
+    return <Login aviso={avisoLogin} onLoginSucesso={conta => {
+      setAvisoLogin('')
+      setUsuario(conta)
+    }} />
   }
 
   return (

@@ -57,6 +57,10 @@ public class OrcamentoPagamentoService {
         ).orElseThrow(() -> new IllegalArgumentException(
                 "Quadra não encontrada."));
 
+        if (quadra.isExcluida()) {
+            throw new IllegalArgumentException("Esta quadra foi excluída.");
+        }
+
         if (quadra.getArena() == null
                 || quadra.getArena().getStatus() == null
                 || quadra.getArena().getStatus().getTipo()

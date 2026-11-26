@@ -4,5 +4,9 @@
     "allowJs": true,
     "noEmit": true
   },
-  "include": ["App.js", "index.js", "src/**/*.js", ".expo/types/**/*.ts"]
+  "include": [
+    "App.js",
+    "index.js",
+    "src/**/*.js"
+  ]
 }

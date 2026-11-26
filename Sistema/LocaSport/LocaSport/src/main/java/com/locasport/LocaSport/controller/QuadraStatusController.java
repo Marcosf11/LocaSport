@@ -22,7 +22,9 @@ public class QuadraStatusController {
 
     @GetMapping
     public List<QuadraStatus> listar() {
-        return repository.findAll();
+        return repository.findAll().stream()
+                .filter(status -> !QuadraStatus.Tipo.EXCLUIDA.getDescricao().equalsIgnoreCase(status.getDescricao()))
+                .toList();
     }
 }
 

@@ -12,6 +12,7 @@ export const useSessao = () => useContext(Sessao);
 
 export default function App() {
   const [usuario, setUsuario] = useState(null);
+  const [avisoLogin, setAvisoLogin] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [dadosReserva, setDadosReserva] = useState(null);
   const [localizacao, setLocalizacao] = useState(null);
@@ -20,11 +21,15 @@ export default function App() {
     carregarSessao().then(setUsuario).finally(() => setCarregando(false));
   }, []);
 
-  async function sair() {
-    await encerrarSessao();
-    setDadosReserva(null);
-    setLocalizacao(null);
-    setUsuario(null);
+  async function sair(motivo) {
+    try {
+      await encerrarSessao();
+    } finally {
+      setAvisoLogin(motivo === 'senhaAlterada' ? 'Senha alterada. Entre novamente com a nova senha.' : '');
+      setDadosReserva(null);
+      setLocalizacao(null);
+      setUsuario(null);
+    }
   }
 
   if (carregando) {
@@ -32,7 +37,7 @@ export default function App() {
   }
 
   return (
-    <Sessao.Provider value={{ usuario, setUsuario, sair, dadosReserva, setDadosReserva, localizacao, setLocalizacao }}>
+    <Sessao.Provider value={{ usuario, setUsuario, avisoLogin, setAvisoLogin, sair, dadosReserva, setDadosReserva, localizacao, setLocalizacao }}>
       <SafeAreaView style={styles.shell} edges={['top', 'left', 'right']}>
         <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false, contentStyle: styles.fundo }}>

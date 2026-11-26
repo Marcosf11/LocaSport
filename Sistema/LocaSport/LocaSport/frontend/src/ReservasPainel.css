@@ -1,0 +1,99 @@
+.reservas-painel {
+    width: 100%;
+    max-width: 1260px;
+    min-width: 0;
+    margin: 0 auto;
+    color: #172b45;
+}
+
+.reservas-painel h1 {
+    margin: 0 0 6px;
+    font-size: clamp(25px, 4vw, 32px);
+}
+
+.reservas-painel header p {
+    margin: 0;
+    color: #475569;
+}
+
+.filtros-reservas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+    margin: 20px 0;
+}
+
+.filtros-reservas label {
+    display: grid;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.filtros-reservas input,
+.filtros-reservas select,
+.reservas-painel button {
+    box-sizing: border-box;
+    min-height: 42px;
+    padding: 7px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #172b45;
+    font: inherit;
+}
+
+.reservas-painel button { cursor: pointer; }
+.reservas-painel .aplicar-reservas { background: #08764c; border-color: #08764c; color: #fff; }
+
+.lista-reservas-painel {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.registro-reserva {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+    padding: 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.registro-reserva > div {
+    flex: 1 1 114px;
+    display: grid;
+    gap: 3px;
+}
+
+.registro-reserva > div span { color: #475569; }
+
+.status-reserva-painel {
+    padding: 5px 10px;
+    border-radius: 14px;
+    background: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.status-reserva-painel.confirmada { color: #166534; background: #dcfce7; }
+.status-reserva-painel.pendente { color: #78350f; background: #fef3c7; }
+.status-reserva-painel.encerrada { color: #991b1b; background: #fee2e2; }
+
+.reservas-vazias,
+.erro-reservas {
+    padding: 14px;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.erro-reservas { color: #991b1b; }
+.erro-reservas p { margin-top: 0; }

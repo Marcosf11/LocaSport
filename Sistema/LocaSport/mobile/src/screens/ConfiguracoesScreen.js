@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import {
   atualizarMinhaConta,
+  alterarMinhaSenha,
   atualizarUsuarioSalvo,
   buscarMinhaConta,
   emailValido,
@@ -52,7 +53,7 @@ function Botao({ titulo, carregando, desativado, onPress }) {
   );
 }
 
-export default function ConfiguracoesScreen({ usuario, onVoltar, onUsuarioAtualizado }) {
+export default function ConfiguracoesScreen({ usuario, onVoltar, onUsuarioAtualizado, onSenhaAlterada }) {
   const [nome, setNome] = useState(usuario?.nome || '');
   const [email, setEmail] = useState('');
   const [original, setOriginal] = useState({ nome: usuario?.nome || '', email: '' });
@@ -60,6 +61,7 @@ export default function ConfiguracoesScreen({ usuario, onVoltar, onUsuarioAtuali
   const [salvandoDados, setSalvandoDados] = useState(false);
   const [avisoDados, setAvisoDados] = useState(null);
 
+  const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -135,13 +137,8 @@ export default function ConfiguracoesScreen({ usuario, onVoltar, onUsuarioAtuali
 
     setSalvandoSenha(true);
     try {
-      await atualizarMinhaConta(usuario.id, { senha: novaSenha });
-      setNovaSenha('');
-      setConfirmarSenha('');
-      setAvisoSenha({
-        tipo: 'sucesso',
-        texto: 'Senha alterada com sucesso! Use a nova senha no próximo login.',
-      });
+      await alterarMinhaSenha({ senhaAtual, novaSenha, confirmarSenha });
+      await onSenhaAlterada();
     } catch (falha) {
       setAvisoSenha({ tipo: 'erro', texto: falha.message });
     } finally {
@@ -215,6 +212,17 @@ export default function ConfiguracoesScreen({ usuario, onVoltar, onUsuarioAtuali
             Mínimo de 8 caracteres, com letra maiúscula, minúscula, número e caractere especial.
           </Text>
 
+          <Text style={styles.rotulo}>Senha atual</Text>
+          <TextInput
+            style={styles.input}
+            value={senhaAtual}
+            onChangeText={setSenhaAtual}
+            secureTextEntry={!mostrarSenha}
+            autoCapitalize="none"
+            autoComplete="current-password"
+            accessibilityLabel="Senha atual"
+          />
+
           <Text style={styles.rotulo}>Nova senha</Text>
           <TextInput
             style={styles.input}
@@ -255,7 +263,7 @@ export default function ConfiguracoesScreen({ usuario, onVoltar, onUsuarioAtuali
           <Botao
             titulo="Alterar senha"
             carregando={salvandoSenha}
-            desativado={!novaSenha}
+            desativado={!senhaAtual || !novaSenha || !confirmarSenha}
             onPress={salvarSenha}
           />
         </View>

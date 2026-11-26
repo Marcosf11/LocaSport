@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.dto.AlterarSenhaRequest;
 import com.locasport.LocaSport.model.LogUsuario;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.model.UsuarioStatus;
@@ -8,15 +9,22 @@ import com.locasport.LocaSport.repository.LogUsuarioRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 import com.locasport.LocaSport.repository.UsuarioStatusRepository;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 @Service
 public class UsuarioService {
+
+    private static final int LIMITE_TROCA_SENHA = 5;
+    private static final int JANELA_TROCA_SENHA_MINUTOS = 15;
 
     private final UsuarioRepository usuarioRepository;
     private final LogUsuarioRepository logUsuarioRepository;
@@ -269,7 +277,11 @@ public class UsuarioService {
                     "Os dados do usuário são obrigatórios.");
         }
 
-        Usuario existente = usuarioRepository.findById(id)
+        if (dados.getSenha() != null) {
+            throw new IllegalArgumentException("Use a opção Alterar senha para atualizar sua senha.");
+        }
+
+        Usuario existente = usuarioRepository.buscarPorIdComBloqueio(id)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Usuário não encontrado."));
 
@@ -350,18 +362,83 @@ public class UsuarioService {
                     protecaoDadosService.criptografarCpf(cpfValidado));
         }
 
-        if (dados.getSenha() != null && !dados.getSenha().isBlank()) {
-
-            validarSenha(dados.getSenha());
-
-            existente.setSenha(
-                    protecaoDadosService.hashSenha(dados.getSenha()));
-        }
-
         Usuario atualizado = usuarioRepository.save(existente);
         registrarLog(atualizado, usuarioOrigem, "Atualizacao");
 
         return atualizado;
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public void alterarSenha(Jwt jwt, AlterarSenhaRequest dados) {
+        if (jwt == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+
+        final Long usuarioId;
+        try {
+            usuarioId = Long.valueOf(jwt.getSubject());
+        } catch (NumberFormatException erro) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+
+        Usuario usuario = usuarioRepository.buscarPorIdComBloqueio(usuarioId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        if (!JwtService.sessaoAtual(jwt, usuario) || usuario.getStatus() == null
+                || !"Ativo".equalsIgnoreCase(usuario.getStatus().getDescricao())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+
+        if (dados == null || dados.senhaAtual() == null || dados.senhaAtual().isBlank()
+                || dados.novaSenha() == null || dados.novaSenha().isBlank()
+                || dados.confirmarSenha() == null || dados.confirmarSenha().isBlank()) {
+            throw new IllegalArgumentException("Informe a senha atual, a nova senha e a confirmação.");
+        }
+        if (!dados.novaSenha().equals(dados.confirmarSenha())) {
+            throw new IllegalArgumentException("A confirmação não coincide com a nova senha.");
+        }
+        validarSenha(dados.novaSenha());
+        if (excedeLimiteBcrypt(dados.novaSenha())) {
+            throw new IllegalArgumentException("A nova senha deve ter até 72 bytes.");
+        }
+
+        LocalDateTime agora = LocalDateTime.now();
+        LocalDateTime fimJanela = usuario.getJanelaTrocaSenhaAte();
+        boolean janelaAtiva = fimJanela != null && fimJanela.isAfter(agora);
+        int tentativas = janelaAtiva ? usuario.getTentativasTrocaSenha() : 0;
+        if (tentativas >= LIMITE_TROCA_SENHA) {
+            throw limiteTrocaSenha();
+        }
+
+        if (excedeLimiteBcrypt(dados.senhaAtual())
+                || !protecaoDadosService.verificarSenha(dados.senhaAtual(), usuario.getSenha())) {
+            int falhas = tentativas + 1;
+            if (!janelaAtiva || falhas == LIMITE_TROCA_SENHA) {
+                fimJanela = agora.plusMinutes(JANELA_TROCA_SENHA_MINUTOS);
+            }
+            usuario.registrarTentativasTrocaSenha(falhas, fimJanela);
+            if (falhas == LIMITE_TROCA_SENHA) {
+                throw limiteTrocaSenha();
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A senha atual está incorreta.");
+        }
+
+        if (dados.senhaAtual().equals(dados.novaSenha())) {
+            throw new IllegalArgumentException("A nova senha deve ser diferente da senha atual.");
+        }
+
+        usuario.setSenha(protecaoDadosService.hashSenha(dados.novaSenha()));
+        usuario.revogarSessoes();
+        usuario.registrarTentativasTrocaSenha(0, null);
+        registrarLog(usuario, usuario, "AlteracaoSenha");
+    }
+
+    private static boolean excedeLimiteBcrypt(String senha) {
+        return senha.length() > 72 || senha.getBytes(StandardCharsets.UTF_8).length > 72;
+    }
+
+    private static ResponseStatusException limiteTrocaSenha() {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                "Limite de tentativas atingido. A troca de senha fica bloqueada por 15 minutos.");
     }
 
     @Transactional

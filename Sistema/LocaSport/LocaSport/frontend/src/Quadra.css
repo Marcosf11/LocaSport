@@ -6,8 +6,8 @@
 .tabela-quadras-container {
     width: 100%;
     max-width: 100%;
-    overflow-x: auto;
-    margin-top: 25px;
+    container-type: inline-size;
+    margin-top: 16px;
     background: #ffffff;
     border: 1px solid #e5eaf0;
     border-radius: 12px;
@@ -25,7 +25,7 @@
 }
 
 .tabela-quadras th {
-    padding: 17px 20px;
+    padding: 12px;
     text-align: left;
     color: #64748b;
     font-size: 13px;
@@ -34,7 +34,8 @@
 }
 
 .tabela-quadras td {
-    padding: 16px 20px;
+    padding: 14px 12px;
+    overflow-wrap: anywhere;
     vertical-align: middle;
     border-bottom: 1px solid #edf0f4;
     color: #334155;
@@ -49,28 +50,6 @@
     background: #fafcff;
 }
 
-/* LARGURA DAS COLUNAS */
-
-.tabela-quadras th:nth-child(1),
-.tabela-quadras td:nth-child(1) {
-    width: 25%;
-}
-
-.tabela-quadras th:nth-child(2),
-.tabela-quadras td:nth-child(2) {
-    width: 22%;
-}
-
-.tabela-quadras th:nth-child(3),
-.tabela-quadras td:nth-child(3) {
-    width: 15%;
-}
-
-.tabela-quadras th:nth-child(4),
-.tabela-quadras td:nth-child(4) {
-    width: 38%;
-}
-
 /* NOME DA QUADRA */
 
 .tabela-quadras td strong {
@@ -83,8 +62,9 @@
 
 .foto-tabela-quadra {
     display: block;
-    width: 110px;
-    height: 72px;
+    width: 64px;
+    height: 50px;
+    flex: none;
     object-fit: cover;
     border-radius: 8px;
     border: 1px solid #e5eaf0;
@@ -102,8 +82,8 @@
     align-items: center;
     padding: 6px 12px;
     border-radius: 20px;
-    background: #dcfce7;
-    color: #15803d;
+    background: #e2e8f0;
+    color: #334155;
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
@@ -143,9 +123,10 @@
 
 .pagina-quadras {
     width: 100%;
-    max-width: 1200px;
+    max-width: 1440px;
+    box-sizing: border-box;
     margin: 0 auto;
-    padding: 35px 40px;
+    padding: 18px clamp(16px, 3vw, 36px);
     color: #172b45;
 }
 
@@ -154,7 +135,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    margin-bottom: 42px;
+    margin-bottom: 20px;
 }
 
 .cabecalho-quadras h1 {
@@ -305,53 +286,6 @@
    HORÁRIOS E PREÇOS NA TABELA
 ================================= */
 
-.tabela-quadras {
-    min-width: 1150px;
-    table-layout: auto;
-}
-
-.tabela-quadras th:nth-child(1),
-.tabela-quadras td:nth-child(1) {
-    min-width: 150px;
-    width: 15%;
-}
-
-.tabela-quadras th:nth-child(2),
-.tabela-quadras td:nth-child(2) {
-    min-width: 130px;
-    width: 13%;
-}
-
-.tabela-quadras th:nth-child(3),
-.tabela-quadras td:nth-child(3) {
-    min-width: 180px;
-    width: 18%;
-}
-
-.tabela-quadras th:nth-child(4),
-.tabela-quadras td:nth-child(4) {
-    min-width: 170px;
-    width: 17%;
-}
-
-.tabela-quadras th:nth-child(5),
-.tabela-quadras td:nth-child(5) {
-    min-width: 140px;
-    width: 14%;
-}
-
-.tabela-quadras th:nth-child(6),
-.tabela-quadras td:nth-child(6) {
-    min-width: 110px;
-    width: 11%;
-}
-
-.tabela-quadras th:nth-child(7),
-.tabela-quadras td:nth-child(7) {
-    min-width: 220px;
-    width: 22%;
-}
-
 .lista-informacoes-quadra {
     display: flex;
     flex-direction: column;
@@ -409,21 +343,130 @@
 }
 
 
-/* RESPONSIVIDADE */
 
-@media (max-width: 900px) {
-    .tabela-quadras {
-        min-width: 700px;
-    }
+.comandos-quadras,
+.identificacao-quadra {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
 }
 
-@media (max-width: 600px) {
-    .pagina-quadras {
-        padding: 18px;
+.busca-quadras {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    max-width: 360px;
+    margin-bottom: 16px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.busca-quadras input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #fff;
+    color: #172b45;
+    font: inherit;
+    font-weight: 400;
+}
+
+.busca-quadras input:focus-visible {
+    outline: 2px solid #15803d;
+    outline-offset: 2px;
+}
+
+.modalidade-tabela-quadra {
+    color: #64748b;
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.status-quadra-ativa {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.tabela-quadras th:nth-child(1) { width: 23%; }
+.tabela-quadras th:nth-child(2) { width: 19%; }
+.tabela-quadras th:nth-child(3) { width: 19%; }
+.tabela-quadras th:nth-child(4) { width: 12%; }
+.tabela-quadras th:nth-child(5) { width: 11%; }
+
+.acoes-tabela-quadra button {
+    min-height: 36px;
+    text-align: left;
+    padding: 7px 9px;
+}
+
+.acoes-tabela-quadra .botao-excluir-quadra {
+    color: #b42318;
+}
+
+.acoes-tabela-quadra .botao-excluir-quadra:hover {
+    background: #fef3f2;
+    border-color: #fecdca;
+}
+
+.acoes-tabela-quadra button:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+.aviso-exclusao-quadra {
+    background: #dcfce7;
+    border-radius: 8px;
+    color: #166534;
+    padding: 10px 14px;
+}
+
+@container (max-width: 850px) {
+    .tabela-quadras,
+    .tabela-quadras tbody {
+        display: block;
     }
 
-    .foto-tabela-quadra {
-        width: 85px;
-        height: 60px;
+    .tabela-quadras thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+    }
+
+    .tabela-quadras tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        border-bottom: 1px solid #e5eaf0;
+        padding: 14px;
+    }
+
+    .tabela-quadras tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .tabela-quadras td {
+        padding: 0;
+        border: 0;
+    }
+
+    .tabela-quadras td[data-rotulo]::before {
+        content: attr(data-rotulo);
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        color: #475569;
+        margin-bottom: 4px;
+    }
+
+    .celula-identificacao-quadra,
+    .celula-acoes-quadra {
+        grid-column: 1 / -1;
     }
 }

@@ -24,6 +24,9 @@ public class QuadraStatusInitializer {
 
             criarSeNaoExistir(
                     repository, QuadraStatus.Tipo.INATIVA.getDescricao());
+
+            criarSeNaoExistir(
+                    repository, QuadraStatus.Tipo.EXCLUIDA.getDescricao());
         };
     }
 

@@ -73,3 +73,11 @@ button[type='submit']:disabled {
     display: block;
   }
 }
+
+.aviso-login {
+  color: #166534;
+  background: #dcfce7;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0 0 14px;
+}

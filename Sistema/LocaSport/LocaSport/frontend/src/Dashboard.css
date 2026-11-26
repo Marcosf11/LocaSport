@@ -55,6 +55,13 @@
   transition: background 0.2s, color 0.2s;
 }
 
+button.menu-item {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+}
+
 .menu-item:hover,
 .menu-item.ativo {
   background: #243348;

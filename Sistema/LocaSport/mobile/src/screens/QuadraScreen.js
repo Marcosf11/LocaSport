@@ -16,6 +16,9 @@ import {
 
 import { horaCurta } from '../cliente';
 import AvaliacoesQuadra from './AvaliacoesQuadra';
+import CalendarioReserva from './CalendarioReserva';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { cores } from '../tema';
 import styles from './QuadraScreen.styles';
 
 const DURACOES = [1, 2, 3, 4];
@@ -80,6 +83,7 @@ export default function QuadraScreen({
     return inicial && inicial >= hoje && dataLocalISO(inicial) === dataInicial ? inicial : hoje;
   });
 
+  const [calendarioAberto, setCalendarioAberto] = useState(false);
   const [duracaoHoras, setDuracaoHoras] = useState(1);
   const [horarios, setHorarios] = useState([]);
   const [horarioSelecionado, setHorarioSelecionado] = useState(null);
@@ -134,20 +138,6 @@ export default function QuadraScreen({
     };
   }, [quadraId, dataConsulta, duracaoHoras, dataInicial, horaInicial, tentativa]);
 
-  function alterarData(dias) {
-    setDataSelecionada((atual) => {
-      const novaData = new Date(atual);
-      novaData.setDate(novaData.getDate() + dias);
-      return novaData;
-    });
-  }
-
-  function voltarParaHoje() {
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-    setDataSelecionada(hoje);
-  }
-
   function continuarParaResumo() {
     if (!horarioSelecionado || !quadraId) {
       return;
@@ -180,7 +170,7 @@ export default function QuadraScreen({
   const hoje = new Date();
   hoje.setHours(0, 0, 0, 0);
 
-  const ehHoje = dataSelecionada.getTime() === hoje.getTime();
+
 
   return (
     <View style={styles.tela}>
@@ -243,41 +233,23 @@ export default function QuadraScreen({
 
           <Text style={styles.subtitulo}>Data da reserva</Text>
 
-          <View style={styles.navegacaoData}>
-            <Pressable
-              style={styles.botaoData}
-              onPress={() => alterarData(-1)}
-              disabled={ehHoje}
-            >
-              <Text
-                style={[
-                  styles.textoBotaoData,
-                  ehHoje && styles.textoDesabilitado,
-                ]}
-              >
-                ‹
-              </Text>
-            </Pressable>
-
-            <View style={styles.dataCentral}>
-              <Text style={styles.textoData}>
-                {formatarData(dataSelecionada)}
-              </Text>
-
-              {!ehHoje && (
-                <Pressable onPress={voltarParaHoje}>
-                  <Text style={styles.linkHoje}>Voltar para hoje</Text>
-                </Pressable>
-              )}
-            </View>
-
-            <Pressable
-              style={styles.botaoData}
-              onPress={() => alterarData(1)}
-            >
-              <Text style={styles.textoBotaoData}>›</Text>
-            </Pressable>
-          </View>
+          <Pressable style={styles.navegacaoData} accessibilityRole="button"
+            accessibilityLabel={`Escolher data da reserva, ${formatarData(dataSelecionada)}`}
+            onPress={() => setCalendarioAberto(true)}>
+            <Ionicons name="calendar-outline" size={21} color={cores.azulEscuro} />
+            <Text style={styles.textoData}>{formatarData(dataSelecionada)}</Text>
+            <Ionicons name="chevron-down" size={18} color={cores.azulEscuro} />
+          </Pressable>
+          {calendarioAberto && <CalendarioReserva selecionada={dataSelecionada} hoje={hoje}
+            onFechar={() => setCalendarioAberto(false)}
+            onSelecionar={data => {
+              if (dataLocalISO(data) !== dataConsulta) {
+                setHorarioSelecionado(null);
+                setHorarios([]);
+              }
+              setDataSelecionada(data);
+              setCalendarioAberto(false);
+            }} />}
 
           <Text style={styles.subtitulo}>Duração da partida</Text>
 

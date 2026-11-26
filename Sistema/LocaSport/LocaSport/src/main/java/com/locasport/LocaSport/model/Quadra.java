@@ -3,6 +3,8 @@ package com.locasport.LocaSport.model;
 
 import java.math.BigDecimal;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -43,6 +45,11 @@ public class Quadra {
 
     @Column(name = "percentual_taxa_reserva", precision = 5, scale = 2)
     private BigDecimal percentualTaxaReserva;
+
+    @JsonIgnore
+    public boolean isExcluida() {
+        return status != null && QuadraStatus.Tipo.EXCLUIDA.getDescricao().equalsIgnoreCase(status.getDescricao());
+    }
 
     public Quadra() {
     }

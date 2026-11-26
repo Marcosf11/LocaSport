@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -183,8 +185,7 @@ public class QuadraController {
     }
 
     @DeleteMapping("/{id}/excluir")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void excluir(
+    public ResponseEntity<ProblemDetail> excluir(
             @PathVariable Long id,
             @AuthenticationPrincipal Jwt jwt) {
 
@@ -192,8 +193,10 @@ public class QuadraController {
 
         try {
             quadraService.excluir(id, usuario);
+            return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException e) {
-            throw tratarErro(e);
+            ResponseStatusException erro = tratarErro(e);
+            return ResponseEntity.status(erro.getStatusCode()).body(erro.getBody());
         }
     }
 

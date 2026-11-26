@@ -21,15 +21,9 @@ import java.util.Map;
 import java.util.LinkedHashMap;
 
 import com.locasport.LocaSport.repository.ReservaRepository;
-import com.locasport.LocaSport.repository.DisponibilidadeRepository;
-import com.locasport.LocaSport.repository.TarifaRepository;
-import com.locasport.LocaSport.repository.BloqueioQuadraRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.locasport.LocaSport.repository.AvaliacaoRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 @Service
 public class QuadraService {
@@ -39,32 +33,19 @@ public class QuadraService {
         private final ArenaRepository arenaRepository;
         private final QuadraStatusRepository quadraStatusRepository;
         private final ReservaRepository reservaRepository;
-        private final DisponibilidadeRepository disponibilidadeRepository;
-        private final TarifaRepository tarifaRepository;
-        private final BloqueioQuadraRepository bloqueioQuadraRepository;
-        private final AvaliacaoRepository avaliacaoRepository;
-        private static final Logger LOGGER = LoggerFactory.getLogger(QuadraService.class);
 
         public QuadraService(
                         QuadraRepository quadraRepository,
                         LogQuadraRepository logQuadraRepository,
                         ArenaRepository arenaRepository,
                         QuadraStatusRepository quadraStatusRepository,
-                        ReservaRepository reservaRepository,
-                        DisponibilidadeRepository disponibilidadeRepository,
-                        TarifaRepository tarifaRepository,
-                        BloqueioQuadraRepository bloqueioQuadraRepository,
-                        AvaliacaoRepository avaliacaoRepository) {
+                        ReservaRepository reservaRepository) {
 
                 this.quadraRepository = quadraRepository;
                 this.logQuadraRepository = logQuadraRepository;
                 this.arenaRepository = arenaRepository;
                 this.quadraStatusRepository = quadraStatusRepository;
                 this.reservaRepository = reservaRepository;
-                this.disponibilidadeRepository = disponibilidadeRepository;
-                this.tarifaRepository = tarifaRepository;
-                this.bloqueioQuadraRepository = bloqueioQuadraRepository;
-                this.avaliacaoRepository = avaliacaoRepository;
         }
 
         @Transactional
@@ -103,7 +84,9 @@ public class QuadraService {
                                         .orElseThrow(() -> new IllegalArgumentException(
                                                         "Status da quadra não encontrado."));
 
-                        status.getTipo();
+                        if (QuadraStatus.Tipo.EXCLUIDA == status.getTipo()) {
+                                throw new IllegalArgumentException("Use a ação Excluir quadra para alterar para esse status.");
+                        }
                         quadra.setStatus(status);
                 }
 
@@ -125,7 +108,8 @@ public class QuadraService {
                                         "Os dados da quadra são obrigatórios.");
                 }
 
-                Quadra existente = quadraRepository.findById(id)
+                Quadra existente = quadraRepository.buscarPorIdComBloqueio(id)
+                                .filter(quadra -> !quadra.isExcluida())
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Quadra não encontrada."));
 
@@ -155,7 +139,9 @@ public class QuadraService {
                                         .orElseThrow(() -> new IllegalArgumentException(
                                                         "Status da quadra não encontrado."));
 
-                        status.getTipo();
+                        if (QuadraStatus.Tipo.EXCLUIDA == status.getTipo()) {
+                                throw new IllegalArgumentException("Use a ação Excluir quadra para alterar para esse status.");
+                        }
                         existente.setStatus(status);
                 }
 
@@ -205,7 +191,8 @@ public class QuadraService {
 
                 validarAdministrador(usuario);
 
-                Quadra quadra = quadraRepository.findById(id)
+                Quadra quadra = quadraRepository.buscarPorIdComBloqueio(id)
+                                .filter(item -> !item.isExcluida())
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Quadra não encontrada."));
 
@@ -234,7 +221,7 @@ public class QuadraService {
 
                 buscarArenaDoAdministrador(arenaId, usuario);
 
-                return quadraRepository.findByArenaId(arenaId);
+                return quadraRepository.listarVisiveisPorArena(arenaId);
         }
 
         @Transactional(readOnly = true)
@@ -243,6 +230,7 @@ public class QuadraService {
                 validarAdministrador(usuario);
 
                 Quadra quadra = quadraRepository.findById(id)
+                                .filter(item -> !item.isExcluida())
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Quadra não encontrada."));
 
@@ -340,57 +328,24 @@ public class QuadraService {
 
         @Transactional
         public void excluir(Long id, Usuario usuario) {
-
                 validarAdministrador(usuario);
 
-                Quadra quadra = quadraRepository.findById(id)
-                                .orElseThrow(() -> new IllegalArgumentException(
-                                                "Quadra não encontrada."));
-
+                Quadra quadra = quadraRepository.buscarPorIdComBloqueio(id)
+                                .orElseThrow(() -> new IllegalArgumentException("Quadra não encontrada."));
                 validarProprietario(quadra, usuario);
 
-                Long quadraId = quadra.getId();
-                String descricaoQuadra = quadra.getDescricao();
-
-                // Preservar reservas e seu histórico
-                if (reservaRepository.existsByQuadraId(quadraId)) {
-                        throw new IllegalArgumentException(
-                                        "Não é possível excluir esta quadra porque existem "
-                                                        + "reservas vinculadas. A quadra não será removida.");
+                if (quadra.isExcluida()) {
+                        return;
                 }
 
-                // Preservar os registros antigos de auditoria
-                List<LogQuadra> logs = logQuadraRepository.findByQuadra_Id(quadraId);
-
-                for (LogQuadra log : logs) {
-                        log.setQuadraId(quadraId);
-                        log.setDescricaoQuadra(descricaoQuadra);
-                        log.setQuadra(null);
+                LocalDateTime agora = LocalDateTime.now();
+                if (reservaRepository.existeReservaEmAberto(id, agora.toLocalDate(), agora.toLocalTime())) {
+                        throw new IllegalArgumentException("A quadra tem reservas em aberto e não pode ser excluída.");
                 }
 
-                logQuadraRepository.saveAll(logs);
-                logQuadraRepository.flush();
-
-                // Registrar a exclusão
-                LogQuadra logExclusao = new LogQuadra();
-                logExclusao.setAcao("Exclusao");
-                logExclusao.setData_hora(LocalDateTime.now());
-                logExclusao.setUsuario(usuario);
-                logExclusao.setQuadra(null);
-                logExclusao.setQuadraId(quadraId);
-                logExclusao.setDescricaoQuadra(descricaoQuadra);
-
-                logQuadraRepository.save(logExclusao);
-                logQuadraRepository.flush();
-
-                // Excluir configurações vinculadas
-                disponibilidadeRepository.excluirPorQuadraId(quadraId);
-                tarifaRepository.deleteByQuadraId(quadraId);
-                bloqueioQuadraRepository.deleteByQuadraId(quadraId);
-
-                // Excluir definitivamente
-                quadraRepository.delete(quadra);
-                quadraRepository.flush();
+                quadra.setStatus(buscarStatus(QuadraStatus.Tipo.EXCLUIDA));
+                quadraRepository.save(quadra);
+                registrarLog(quadra, usuario, "Exclusao");
         }
 
         private void registrarLog(

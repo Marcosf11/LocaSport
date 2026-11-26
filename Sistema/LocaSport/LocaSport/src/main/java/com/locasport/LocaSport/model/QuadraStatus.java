@@ -11,7 +11,8 @@ public class QuadraStatus {
     public enum Tipo {
         ATIVA("Ativa"),
         INTERDITADA("Interditada"),
-        INATIVA("Inativa");
+        INATIVA("Inativa"),
+        EXCLUIDA("Excluída");
 
         private final String descricao;
 
