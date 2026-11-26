@@ -1,0 +1,64 @@
+.legenda-agenda,
+.dia-agenda ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.legenda-agenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.legenda-agenda li {
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.grade-agenda {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    gap: 8px;
+    align-items: start;
+}
+
+.dia-agenda {
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    overflow-wrap: anywhere;
+}
+
+.dia-agenda h2 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    text-transform: capitalize;
+}
+
+.dia-agenda p {
+    font-size: 13px;
+    color: #475569;
+}
+
+.dia-agenda ul {
+    display: grid;
+    gap: 6px;
+}
+
+.dia-agenda li {
+    display: grid;
+    gap: 3px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+.agenda-livre { color: #166534; background: #dcfce7; }
+.agenda-reservado { color: #1e3a8a; background: #dbeafe; }
+.agenda-bloqueado { color: #9a3412; background: #ffedd5; }

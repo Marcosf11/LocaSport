@@ -31,6 +31,16 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
     List<Quadra> listarVisiveisPorArena(@Param("arenaId") Long arenaId);
 
     @Query("""
+            SELECT q FROM Quadra q
+            JOIN FETCH q.arena a
+            LEFT JOIN FETCH q.status s
+            WHERE a.administrador.id = :administradorId
+              AND (s.descricao IS NULL OR LOWER(s.descricao) <> 'excluída')
+            ORDER BY a.nome, a.id, q.descricao, q.id
+            """)
+    List<Quadra> listarParaAgenda(@Param("administradorId") Long administradorId);
+
+    @Query("""
             SELECT COUNT(q)
             FROM Quadra q
             WHERE q.arena.administrador.id = :administradorId

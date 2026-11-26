@@ -23,14 +23,17 @@ public class ClienteMobileController {
     private final FavoritoRepository favoritos;
     private final ReservaRepository reservas;
     private final AvaliacaoRepository avaliacoes;
+    private final PagamentoRepository pagamentos;
 
     public ClienteMobileController(UsuarioRepository usuarios, QuadraRepository quadras,
-            FavoritoRepository favoritos, ReservaRepository reservas, AvaliacaoRepository avaliacoes) {
+            FavoritoRepository favoritos, ReservaRepository reservas, AvaliacaoRepository avaliacoes,
+            PagamentoRepository pagamentos) {
         this.usuarios = usuarios;
         this.quadras = quadras;
         this.favoritos = favoritos;
         this.reservas = reservas;
         this.avaliacoes = avaliacoes;
+        this.pagamentos = pagamentos;
     }
 
     @GetMapping("/favoritos")
@@ -68,10 +71,11 @@ public class ClienteMobileController {
     public List<MinhaReserva> reservas(@AuthenticationPrincipal Jwt jwt) {
         Long id = cliente(jwt).getId();
         LocalDateTime agora = LocalDateTime.now();
+        var reservasComPix = pagamentos.listarReservasComPixPendente(id, agora);
         return reservas.minhasReservas(id).stream().map(r -> new MinhaReserva(
                 r.getId(), r.getQuadra().getId(), r.getQuadra().getDescricao(),
                 r.getQuadra().getArena().getNome(), r.getData(), r.getHora_Inicio(), r.getHora_Fim(),
-                r.getStatus() == null ? null : r.getStatus().getDescricao(), r.isStatus_Pagamento(), podeAvaliar(r, agora))).toList();
+                r.getStatus() == null ? null : r.getStatus().getDescricao(), r.isStatus_Pagamento(), podeAvaliar(r, agora), reservasComPix.contains(r.getId()))).toList();
     }
 
     @GetMapping("/quadras/{quadraId}/avaliacoes")
@@ -138,7 +142,7 @@ public class ClienteMobileController {
     }
 
     public record MinhaReserva(Long id, Long quadraId, String quadra, String arena, LocalDate data,
-            LocalTime inicio, LocalTime fim, String status, boolean taxaPaga, boolean podeAvaliar) {}
+            LocalTime inicio, LocalTime fim, String status, boolean taxaPaga, boolean podeAvaliar, boolean pixDisponivel) {}
     public record AvaliacaoPublica(Long id, double nota, String comentario, LocalDate data) {}
     public record Avaliar(Integer nota, String comentario) {}
 }

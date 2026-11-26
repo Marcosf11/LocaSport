@@ -588,7 +588,7 @@ public class ReservaService {
 
         public List<ReservaPainelResponse> listarNoPeriodo(
                         Long administradorId, LocalDate inicio, LocalDate fim) {
-                return reservaRepository.listarNoPeriodo(administradorId, inicio, fim);
+                return reservaRepository.listarNoPeriodo(administradorId, inicio, fim, null);
         }
 
         public List<Reserva> buscarProximasReservas(

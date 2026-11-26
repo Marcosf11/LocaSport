@@ -21,7 +21,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
 
   @Query("""
       SELECT new com.locasport.LocaSport.dto.ReservaPainelResponse(
-        r.id, r.data, r.Hora_Inicio, r.Hora_Fim, a.nome, q.descricao,
+        r.id, r.data, r.Hora_Inicio, r.Hora_Fim, a.id, a.nome, q.id, q.descricao,
         cliente.nome, rs.descricao, r.valor, r.Status_Pagamento
       )
       FROM Reserva r
@@ -30,12 +30,14 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       LEFT JOIN r.usuario cliente
       LEFT JOIN r.status rs
       WHERE a.administrador.id = :administradorId AND r.data BETWEEN :inicio AND :fim
+        AND (:quadraId IS NULL OR q.id = :quadraId)
       ORDER BY r.data, r.Hora_Inicio, r.id
       """)
   List<ReservaPainelResponse> listarNoPeriodo(
       @Param("administradorId") Long administradorId,
       @Param("inicio") LocalDate inicio,
-      @Param("fim") LocalDate fim);
+      @Param("fim") LocalDate fim,
+      @Param("quadraId") Long quadraId);
 
   @Query("""
       SELECT COUNT(r) > 0

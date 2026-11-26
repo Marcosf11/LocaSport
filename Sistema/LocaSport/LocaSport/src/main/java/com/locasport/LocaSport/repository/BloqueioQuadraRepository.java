@@ -18,6 +18,8 @@ public interface BloqueioQuadraRepository
             Long quadraId
     );
 
+    List<BloqueioQuadra> findByQuadraIdAndFlAtivoTrueAndDataBetween(Long quadraId, LocalDate inicio, LocalDate fim);
+
     @Query("""
         SELECT COUNT(b) > 0
         FROM BloqueioQuadra b

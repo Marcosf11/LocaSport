@@ -23,6 +23,27 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
 
     Optional<Pagamento> findFirstByReserva_Id(Long reservaId);
 
+    Optional<Pagamento> findFirstByReserva_IdAndReserva_Usuario_IdAndMetodoPagamentoIgnoreCaseOrderByIdDesc(
+            Long reservaId, Long usuarioId, String metodoPagamento);
+
+    @Query("""
+            SELECT p.reserva.id FROM Pagamento p
+            WHERE p.reserva.usuario.id = :usuarioId
+              AND LOWER(p.metodoPagamento) = 'pix'
+              AND LOWER(p.status.descricao) = 'pendente'
+              AND LOWER(p.reserva.status.descricao) = 'pendente'
+              AND p.reserva.dataExpiracao > :agora
+              AND (p.dataExpiracao IS NULL OR p.dataExpiracao > :agora)
+              AND p.qrCodePix IS NOT NULL AND p.qrCodePix <> ''
+              AND p.id = (
+                  SELECT MAX(ultimo.id) FROM Pagamento ultimo
+                  WHERE ultimo.reserva = p.reserva AND LOWER(ultimo.metodoPagamento) = 'pix'
+              )
+            """)
+    java.util.Set<Long> listarReservasComPixPendente(
+            @Param("usuarioId") Long usuarioId,
+            @Param("agora") LocalDateTime agora);
+
     @Query("""
             SELECT p
             FROM Pagamento p

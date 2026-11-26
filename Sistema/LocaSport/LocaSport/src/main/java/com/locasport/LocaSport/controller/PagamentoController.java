@@ -17,6 +17,10 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import org.springframework.transaction.annotation.Transactional;
 
 @RestController
 @RequestMapping("/api/pagamentos")
@@ -100,6 +104,38 @@ public class PagamentoController {
                     e.getMessage());
         }
     }
+
+    @GetMapping("/reservas/{reservaId}/pix")
+    @Transactional(readOnly = true)
+    public PixDaReserva consultarPix(@PathVariable Long reservaId, @AuthenticationPrincipal Jwt jwt) {
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        if (!"Cliente".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+
+        Pagamento pix = pagamentoRepository
+                .findFirstByReserva_IdAndReserva_Usuario_IdAndMetodoPagamentoIgnoreCaseOrderByIdDesc(
+                        reservaId, usuario.getId(), "PIX")
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pix da reserva não encontrado."));
+        Reserva reserva = pix.getReserva();
+        String statusReserva = reserva.getStatus() == null ? null : reserva.getStatus().getDescricao();
+        String statusPix = pix.getStatus() == null ? null : pix.getStatus().getDescricao();
+        LocalDateTime prazo = reserva.getDataExpiracao();
+        if (prazo != null && pix.getDataExpiracao() != null && pix.getDataExpiracao().isBefore(prazo)) {
+            prazo = pix.getDataExpiracao();
+        }
+
+        long restante = prazo == null ? 0 : Math.max(0, Duration.between(LocalDateTime.now(), prazo).toMillis());
+        boolean pendente = "Pendente".equalsIgnoreCase(statusPix) && "Pendente".equalsIgnoreCase(statusReserva)
+                && restante > 0;
+        return new PixDaReserva(statusReserva, statusPix, restante,
+                "Pendente".equalsIgnoreCase(statusPix) ? pix.getMercadoPagoOrderId() : null,
+                pendente ? pix.getQrCodePix() : null,
+                pendente ? pix.getQrCodeBase64() : null, pix.getValorTaxa());
+    }
+
+    public record PixDaReserva(String statusReserva, String statusPix, long restanteMs, String orderId,
+            String codigoPix, String qrCodeBase64, BigDecimal valorTaxa) {}
 
     @PostMapping("/mercado-pago/{orderId}/processar")
     public Pagamento processarOrderMercadoPago(

@@ -5,6 +5,7 @@ import Arena from './Arena'
 import Relatorios from './Relatorios'
 import Configuracoes from './Configuracoes'
 import ReservasPainel from './ReservasPainel'
+import AgendaPainel from './AgendaPainel'
 
 function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
   const [paginaAtual, setPaginaAtual] = useState('dashboard')
@@ -316,8 +317,11 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
 
       <main className="conteudo-dashboard">
 
-        {paginaAtual === 'agenda' || paginaAtual === 'reservas' ? (
-          <ReservasPainel key={paginaAtual} url={url} agenda={paginaAtual === 'agenda'} />
+        {paginaAtual === 'agenda' ? (
+          <AgendaPainel url={url} />
+
+        ) : paginaAtual === 'reservas' ? (
+          <ReservasPainel url={url} />
 
         ) : paginaAtual === 'quadras' ? (
           <Arena acaoInicial="quadras" />

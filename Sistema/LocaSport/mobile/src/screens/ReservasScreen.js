@@ -5,6 +5,7 @@ import { dataBrasileira, horaCurta, normalizar, useConsulta } from '../cliente';
 import { cores } from '../tema';
 import { Acao, Cabecalho, Estado } from './Cliente';
 import styles from './Cliente.styles';
+import PixReservaModal from './PixReservaModal';
 
 const consultar = () => requisicaoAutenticada('/api/cliente/reservas', 'GET');
 const estilosStatus = {
@@ -14,6 +15,7 @@ const estilosStatus = {
 
 export default function ReservasScreen() {
   const { dados, carregando, erro, carregar } = useConsulta(consultar);
+  const [reservaPix, setReservaPix] = useState(null);
   const [avaliando, setAvaliando] = useState(null);
   const [nota, setNota] = useState(0);
   const [comentario, setComentario] = useState('');
@@ -41,6 +43,10 @@ export default function ReservasScreen() {
 
   return <View style={styles.fundo}>
     <Cabecalho titulo="Minhas reservas" />
+    {reservaPix && <PixReservaModal reserva={reservaPix} onFechar={() => {
+      setReservaPix(null);
+      carregar();
+    }} />}
     <FlatList data={erro ? [] : dados} keyExtractor={r => String(r.id)}
       contentContainerStyle={styles.conteudo} onRefresh={carregar} refreshing={carregando && dados.length > 0}
       keyboardShouldPersistTaps="handled"
@@ -54,6 +60,8 @@ export default function ReservasScreen() {
         <Text style={styles.secundario}>{item.arena}</Text>
         <Text style={styles.texto}>{dataBrasileira(item.data)} · {horaCurta(item.inicio)}–{horaCurta(item.fim)}</Text>
         {item.taxaPaga && <Text style={styles.secundario}>Taxa de reserva paga</Text>}
+        {item.pixDisponivel && <Acao titulo="Retomar Pix" icone="qr-code-outline" destaque
+          onPress={() => setReservaPix(item)} />}
         {item.podeAvaliar && avaliando !== item.id && <Acao titulo="Avaliar quadra" icone="star-outline"
           disabled={enviando} onPress={() => {
             setAvaliando(item.id); setNota(0); setComentario(''); setErroEnvio(''); setSucesso('');

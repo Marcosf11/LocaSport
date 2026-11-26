@@ -20,6 +20,7 @@ import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.AvaliacaoRepository;
 import com.locasport.LocaSport.repository.FavoritoRepository;
 import com.locasport.LocaSport.repository.QuadraRepository;
+import com.locasport.LocaSport.repository.PagamentoRepository;
 import com.locasport.LocaSport.repository.ReservaRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class ClienteMobileControllerTest {
     private final ReservaRepository reservas = mock(ReservaRepository.class);
     private final AvaliacaoRepository avaliacoes = mock(AvaliacaoRepository.class);
     private final ClienteMobileController controller =
-            new ClienteMobileController(usuarios, quadras, favoritos, reservas, avaliacoes);
+            new ClienteMobileController(usuarios, quadras, favoritos, reservas, avaliacoes, mock(PagamentoRepository.class));
     private final Jwt jwt = Jwt.withTokenValue("teste")
             .header("alg", "HS256").subject("1").build();
 

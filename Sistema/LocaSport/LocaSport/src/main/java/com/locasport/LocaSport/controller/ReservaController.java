@@ -6,6 +6,8 @@ import java.time.LocalTime;
 import java.util.List;
 
 import com.locasport.LocaSport.Service.ReservaService;
+import com.locasport.LocaSport.Service.AgendaPainelService;
+import com.locasport.LocaSport.dto.AgendaPainelResponse;
 import com.locasport.LocaSport.dto.ReservaPainelResponse;
 import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Usuario;
@@ -24,13 +26,16 @@ public class ReservaController {
 
     private final ReservaService reservaService;
     private final UsuarioRepository usuarioRepository;
+    private final AgendaPainelService agendaPainelService;
 
     public ReservaController(
             ReservaService reservaService,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            AgendaPainelService agendaPainelService) {
 
         this.reservaService = reservaService;
         this.usuarioRepository = usuarioRepository;
+        this.agendaPainelService = agendaPainelService;
     }
 
     @PostMapping
@@ -149,6 +154,21 @@ public class ReservaController {
 
         return reservaService.contarReservasPorDiaNaSemana(
                 usuario.getId());
+    }
+
+    @GetMapping("/painel/agenda")
+    public AgendaPainelResponse consultarAgenda(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam(required = false) Long quadraId,
+            @AuthenticationPrincipal Jwt jwt) {
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (inicio.isAfter(LocalDate.MAX.minusDays(7))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe uma semana válida.");
+        }
+        return agendaPainelService.consultar(usuario.getId(), inicio, quadraId);
     }
 
     @GetMapping("/painel")
