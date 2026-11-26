@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import com.locasport.LocaSport.config.HorarioLocaSport;
 import java.util.Optional;
 
 import com.locasport.LocaSport.model.*;
@@ -225,6 +228,7 @@ void deveCriarPagamentoPixComSucesso() {
         "payments", List.of(
             Map.of(
                 "id", "PAYMENT-TESTE-456",
+                "date_of_expiration", "2026-11-26T14:09:00-04:00",
                 "payment_method", Map.of(
                     "qr_code", "PIX-COPIA-COLA-TESTE",
                     "qr_code_base64", "BASE64-TESTE"
@@ -259,6 +263,7 @@ when(mercadoPagoService.criarOrderPix(
     assertEquals("PAYMENT-TESTE-456", resultado.getMercadoPagoPaymentId());
     assertEquals("PIX-COPIA-COLA-TESTE", resultado.getQrCodePix());
     assertEquals("BASE64-TESTE", resultado.getQrCodeBase64());
+    assertEquals(LocalDateTime.parse("2026-11-26T18:09:00"), resultado.getDataExpiracao());
 
     assertEquals("Pendente", resultado.getStatus().getDescricao());
     assertEquals("PIX", resultado.getMetodoPagamento());
@@ -292,7 +297,9 @@ void deveConfirmarReservaSemTaxaSemCriarPagamento() {
     ReservaStatus statusConfirmada = new ReservaStatus();
     statusConfirmada.setDescricao("Confirmada");
 
-    when(reservaRepository.findById(10L))
+    reserva.setData(HorarioLocaSport.hoje().plusDays(1));
+    reserva.setHora_Inicio(LocalTime.of(15, 0));
+    when(reservaRepository.buscarPorIdComBloqueio(10L))
             .thenReturn(Optional.of(reserva));
 
     when(reservaStatusRepository.findByDescricaoIgnoreCase("Confirmada"))
@@ -309,7 +316,8 @@ void deveConfirmarReservaSemTaxaSemCriarPagamento() {
     verify(reservaRepository).save(reserva);
     verify(logReservaRepository).save(any(LogReserva.class));
     verifyNoInteractions(mercadoPagoService);
-    verifyNoInteractions(pagamentoRepository);
+    verify(pagamentoRepository).existsByReserva_Id(10L);
+    verifyNoMoreInteractions(pagamentoRepository);
 }
 
 
@@ -351,7 +359,10 @@ void deveCalcularTaxaEArredondarValoresCorretamente() {
             });
 
     Map<String, Object> respostaPix = Map.of(
-            "id", "ORDER-TESTE-ARREDONDAMENTO"
+            "id", "ORDER-TESTE-ARREDONDAMENTO",
+            "transactions", Map.of("payments", List.of(Map.of(
+                    "id", "PAYMENT-TESTE-ARREDONDAMENTO",
+                    "payment_method", Map.of("qr_code", "PIX-TESTE-ARREDONDAMENTO"))))
     );
 
     when(mercadoPagoService.criarOrderPix(

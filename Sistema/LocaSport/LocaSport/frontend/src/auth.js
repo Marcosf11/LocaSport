@@ -195,6 +195,13 @@ export function atualizarMinhaConta(id, dados) {
   })
 }
 
+export function cadastrarAdministrador(dados) {
+  return requisicaoConta('/api/usuarios/administrador', {
+    method: 'POST',
+    body: JSON.stringify(dados)
+  })
+}
+
 export function alterarMinhaSenha(dados) {
   return requisicaoConta('/auth/senha', {
     method: 'PUT',

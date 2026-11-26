@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalDate;
+import com.locasport.LocaSport.config.HorarioLocaSport;
 import java.time.LocalTime;
 import java.util.Optional;
 
@@ -111,7 +111,7 @@ class ClienteMobileControllerTest {
         reserva.setUsuario(cliente);
         reserva.setQuadra(quadra);
         reserva.setStatus(status);
-        reserva.setData(LocalDate.now().minusDays(1));
+        reserva.setData(HorarioLocaSport.hoje().minusDays(1));
         reserva.setHora_Fim(LocalTime.NOON);
         return reserva;
     }

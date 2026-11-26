@@ -1,5 +1,7 @@
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.Service.JwtService;
 import com.locasport.LocaSport.Service.UsuarioService;
 import com.locasport.LocaSport.dto.AlterarSenhaRequest;
@@ -86,8 +88,9 @@ public class AuthController {
                                                 HttpStatus.UNAUTHORIZED,
                                                 "CPF ou senha inválidos."));
 
+                LocalDateTime agora = HorarioLocaSport.agoraUtc();
                 if (usuario.getBloqueadoAte() != null) {
-                        if (usuario.getBloqueadoAte().isAfter(LocalDateTime.now())) {
+                        if (usuario.getBloqueadoAte().isAfter(agora)) {
                                 throw new ResponseStatusException(HttpStatus.LOCKED,
                                                 "Tentativas excedidas. Tente novamente mais tarde.");
                         }
@@ -104,7 +107,7 @@ public class AuthController {
                         if (usuario.getTentativasLogin() >= LIMITE_TENTATIVAS) {
 
                                 usuario.setBloqueadoAte(
-                                                LocalDateTime.now().plusMinutes(TEMPO_BLOQUEIO_MINUTOS));
+                                                agora.plusMinutes(TEMPO_BLOQUEIO_MINUTOS));
 
                                 usuarioRepository.save(usuario);
 

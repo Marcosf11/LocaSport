@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.Service.OrcamentoPagamentoService;
 import com.locasport.LocaSport.Service.PagamentoService;
 import com.locasport.LocaSport.model.Pagamento;
@@ -121,11 +123,13 @@ public class PagamentoController {
         String statusReserva = reserva.getStatus() == null ? null : reserva.getStatus().getDescricao();
         String statusPix = pix.getStatus() == null ? null : pix.getStatus().getDescricao();
         LocalDateTime prazo = reserva.getDataExpiracao();
-        if (prazo != null && pix.getDataExpiracao() != null && pix.getDataExpiracao().isBefore(prazo)) {
-            prazo = pix.getDataExpiracao();
+        LocalDateTime prazoPix = pix.getDataExpiracao();
+        if (prazoPix != null && (pix.getDataCriacao() == null || !prazoPix.isBefore(pix.getDataCriacao()))
+                && (prazo == null || prazoPix.isBefore(prazo))) {
+            prazo = prazoPix;
         }
 
-        long restante = prazo == null ? 0 : Math.max(0, Duration.between(LocalDateTime.now(), prazo).toMillis());
+        long restante = prazo == null ? 0 : Math.max(0, Duration.between(HorarioLocaSport.agoraUtc(), prazo).toMillis());
         boolean pendente = "Pendente".equalsIgnoreCase(statusPix) && "Pendente".equalsIgnoreCase(statusReserva)
                 && restante > 0;
         return new PixDaReserva(statusReserva, statusPix, restante,

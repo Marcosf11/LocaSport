@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.model.Arena;
 import com.locasport.LocaSport.model.LogQuadra;
 import com.locasport.LocaSport.model.Quadra;
@@ -15,8 +17,6 @@ import com.locasport.LocaSport.dto.QuadraClienteResponse;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.Map;
 import java.util.LinkedHashMap;
 
@@ -303,15 +303,14 @@ public class QuadraService {
         @Transactional(readOnly = true)
         public Map<String, Long> obterSituacaoQuadras(Long administradorId) {
 
-                LocalDate hoje = LocalDate.now();
-                LocalTime horaAtual = LocalTime.now();
+                LocalDateTime agora = HorarioLocaSport.agoraLocal();
 
                 long ativas = quadraRepository.contarQuadrasAtivas(administradorId);
 
                 long ocupadas = quadraRepository.contarQuadrasOcupadas(
                                 administradorId,
-                                hoje,
-                                horaAtual);
+                                agora.toLocalDate(),
+                                agora.toLocalTime());
 
                 long bloqueadas = quadraRepository.contarQuadrasBloqueadas(administradorId);
 
@@ -338,7 +337,7 @@ public class QuadraService {
                         return;
                 }
 
-                LocalDateTime agora = LocalDateTime.now();
+                LocalDateTime agora = HorarioLocaSport.agoraLocal();
                 if (reservaRepository.existeReservaEmAberto(id, agora.toLocalDate(), agora.toLocalTime())) {
                         throw new IllegalArgumentException("A quadra tem reservas em aberto e não pode ser excluída.");
                 }
@@ -354,7 +353,7 @@ public class QuadraService {
                 LogQuadra log = new LogQuadra();
 
                 log.setAcao(acao);
-                log.setData_hora(LocalDateTime.now());
+                log.setData_hora(HorarioLocaSport.agoraUtc());
                 log.setUsuario(usuario);
                 log.setQuadra(quadra);
                 log.setQuadraId(quadra.getId());

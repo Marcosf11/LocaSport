@@ -1,5 +1,8 @@
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+import java.time.Instant;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -70,8 +73,9 @@ public class ClienteMobileController {
     @Transactional(readOnly = true)
     public List<MinhaReserva> reservas(@AuthenticationPrincipal Jwt jwt) {
         Long id = cliente(jwt).getId();
-        LocalDateTime agora = LocalDateTime.now();
-        var reservasComPix = pagamentos.listarReservasComPixPendente(id, agora);
+        Instant instante = Instant.now();
+        LocalDateTime agora = HorarioLocaSport.emHorarioLocal(instante);
+        var reservasComPix = pagamentos.listarReservasComPixPendente(id, HorarioLocaSport.emUtc(instante));
         return reservas.minhasReservas(id).stream().map(r -> new MinhaReserva(
                 r.getId(), r.getQuadra().getId(), r.getQuadra().getDescricao(),
                 r.getQuadra().getArena().getNome(), r.getData(), r.getHora_Inicio(), r.getHora_Fim(),
@@ -99,7 +103,8 @@ public class ClienteMobileController {
         Reserva reserva = reservas.buscarPorIdComBloqueio(reservaId)
                 .filter(r -> r.getUsuario() != null && cliente.getId().equals(r.getUsuario().getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reserva não encontrada."));
-        if (!podeAvaliar(reserva, LocalDateTime.now())) {
+        LocalDateTime agora = HorarioLocaSport.agoraLocal();
+        if (!podeAvaliar(reserva, agora)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A avaliação fica disponível após o fim da reserva confirmada.");
         }
         Quadra quadra = quadraBloqueada(reserva.getQuadra().getId());
@@ -109,7 +114,7 @@ public class ClienteMobileController {
         avaliacao.setQuadra(quadra);
         avaliacao.setNota(dados.nota());
         avaliacao.setComentario(dados.comentario());
-        avaliacao.setData(LocalDate.now());
+        avaliacao.setData(agora.toLocalDate());
         avaliacoes.save(avaliacao);
     }
 

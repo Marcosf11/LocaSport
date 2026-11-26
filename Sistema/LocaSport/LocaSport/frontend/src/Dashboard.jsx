@@ -4,6 +4,7 @@ import './Dashboard.css'
 import Arena from './Arena'
 import Relatorios from './Relatorios'
 import Configuracoes from './Configuracoes'
+import CadastroAdministrador from './CadastroAdministrador'
 import ReservasPainel from './ReservasPainel'
 import AgendaPainel from './AgendaPainel'
 
@@ -300,7 +301,7 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
           </a>
 
           <a
-            className={`menu-item ${paginaAtual === 'configuracoes' ? 'ativo' : ''}`}
+            className={`menu-item ${['configuracoes', 'cadastroAdministrador'].includes(paginaAtual) ? 'ativo' : ''}`}
             onClick={() => setPaginaAtual('configuracoes')}
           >
             Configurações
@@ -332,11 +333,15 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
         ) : paginaAtual === 'relatorios' ? (
           <Relatorios />
 
+        ) : paginaAtual === 'cadastroAdministrador' ? (
+          <CadastroAdministrador onVoltar={() => setPaginaAtual('configuracoes')} />
+
         ) : paginaAtual === 'configuracoes' ? (
           <Configuracoes
             usuario={usuario}
             onUsuarioAtualizado={onUsuarioAtualizado}
             onSenhaAlterada={() => onSair('senhaAlterada')}
+            onCadastrarAdministrador={() => setPaginaAtual('cadastroAdministrador')}
           />
 
         ) : (

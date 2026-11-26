@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.model.Disponibilidade;
 import com.locasport.LocaSport.model.LogDisponibilidade;
 import com.locasport.LocaSport.model.Quadra;
@@ -11,7 +13,6 @@ import com.locasport.LocaSport.repository.LogDisponibilidadeRepository;
 import com.locasport.LocaSport.repository.QuadraRepository;
 
 import java.time.DayOfWeek;
-import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -236,7 +237,7 @@ public class DisponibilidadeService {
 
         LogDisponibilidade log = new LogDisponibilidade();
         log.setAcao(acao);
-        log.setData_hora(LocalDateTime.now());
+        log.setData_hora(HorarioLocaSport.agoraUtc());
         log.setUsuario(usuario);
         log.setDisponibilidade(disponibilidade);
 

@@ -33,7 +33,7 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
               AND LOWER(p.status.descricao) = 'pendente'
               AND LOWER(p.reserva.status.descricao) = 'pendente'
               AND p.reserva.dataExpiracao > :agora
-              AND (p.dataExpiracao IS NULL OR p.dataExpiracao > :agora)
+              AND (p.dataExpiracao IS NULL OR p.dataExpiracao < p.dataCriacao OR p.dataExpiracao > :agora)
               AND p.qrCodePix IS NOT NULL AND p.qrCodePix <> ''
               AND p.id = (
                   SELECT MAX(ultimo.id) FROM Pagamento ultimo
@@ -49,7 +49,8 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
             FROM Pagamento p
             WHERE LOWER(p.status.descricao) = 'pendente'
               AND (
-                  (p.dataExpiracao IS NOT NULL AND p.dataExpiracao <= :agora)
+                  (p.dataExpiracao IS NOT NULL AND p.dataExpiracao <= :agora
+                      AND (p.dataCriacao IS NULL OR p.dataExpiracao >= p.dataCriacao))
                   OR
                   (p.reserva.dataExpiracao IS NOT NULL
                       AND p.reserva.dataExpiracao <= :agora)

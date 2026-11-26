@@ -16,7 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
+import com.locasport.LocaSport.config.HorarioLocaSport;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -67,7 +67,7 @@ class UsuarioSenhaTest {
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, assertThrows(ResponseStatusException.class,
                 () -> service.alterarSenha(token(0L), new AlterarSenhaRequest(ATUAL, NOVA, NOVA))).getStatusCode());
 
-        conta.registrarTentativasTrocaSenha(5, LocalDateTime.now().minusMinutes(1));
+        conta.registrarTentativasTrocaSenha(5, HorarioLocaSport.agoraUtc().minusMinutes(1));
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                 () -> service.alterarSenha(token(0L), new AlterarSenhaRequest("incorreta", NOVA, NOVA))).getStatusCode());
         assertEquals(1, conta.getTentativasTrocaSenha());

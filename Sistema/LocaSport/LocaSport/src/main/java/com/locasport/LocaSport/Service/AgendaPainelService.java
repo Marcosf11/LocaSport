@@ -1,5 +1,6 @@
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
 import com.locasport.LocaSport.dto.AgendaPainelResponse;
 import com.locasport.LocaSport.dto.AgendaPainelResponse.Dia;
 import com.locasport.LocaSport.dto.AgendaPainelResponse.Evento;
@@ -64,7 +65,7 @@ public class AgendaPainelService {
 
         boolean aceitaReservas = quadra.getStatus() != null && "Ativa".equalsIgnoreCase(quadra.getStatus().getDescricao())
                 && quadra.getArena().getStatus() != null && "Ativa".equalsIgnoreCase(quadra.getArena().getStatus().getDescricao());
-        LocalDate hoje = LocalDate.now();
+        LocalDate hoje = HorarioLocaSport.hoje();
         List<Dia> dias = inicio.datesUntil(fim.plusDays(1)).map(data -> {
             List<Evento> eventos = eventosPorDia.computeIfAbsent(data, chave -> new ArrayList<>());
             if (aceitaReservas && !data.isBefore(hoje)) {

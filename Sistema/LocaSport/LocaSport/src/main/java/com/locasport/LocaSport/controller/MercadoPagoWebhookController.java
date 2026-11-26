@@ -1,5 +1,7 @@
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.Service.PagamentoService;
 import com.locasport.LocaSport.model.NotificacaoMercadoPago;
 import com.locasport.LocaSport.repository.NotificacaoMercadoPagoRepository;
@@ -19,7 +21,6 @@ import javax.crypto.spec.SecretKeySpec;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -191,7 +192,7 @@ public class MercadoPagoWebhookController {
         registro.setNotificacaoId(notificacaoId);
         registro.setOrderId(orderId);
         registro.setTipo(tipo);
-        registro.setRecebidaEm(LocalDateTime.now());
+        registro.setRecebidaEm(HorarioLocaSport.agoraUtc());
 
         try {
             notificacaoRepository.saveAndFlush(registro);

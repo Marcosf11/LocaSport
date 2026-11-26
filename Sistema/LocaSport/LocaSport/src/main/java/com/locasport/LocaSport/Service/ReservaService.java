@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
 import com.locasport.LocaSport.model.DiaSemana;
 import com.locasport.LocaSport.model.LogPagamento;
 import com.locasport.LocaSport.model.LogReserva;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -34,6 +37,7 @@ import java.util.List;
 @Service
 public class ReservaService {
 
+        private final Clock relogio;
         private final ReservaRepository reservaRepository;
         private final LogReservaRepository logReservaRepository;
         private final TarifaService tarifaService;
@@ -53,7 +57,10 @@ public class ReservaService {
                 QuadraRepository quadraRepository,
                 PagamentoRepository pagamentoRepository,
                 LogPagamentoRepository logPagamentoRepository,
-                BloqueioQuadraService bloqueioQuadraService) {
+                BloqueioQuadraService bloqueioQuadraService,
+                Clock relogio) {
+
+                this.relogio = relogio;
 
                 this.reservaRepository = reservaRepository;
                 this.logReservaRepository = logReservaRepository;
@@ -105,13 +112,14 @@ public class ReservaService {
                                 "Informe uma data e um período válido.");
                 }
 
+                Instant instante = relogio.instant();
+                LocalDateTime inicioReserva = LocalDateTime.of(reserva.getData(), reserva.getHora_Inicio());
+                if (!inicioReserva.isAfter(HorarioLocaSport.emHorarioLocal(instante))) {
+                        throw new IllegalArgumentException("Não é possível reservar um horário que já começou.");
+                }
+
                 disponibilidadeService.validarDisponibilidade(reserva);
                 bloqueioQuadraService.validarBloqueio(reserva);
-
-                if (reserva.getData().isBefore(LocalDate.now())) {
-                        throw new IllegalArgumentException(
-                                "Não é possível reservar em uma data passada.");
-                }
 
                 reserva.setValor(calcularValorReserva(reserva));
 
@@ -139,7 +147,7 @@ public class ReservaService {
                 if (percentualTaxa != null
                         && percentualTaxa.compareTo(BigDecimal.ZERO) > 0) {
                         reserva.setDataExpiracao(
-                                LocalDateTime.now().plusMinutes(30));
+                                HorarioLocaSport.emUtc(instante).plusMinutes(30));
                 } else {
                         reserva.setDataExpiracao(null);
                 }
@@ -148,7 +156,7 @@ public class ReservaService {
 
                 LogReserva log = new LogReserva();
                 log.setAcao("Criacao");
-                log.setData_hora(LocalDateTime.now());
+                log.setData_hora(HorarioLocaSport.emUtc(instante));
                 log.setUsuario(usuario);
                 log.setReserva(reservaSalva);
 
@@ -287,7 +295,8 @@ public class ReservaService {
                                 "A duração deve ser maior que zero.");
                 }
 
-                LocalDate hoje = LocalDate.now();
+                LocalDateTime agora = HorarioLocaSport.emHorarioLocal(relogio.instant());
+                LocalDate hoje = agora.toLocalDate();
 
                 if (data.isBefore(hoje)) {
                         throw new IllegalArgumentException(
@@ -334,9 +343,7 @@ public class ReservaService {
 
                         LocalTime fim = inicio.plusHours(duracaoHoras);
 
-                        if (data.equals(hoje)
-                                && !LocalDateTime.of(data, inicio)
-                                .isAfter(LocalDateTime.now())) {
+                        if (!LocalDateTime.of(data, inicio).isAfter(agora)) {
                                 continue;
                         }
 
@@ -388,7 +395,7 @@ public class ReservaService {
         @Transactional
         public void cancelarReservasExpiradas() {
 
-                LocalDateTime agora = LocalDateTime.now();
+                LocalDateTime agora = HorarioLocaSport.emUtc(relogio.instant());
 
                 List<Reserva> expiradas =
                         reservaRepository.buscarReservasExpiradas(agora);
@@ -498,15 +505,16 @@ public class ReservaService {
                         reserva.getData(),
                         reserva.getHora_Inicio());
 
-                LocalDateTime agora = LocalDateTime.now();
-
-                if (!inicioReserva.isAfter(agora)) {
+                Instant agora = relogio.instant();
+                Instant instanteInicio = inicioReserva.atZone(HorarioLocaSport.FUSO_ARENAS).toInstant();
+                if (!instanteInicio.isAfter(agora)) {
                         throw new IllegalArgumentException(
                                 "Não é possível cancelar uma reserva cujo horário já começou.");
                 }
 
                 boolean elegivelParaEstornoFuturo =
-                        !agora.isAfter(inicioReserva.minusHours(24));
+                        !agora.isAfter(instanteInicio.minus(Duration.ofHours(24)));
+                LocalDateTime agoraUtc = HorarioLocaSport.emUtc(agora);
 
                 Pagamento pagamento = pagamentoRepository
                         .findFirstByReserva_Id(reservaId)
@@ -523,7 +531,7 @@ public class ReservaService {
                 logReserva.setAcao(elegivelParaEstornoFuturo
                         ? "CancelamentoComAntecedencia24h"
                         : "CancelamentoSemAntecedencia24h");
-                logReserva.setData_hora(agora);
+                logReserva.setData_hora(agoraUtc);
                 logReserva.setUsuario(usuario);
                 logReserva.setReserva(reserva);
 
@@ -547,7 +555,7 @@ public class ReservaService {
                         if (acaoLog != null) {
                                 LogPagamento logPagamento = new LogPagamento();
                                 logPagamento.setAcao(acaoLog);
-                                logPagamento.setData_hora(agora);
+                                logPagamento.setData_hora(agoraUtc);
                                 logPagamento.setUsuario(usuario);
                                 logPagamento.setPagamento(pagamento);
 
@@ -562,7 +570,7 @@ public class ReservaService {
                 Long administradorId) {
 
                 return reservaRepository.contarReservasHojePorAdministrador(
-                        LocalDate.now(),
+                        HorarioLocaSport.emHorarioLocal(relogio.instant()).toLocalDate(),
                         administradorId);
         }
 
@@ -576,7 +584,7 @@ public class ReservaService {
         public List<Object[]> contarReservasPorDiaNaSemana(
                 Long administradorId) {
 
-                LocalDate hoje = LocalDate.now();
+                LocalDate hoje = HorarioLocaSport.emHorarioLocal(relogio.instant()).toLocalDate();
                 LocalDate inicio = hoje.with(DayOfWeek.MONDAY);
                 LocalDate fim = hoje.with(DayOfWeek.SUNDAY);
 
@@ -594,12 +602,11 @@ public class ReservaService {
         public List<Reserva> buscarProximasReservas(
                 Long administradorId) {
 
-                LocalDate hoje = LocalDate.now();
-                LocalTime horaAtual = LocalTime.now();
+                LocalDateTime agora = HorarioLocaSport.emHorarioLocal(relogio.instant());
 
                 return reservaRepository.buscarProximasReservasPorAdministrador(
                         administradorId,
-                        hoje,
-                        horaAtual);
+                        agora.toLocalDate(),
+                        agora.toLocalTime());
         }
 }

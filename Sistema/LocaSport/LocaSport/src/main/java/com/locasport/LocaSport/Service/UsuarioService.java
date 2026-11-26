@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.dto.AlterarSenhaRequest;
 import com.locasport.LocaSport.model.LogUsuario;
 import com.locasport.LocaSport.model.Usuario;
@@ -401,7 +403,7 @@ public class UsuarioService {
             throw new IllegalArgumentException("A nova senha deve ter até 72 bytes.");
         }
 
-        LocalDateTime agora = LocalDateTime.now();
+        LocalDateTime agora = HorarioLocaSport.agoraUtc();
         LocalDateTime fimJanela = usuario.getJanelaTrocaSenhaAte();
         boolean janelaAtiva = fimJanela != null && fimJanela.isAfter(agora);
         int tentativas = janelaAtiva ? usuario.getTentativasTrocaSenha() : 0;
@@ -458,7 +460,7 @@ public class UsuarioService {
 
         LogUsuario log = new LogUsuario();
         log.setAcao(acao);
-        log.setData_hora(LocalDateTime.now());
+        log.setData_hora(HorarioLocaSport.agoraUtc());
         log.setUsuario(usuario);
         log.setUsuarioOrigem(usuarioOrigem);
 

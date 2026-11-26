@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.model.*;
 import com.locasport.LocaSport.repository.*;
 
@@ -70,6 +72,11 @@ public class PagamentoService {
                         reserva.getStatus().getDescricao())) {
                         throw new IllegalArgumentException(
                                 "Só é possível pagar uma reserva pendente.");
+                }
+
+                LocalDateTime agoraUtc = HorarioLocaSport.agoraUtc();
+                if (reserva.getDataExpiracao() != null && !reserva.getDataExpiracao().isAfter(agoraUtc)) {
+                        throw new IllegalArgumentException("O prazo para pagar esta reserva terminou.");
                 }
 
                 boolean pagamentoPendente =
@@ -143,7 +150,7 @@ public class PagamentoService {
                 pagamento.setValorTaxa(valorTaxa);
                 pagamento.setValorRestante(valorRestante);
                 pagamento.setMetodoPagamento("PIX");
-                pagamento.setDataCriacao(LocalDateTime.now());
+                pagamento.setDataCriacao(agoraUtc);
                 pagamento.setStatus(buscarStatusPagamento("Pendente"));
 
                 Pagamento salvo = pagamentoRepository.saveAndFlush(pagamento);
@@ -223,8 +230,7 @@ public class PagamentoService {
                 if (expiracao != null) {
                         try {
                                 salvo.setDataExpiracao(
-                                        OffsetDateTime.parse(expiracao.toString())
-                                                .toLocalDateTime());
+                                        HorarioLocaSport.emUtc(OffsetDateTime.parse(expiracao.toString()).toInstant()));
                         } catch (DateTimeParseException e) {
                                 throw new IllegalStateException(
                                         "O Mercado Pago retornou uma data de expiração inválida.", e);
@@ -269,7 +275,7 @@ public class PagamentoService {
                         aprovado ? "Aprovado" : "Recusado"));
 
                 if (aprovado) {
-                        pagamento.setDataConfirmacao(LocalDateTime.now());
+                        pagamento.setDataConfirmacao(HorarioLocaSport.agoraUtc());
 
                         ReservaStatus confirmada = reservaStatusRepository
                                 .findByDescricaoIgnoreCase("Confirmada")
@@ -397,7 +403,7 @@ public class PagamentoService {
                                 "O pagamento não está pendente nem expirado e não pode ser confirmado.");
                 }
 
-                LocalDateTime agora = LocalDateTime.now();
+                LocalDateTime agora = HorarioLocaSport.agoraUtc();
 
                 String statusReserva = reserva.getStatus() == null
                         ? ""
@@ -485,7 +491,7 @@ public class PagamentoService {
                         reserva.getData(),
                         reserva.getHora_Inicio());
 
-                if (!inicioReserva.isAfter(LocalDateTime.now())) {
+                if (!inicioReserva.isAfter(HorarioLocaSport.agoraLocal())) {
                         throw new IllegalArgumentException(
                                 "Não é possível confirmar uma reserva cujo horário já começou.");
                 }
@@ -520,7 +526,7 @@ public class PagamentoService {
 
                 LogReserva log = new LogReserva();
                 log.setAcao("ConfirmacaoSemTaxa");
-                log.setData_hora(LocalDateTime.now());
+                log.setData_hora(HorarioLocaSport.agoraUtc());
                 log.setUsuario(usuario);
                 log.setReserva(reservaSalva);
 
@@ -580,7 +586,7 @@ public class PagamentoService {
 
                 LogPagamento log = new LogPagamento();
                 log.setAcao(acao);
-                log.setData_hora(LocalDateTime.now());
+                log.setData_hora(HorarioLocaSport.agoraUtc());
                 log.setUsuario(usuario);
                 log.setPagamento(pagamento);
 
@@ -590,7 +596,7 @@ public class PagamentoService {
         @Transactional
         public void expirarPagamentosPendentes() {
 
-                LocalDateTime agora = LocalDateTime.now();
+                LocalDateTime agora = HorarioLocaSport.agoraUtc();
 
                 List<Pagamento> pagamentosExpirados =
                         pagamentoRepository.buscarPagamentosPendentesExpirados(agora);

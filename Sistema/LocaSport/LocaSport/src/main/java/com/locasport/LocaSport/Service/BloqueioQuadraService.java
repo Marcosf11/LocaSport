@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import java.time.LocalDate;
 import java.util.List;
 
@@ -58,7 +60,7 @@ public class BloqueioQuadraService {
                     "O horário final deve ser posterior ao inicial.");
         }
 
-        if (bloqueio.getData().isBefore(LocalDate.now())) {
+        if (bloqueio.getData().isBefore(HorarioLocaSport.hoje())) {
             throw new IllegalArgumentException(
                     "Não é possível cadastrar bloqueios em datas passadas.");
         }

@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.model.LogTarifa;
 import com.locasport.LocaSport.model.Tarifa;
 import com.locasport.LocaSport.model.Usuario;
@@ -13,7 +15,6 @@ import java.util.ArrayList;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 @Service
@@ -36,7 +37,7 @@ public class TarifaService {
 
         LogTarifa log = new LogTarifa();
         log.setAcao("Criacao");
-        log.setDataHora(LocalDateTime.now());
+        log.setDataHora(HorarioLocaSport.agoraUtc());
         log.setUsuario(usuario);
         log.setTarifa(tarifaSalva);
 
@@ -60,7 +61,7 @@ public class TarifaService {
 
         LogTarifa log = new LogTarifa();
         log.setAcao("Atualizacao");
-        log.setDataHora(LocalDateTime.now());
+        log.setDataHora(HorarioLocaSport.agoraUtc());
         log.setUsuario(usuario);
         log.setTarifa(tarifaAtualizada);
 
@@ -83,7 +84,7 @@ public class TarifaService {
 
         LogTarifa log = new LogTarifa();
         log.setAcao("Exclusao");
-        log.setDataHora(LocalDateTime.now());
+        log.setDataHora(HorarioLocaSport.agoraUtc());
         log.setUsuario(usuario);
         log.setTarifa(tarifa);
 

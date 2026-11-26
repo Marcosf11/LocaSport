@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
+
 import com.locasport.LocaSport.model.Arena;
 import com.locasport.LocaSport.model.ArenaStatus;
 import com.locasport.LocaSport.model.LogArena;
@@ -10,7 +12,6 @@ import com.locasport.LocaSport.repository.ArenaStatusRepository;
 import com.locasport.LocaSport.repository.LogArenaRepository;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -58,7 +59,7 @@ public class ArenaService {
 
         LogArena log = new LogArena();
         log.setAcao("Criacao");
-        log.setData_hora(LocalDateTime.now());
+        log.setData_hora(HorarioLocaSport.agoraUtc());
         log.setUsuario(usuario);
         log.setArena(arenaSalva);
 
