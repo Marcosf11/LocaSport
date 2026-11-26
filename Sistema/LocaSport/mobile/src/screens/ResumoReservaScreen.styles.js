@@ -247,6 +247,43 @@ const styles = StyleSheet.create({
     marginTop: 15,
   },
 
+  aguardandoPagamento: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 15,
+  },
+
+  textoAguardando: {
+    flex: 1,
+    color: cores.textoSecundario,
+    fontSize: 12,
+    lineHeight: 19,
+  },
+
+  pagamentoAprovado: {
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    color: '#047857',
+    fontSize: 14,
+    fontWeight: '700',
+    padding: 12,
+    borderRadius: 10,
+    marginTop: 15,
+  },
+
+  pagamentoEncerrado: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    color: '#b91c1c',
+    fontSize: 13,
+    padding: 12,
+    borderRadius: 10,
+    marginTop: 15,
+  },
+
   expiracao: {
     color: cores.textoSecundario,
     fontSize: 12,

@@ -14,7 +14,14 @@ import {
   calcularOrcamentoPagamento,
   criarReserva,
   criarPagamento,
+  verificarPagamentoPix,
 } from '../auth';
+
+const INTERVALO_VERIFICACAO_MS = 5000;
+
+function statusDoPagamento(pagamento) {
+  return (pagamento?.status?.descricao || '').toLowerCase();
+}
 
 import styles from './ResumoReservaScreen.styles';
 
@@ -183,6 +190,39 @@ export default function ResumoReservaScreen({
       setCarregando(false);
     }
   }
+
+  const statusPagamento = statusDoPagamento(pagamento);
+  const pagamentoAprovado = statusPagamento === 'aprovado';
+  const pagamentoEncerrado =
+    statusPagamento === 'expirado' || statusPagamento === 'recusado';
+
+  // Enquanto o Pix estiver pendente, consulta o status a cada 5 segundos.
+  // Assim a reserva é confirmada mesmo que o webhook do Mercado Pago atrase.
+  useEffect(() => {
+    const orderId = pagamento?.mercadoPagoOrderId;
+
+    if (!orderId || pagamentoAprovado || pagamentoEncerrado) {
+      return undefined;
+    }
+
+    let ativo = true;
+
+    const intervalo = setInterval(async () => {
+      try {
+        const atualizado = await verificarPagamentoPix(orderId);
+        if (ativo && atualizado) {
+          setPagamento((anterior) => ({ ...anterior, ...atualizado }));
+        }
+      } catch {
+        // Falhas pontuais são ignoradas; a próxima tentativa consulta de novo.
+      }
+    }, INTERVALO_VERIFICACAO_MS);
+
+    return () => {
+      ativo = false;
+      clearInterval(intervalo);
+    };
+  }, [pagamento?.mercadoPagoOrderId, pagamentoAprovado, pagamentoEncerrado]);
 
   const qrCode = imagemQrCode(pagamento?.qrCodeBase64);
 
@@ -389,10 +429,24 @@ export default function ResumoReservaScreen({
                 </Text>
               ) : null}
 
-              <Text style={styles.avisoPendente}>
-                A reserva permanece pendente até a confirmação
-                real do pagamento pelo Mercado Pago.
-              </Text>
+              {pagamentoAprovado ? (
+                <Text style={styles.pagamentoAprovado}>
+                  ✓ Pagamento confirmado! Sua reserva está garantida.
+                </Text>
+              ) : pagamentoEncerrado ? (
+                <Text style={styles.pagamentoEncerrado}>
+                  Este Pix {statusPagamento === 'expirado' ? 'expirou' : 'foi recusado'}.
+                  Volte ao início e faça uma nova reserva.
+                </Text>
+              ) : (
+                <View style={styles.aguardandoPagamento}>
+                  <ActivityIndicator size="small" color="#10b981" />
+                  <Text style={styles.textoAguardando}>
+                    Aguardando a confirmação do pagamento. Esta tela
+                    atualiza sozinha assim que o Pix for pago.
+                  </Text>
+                </View>
+              )}
 
               {pagamento.dataExpiracao ? (
                 <Text style={styles.expiracao}>

@@ -465,6 +465,17 @@ export function ehAdministrador(usuario) {
   return usuario?.perfil?.toLowerCase() === 'administrador';
 }
 
+// ---------- Status do pagamento Pix ----------
+
+// Pede ao backend para consultar a Order no Mercado Pago e atualizar o banco.
+// Funciona mesmo se o webhook não chegar.
+export function verificarPagamentoPix(orderId) {
+  return requisicaoAutenticada(
+    `/api/pagamentos/mercado-pago/${encodeURIComponent(orderId)}/processar`,
+    'POST'
+  );
+}
+
 // ---------- Configurações da conta ----------
 
 // Mesmas regras de senha do backend (UsuarioService.validarSenha).
