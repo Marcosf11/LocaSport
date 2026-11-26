@@ -2,6 +2,11 @@
 package com.locasport.LocaSport;
 
 import com.locasport.LocaSport.Service.MercadoPagoService;
+import com.locasport.LocaSport.model.MetodoCartao;
+import java.math.BigDecimal;
+import java.time.Duration;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -16,6 +21,39 @@ import java.util.Map;
 
 
 class MercadoPagoServiceTest {
+
+    @ParameterizedTest
+    @EnumSource(MetodoCartao.class)
+    void restringeCheckoutAoCartaoSelecionado(MetodoCartao metodo) {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
+        MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();
+        servidor.expect(requestTo("https://api.mercadopago.com/v1/payment_methods"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        [{"payment_type_id":"credit_card","status":"active"},
+                         {"payment_type_id":"debit_card","status":"active"},
+                         {"payment_type_id":"digital_wallet","status":"active"},
+                         {"payment_type_id":"bank_transfer","status":"active"}]
+                        """, MediaType.APPLICATION_JSON));
+        String outro = metodo == MetodoCartao.CARTAO_CREDITO ? "debit_card" : "credit_card";
+        servidor.expect(requestTo("https://api.mercadopago.com/v1/orders"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Idempotency-Key", org.hamcrest.Matchers.matchesPattern("[0-9a-f-]{36}")))
+                .andExpect(content().json("""
+                        {"type":"online","processing_mode":"manual","total_amount":"15.00",
+                         "external_reference":"locasport-pagamento-10",
+                         "items":[{"title":"Taxa de reserva LocaSport","quantity":1,"unit_price":"15.00"}],
+                         "config":{"payment_method":{"not_allowed_types":["account_money","bank_transfer","%s","wallet"],
+                                                    "not_allowed_ids":["pix"],"max_installments":1}}}
+                        """.formatted(outro)))
+                .andRespond(withSuccess("{\"id\":\"ORD-CARTAO\"}", MediaType.APPLICATION_JSON));
+
+        var resposta = new MercadoPagoService(builder.build()).criarOrderCartao(
+                10L, new BigDecimal("15.00"), "cliente@example.com", metodo, Duration.ofMinutes(15));
+
+        assertEquals("ORD-CARTAO", resposta.get("id"));
+        servidor.verify();
+    }
 
     @Test
     void deveConsultarOrderPorId() {

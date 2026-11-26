@@ -2,6 +2,7 @@
 package com.locasport.LocaSport;
 
 import com.locasport.LocaSport.Service.ReservaService;
+import com.locasport.LocaSport.Service.PagamentoService;
 import com.locasport.LocaSport.Service.BloqueioQuadraService;
 import com.locasport.LocaSport.model.Arena;
 import com.locasport.LocaSport.model.ArenaStatus;
@@ -66,6 +67,9 @@ class ReservaServiceTest {
 
     @Mock
     private PagamentoRepository pagamentoRepository;
+
+    @Mock
+    private PagamentoService pagamentoService;
 
     @Mock
     private Clock relogio;
@@ -162,7 +166,7 @@ void naoDeveFazerNadaQuandoNaoExistiremReservasExpiradas() {
         ReservaStatus pendente = new ReservaStatus();
         pendente.setDescricao("Pendente");
         reserva.setStatus(pendente);
-        when(reservaRepository.findById(1L)).thenReturn(Optional.of(reserva));
+        when(reservaRepository.buscarPorIdComBloqueio(1L)).thenReturn(Optional.of(reserva));
         when(reservaStatusRepository.findByDescricaoIgnoreCase("Cancelada"))
                 .thenReturn(Optional.of(new ReservaStatus()));
 

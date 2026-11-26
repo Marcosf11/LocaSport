@@ -103,6 +103,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
     const [avisoExclusao, setAvisoExclusao] = useState('')
     const [modalidade, setModalidade] = useState('')
     const [modalidadeEdicao, setModalidadeEdicao] = useState('')
+    const [statusEdicao, setStatusEdicao] = useState('')
     const [salvandoModalidade, setSalvandoModalidade] = useState(false)
     const [resultadoModalidade, setResultadoModalidade] = useState(null)
     const [statusId, setStatusId] = useState('')
@@ -638,8 +639,12 @@ function Quadra({ arena, voltar, acaoInicial }) {
         )
     }
 
-    async function salvarModalidade(event) {
+    async function salvarDadosQuadra(event) {
         event.preventDefault()
+        const dados = { modalidade: modalidadeEdicao.trim() }
+        if (statusEdicao && statusEdicao !== String(quadraSelecionada.status?.id ?? '')) {
+            dados.status = { id: Number(statusEdicao) }
+        }
         setSalvandoModalidade(true)
         setResultadoModalidade(null)
         try {
@@ -650,13 +655,13 @@ function Quadra({ arena, voltar, acaoInicial }) {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${token}`
                 },
-                body: JSON.stringify({ modalidade: modalidadeEdicao.trim() })
+                body: JSON.stringify(dados)
             })
-            if (!resposta.ok) throw new Error('Não foi possível salvar a modalidade.')
+            if (!resposta.ok) throw new Error('Não foi possível salvar os dados da quadra.')
             const atualizada = await resposta.json()
             setQuadras(anteriores => anteriores.map(q => q.id === atualizada.id ? atualizada : q))
             setQuadraSelecionada(atualizada)
-            setResultadoModalidade({ texto: 'Modalidade salva.' })
+            setResultadoModalidade({ texto: 'Dados da quadra salvos.' })
         } catch (falha) {
             setResultadoModalidade({ texto: falha.message, erro: true })
         } finally {
@@ -678,28 +683,39 @@ function Quadra({ arena, voltar, acaoInicial }) {
 
     if (quadraSelecionada) {
         return (
-            <>
-                <div className="pagina-quadras">
-                    <form className="formulario-quadra" onSubmit={salvarModalidade}>
-                        <div className="campo-quadra">
-                            <label htmlFor="modalidade-edicao">Modalidade da quadra</label>
-                            <input id="modalidade-edicao" value={modalidadeEdicao} maxLength={80}
-                                disabled={salvandoModalidade}
-                                onChange={e => setModalidadeEdicao(e.target.value)} />
+            <Disponibilidade
+                quadra={quadraSelecionada}
+                voltar={() => setQuadraSelecionada(null)}
+                dadosQuadra={
+                    <form className="formulario-disponibilidade dados-disponibilidade" onSubmit={salvarDadosQuadra}>
+                        <h3>Dados da quadra</h3>
+                        <div className="campos-dados-disponibilidade">
+                            <label className="campo-disponibilidade">
+                                Modalidade
+                                <input value={modalidadeEdicao} maxLength={80} disabled={salvandoModalidade}
+                                    onChange={e => setModalidadeEdicao(e.target.value)} />
+                            </label>
+                            <label className="campo-disponibilidade">
+                                Status da quadra
+                                <select value={statusEdicao} disabled={salvandoModalidade || !statusQuadras.length}
+                                    onChange={e => setStatusEdicao(e.target.value)}>
+                                    <option value="" disabled>Selecione o status</option>
+                                    {statusQuadras.filter(status => ['ativa', 'inativa', 'interditada']
+                                        .includes(status.descricao?.trim().toLowerCase())).map(status => (
+                                        <option key={status.id} value={String(status.id)}>{status.descricao}</option>
+                                    ))}
+                                </select>
+                            </label>
                         </div>
-                        <button type="submit" disabled={salvandoModalidade}>
-                            {salvandoModalidade ? 'Salvando…' : 'Salvar modalidade'}
-                        </button>
-                        {resultadoModalidade && <p role={resultadoModalidade.erro ? 'alert' : 'status'}>
+                        {resultadoModalidade && <p className="retorno-disponibilidade" role={resultadoModalidade.erro ? 'alert' : 'status'}>
                             {resultadoModalidade.texto}
                         </p>}
+                        <button className="disponibilidade-primario" type="submit" disabled={salvandoModalidade}>
+                            {salvandoModalidade ? 'Salvando…' : 'Salvar dados da quadra'}
+                        </button>
                     </form>
-                </div>
-                <Disponibilidade
-                    quadra={quadraSelecionada}
-                    voltar={() => setQuadraSelecionada(null)}
-                />
-            </>
+                }
+            />
         )
     }
 
@@ -1018,6 +1034,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                                         setQuadraSelecionada(quadra)
                                                         setGerenciarBloqueios(false)
                                                         setModalidadeEdicao(quadra.modalidade || '')
+                                                        setStatusEdicao(String(quadra.status?.id ?? ''))
                                                         setResultadoModalidade(null)
                                                     }}
                                                 >

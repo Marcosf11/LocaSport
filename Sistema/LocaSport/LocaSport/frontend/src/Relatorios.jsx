@@ -254,7 +254,7 @@ function Relatorios() {
         <article className="indicador-relatorio">
           <span>Reservas hoje</span>
           <strong>{carregando && reservasHoje === null ? '...' : reservasHoje ?? '--'}</strong>
-          <small>Quantidade informada pela API</small>
+          <small>Quantidade informada</small>
         </article>
         <article className="indicador-relatorio">
           <span>Reservas pendentes</span>
@@ -340,7 +340,6 @@ function Relatorios() {
         )}
       </section>
 
-      <p className="nota-relatorios">Observação: a API identificada no projeto fornece os indicadores do dashboard, as próximas reservas e as tarifas cadastradas. Ela não fornece, nos arquivos analisados, um histórico completo com filtro por período nem registros de pagamentos. Por isso, este relatório não calcula faturamento ou receita recebida.</p>
     </section>
   )
 }

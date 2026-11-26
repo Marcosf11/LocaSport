@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import {
   ActivityIndicator,
@@ -16,8 +16,11 @@ import {
   criarReserva,
   criarPagamento,
   verificarPagamentoPix,
+  iniciarCheckoutCartao,
 } from '../auth';
 import styles from './ResumoReservaScreen.styles';
+import CheckoutCartao, { nomesCartao } from './CheckoutCartao';
+import { useAcompanharCartao } from '../checkoutCartao';
 
 const INTERVALO_VERIFICACAO_MS = 5000;
 
@@ -71,6 +74,14 @@ function imagemQrCode(base64) {
   }
 
   return `data:image/png;base64,${base64}`;
+}
+
+function pagamentoDoCheckout(checkout) {
+  return {
+    ...checkout,
+    status: { descricao: checkout.statusPagamento },
+    reserva: { id: checkout.reservaId, status: { descricao: checkout.statusReserva } },
+  };
 }
 
 export default function ResumoReservaScreen({
@@ -143,11 +154,6 @@ export default function ResumoReservaScreen({
       return;
     }
 
-    if (metodoPagamento !== 'PIX') {
-      setErro('Este meio de pagamento ainda não está disponível.');
-      return;
-    }
-
     setCarregando(true);
     setErro('');
 
@@ -164,6 +170,12 @@ export default function ResumoReservaScreen({
         }
 
         setReservaCriada(reserva);
+      }
+
+      if (metodoPagamento !== 'PIX') {
+        const checkout = await iniciarCheckoutCartao(reserva.id, metodoPagamento);
+        setPagamento(pagamentoDoCheckout(checkout));
+        return;
       }
 
       const novoPagamento = await criarPagamento({
@@ -190,6 +202,7 @@ export default function ResumoReservaScreen({
 
   const statusPagamento = statusDoPagamento(pagamento);
   const pagamentoAprovado = statusPagamento === 'aprovado';
+  const cartao = !!nomesCartao[pagamento?.metodoPagamento];
   const reservaConfirmada = pagamentoAprovado &&
     pagamento?.reserva?.status?.descricao?.toLowerCase() === 'confirmada';
   const reservaId = pagamento?.reserva?.id ?? reservaCriada?.id;
@@ -202,7 +215,7 @@ export default function ResumoReservaScreen({
   useEffect(() => {
     const orderId = pagamento?.mercadoPagoOrderId;
 
-    if (!orderId || pagamentoAprovado || pagamentoEncerrado) {
+    if (!orderId || cartao || pagamentoAprovado || pagamentoEncerrado) {
       return undefined;
     }
 
@@ -223,7 +236,11 @@ export default function ResumoReservaScreen({
       ativo = false;
       clearInterval(intervalo);
     };
-  }, [pagamento?.mercadoPagoOrderId, pagamentoAprovado, pagamentoEncerrado]);
+  }, [pagamento?.mercadoPagoOrderId, cartao, pagamentoAprovado, pagamentoEncerrado]);
+
+  const atualizarCartao = useCallback(checkout => setPagamento(pagamentoDoCheckout(checkout)), []);
+  useAcompanharCartao(reservaId, cartao && !pagamentoAprovado && !pagamentoEncerrado
+    ? pagamento.mercadoPagoOrderId : null, atualizarCartao);
 
   const qrCode = imagemQrCode(pagamento?.qrCodeBase64);
 
@@ -239,7 +256,7 @@ export default function ResumoReservaScreen({
             <View style={styles.cartaoConfirmacao} accessibilityViewIsModal>
               <ScrollView>
                 <Text style={styles.titulo} accessibilityRole="header">Reserva confirmada</Text>
-                <Text style={styles.pagamentoAprovado}>✓ Taxa de reserva paga via Pix</Text>
+                <Text style={styles.pagamentoAprovado}>✓ Taxa de reserva paga {cartao ? 'com cartão' : 'via Pix'}</Text>
                 {reservaId != null && <Text style={styles.dado}>Reserva nº {reservaId}</Text>}
                 <Text style={styles.nomeQuadra}>{nomeQuadra}</Text>
                 <Text style={styles.nomeArena}>{nomeArena}</Text>
@@ -279,8 +296,8 @@ export default function ResumoReservaScreen({
 
           {pagamentoAprovado ? (
             <Text style={reservaConfirmada ? styles.pagamentoAprovado : styles.pagamentoEncerrado}>
-              {reservaConfirmada ? '✓ Taxa de reserva paga via Pix.' :
-                'Pix recebido. A reserva ainda consta como não confirmada. Consulte o status em Minhas reservas.'}
+              {reservaConfirmada ? (cartao ? '✓ Taxa de reserva paga com cartão.' : '✓ Taxa de reserva paga via Pix.') :
+                'Pagamento recebido. A reserva ainda consta como não confirmada. Consulte o status em Minhas reservas.'}
             </Text>
           ) : !pagamento && (
             <Text style={styles.descricao}>Confira os dados da partida antes de prosseguir.</Text>
@@ -376,54 +393,30 @@ export default function ResumoReservaScreen({
                 Forma de pagamento
               </Text>
 
-              <Pressable
-                style={[
-                  styles.opcaoPagamento,
-                  styles.opcaoPagamentoSelecionada,
-                ]}
-                onPress={() => setMetodoPagamento('PIX')}
-              >
-                <View>
-                  <Text style={styles.nomePagamento}>Pix</Text>
-                  <Text style={styles.descricaoPagamento}>
-                    Pagamento da taxa pelo aplicativo
-                  </Text>
-                </View>
-
-                <Text style={styles.selecionado}>✓</Text>
-              </Pressable>
-
-              <View style={styles.opcaoIndisponivel}>
-                <View>
-                  <Text style={styles.nomePagamento}>
-                    Cartão de crédito
-                  </Text>
-                  <Text style={styles.descricaoPagamento}>
-                    Integração ainda não disponível
-                  </Text>
-                </View>
-
-                <Text style={styles.indisponivel}>Em breve</Text>
-              </View>
-
-              <View style={styles.opcaoIndisponivel}>
-                <View>
-                  <Text style={styles.nomePagamento}>
-                    Cartão de débito
-                  </Text>
-                  <Text style={styles.descricaoPagamento}>
-                    Integração ainda não disponível
-                  </Text>
-                </View>
-
-                <Text style={styles.indisponivel}>Em breve</Text>
-              </View>
+              {Object.entries({ PIX: 'Pix', ...nomesCartao }).map(([metodo, nome]) => (
+                <Pressable key={metodo} accessibilityRole="radio"
+                  accessibilityState={{ checked: metodo === metodoPagamento }}
+                  style={[styles.opcaoPagamento, metodo === metodoPagamento && styles.opcaoPagamentoSelecionada]}
+                  disabled={carregando} onPress={() => setMetodoPagamento(metodo)}>
+                  <View>
+                    <Text style={styles.nomePagamento}>{nome}</Text>
+                    <Text style={styles.descricaoPagamento}>
+                      {metodo === 'PIX' ? 'Pagamento da taxa pelo aplicativo' : 'Checkout do Mercado Pago'}
+                    </Text>
+                  </View>
+                  {metodo === metodoPagamento && <Text style={styles.selecionado}>✓</Text>}
+                </Pressable>
+              ))}
+            </View>
+          ) : cartao && !pagamentoAprovado ? (
+            <View style={styles.cartao}>
+              <Text style={styles.tituloSecao}>{nomesCartao[pagamento.metodoPagamento]}</Text>
+              <CheckoutCartao checkoutUrl={pagamento.checkoutUrl} status={statusPagamento}
+                onTentarNovamente={() => { setPagamento(null); setErro(''); }} />
             </View>
           ) : !pagamentoAprovado && (
             <View style={styles.cartao}>
-              <Text style={styles.tituloSecao}>
-                Pagamento Pix
-              </Text>
+              <Text style={styles.tituloSecao}>Pagamento Pix</Text>
 
               {pagamentoEncerrado ? (
                 <Text style={styles.pagamentoEncerrado}>
@@ -499,7 +492,7 @@ export default function ResumoReservaScreen({
                     ? 'Calculando valores...'
                     : !orcamento
                       ? 'Orçamento indisponível'
-                      : 'Confirmar reserva e gerar Pix'}
+                      : (metodoPagamento === 'PIX' ? 'Confirmar reserva e gerar Pix' : 'Continuar para pagamento com cartão')}
                 </Text>
               )}
             </Pressable>

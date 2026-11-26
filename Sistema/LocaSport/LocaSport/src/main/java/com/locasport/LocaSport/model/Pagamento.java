@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -47,6 +48,19 @@ public class Pagamento {
     private String qrCodeBase64;
 
     private String metodoPagamento;
+
+    @JsonIgnore
+    @Column(name = "checkout_cartao_url", length = 2048)
+    private String checkoutCartaoUrl;
+
+    @JsonIgnore
+    public String getCheckoutCartaoUrl() {
+        return checkoutCartaoUrl;
+    }
+
+    public void setCheckoutCartaoUrl(String checkoutCartaoUrl) {
+        this.checkoutCartaoUrl = checkoutCartaoUrl;
+    }
 
     private LocalDateTime dataCriacao;
 

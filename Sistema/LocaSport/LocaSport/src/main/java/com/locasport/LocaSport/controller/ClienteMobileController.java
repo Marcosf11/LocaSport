@@ -76,10 +76,12 @@ public class ClienteMobileController {
         Instant instante = Instant.now();
         LocalDateTime agora = HorarioLocaSport.emHorarioLocal(instante);
         var reservasComPix = pagamentos.listarReservasComPixPendente(id, HorarioLocaSport.emUtc(instante));
+        var reservasComCartao = pagamentos.listarReservasComCartaoPendente(id, HorarioLocaSport.emUtc(instante));
         return reservas.minhasReservas(id).stream().map(r -> new MinhaReserva(
                 r.getId(), r.getQuadra().getId(), r.getQuadra().getDescricao(),
                 r.getQuadra().getArena().getNome(), r.getData(), r.getHora_Inicio(), r.getHora_Fim(),
-                r.getStatus() == null ? null : r.getStatus().getDescricao(), r.isStatus_Pagamento(), podeAvaliar(r, agora), reservasComPix.contains(r.getId()))).toList();
+                r.getStatus() == null ? null : r.getStatus().getDescricao(), r.isStatus_Pagamento(), podeAvaliar(r, agora), reservasComPix.contains(r.getId()),
+                reservasComCartao.contains(r.getId()))).toList();
     }
 
     @GetMapping("/quadras/{quadraId}/avaliacoes")
@@ -147,7 +149,7 @@ public class ClienteMobileController {
     }
 
     public record MinhaReserva(Long id, Long quadraId, String quadra, String arena, LocalDate data,
-            LocalTime inicio, LocalTime fim, String status, boolean taxaPaga, boolean podeAvaliar, boolean pixDisponivel) {}
+            LocalTime inicio, LocalTime fim, String status, boolean taxaPaga, boolean podeAvaliar, boolean pixDisponivel, boolean cartaoPendente) {}
     public record AvaliacaoPublica(Long id, double nota, String comentario, LocalDate data) {}
     public record Avaliar(Integer nota, String comentario) {}
 }

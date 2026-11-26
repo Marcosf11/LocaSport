@@ -31,7 +31,7 @@ function obterUsuarioId(token) {
     }
 }
 
-function Disponibilidade({ quadra, voltar }) {
+function Disponibilidade({ quadra, voltar, dadosQuadra }) {
     const [disponibilidades, setDisponibilidades] = useState([])
     const [tarifas, setTarifas] = useState([])
 
@@ -301,145 +301,73 @@ function Disponibilidade({ quadra, voltar }) {
 
     return (
         <div className="pagina-disponibilidade">
-
-            <div className="cabecalho-disponibilidade">
+            <header className="cabecalho-disponibilidade">
                 <div>
                     <h2>Gerenciar quadra</h2>
-                    <p>{quadra.descricao}</p>
+                    <p>{[quadra.arena?.nome, quadra.descricao].filter(Boolean).join(' · ')}</p>
                 </div>
+                <button className="disponibilidade-secundario" type="button" onClick={voltar}>‹ Voltar para quadras</button>
+            </header>
 
-                <button type="button" onClick={voltar}>
-                    Voltar para quadras
-                </button>
+            {dadosQuadra}
+            <div className="paineis-disponibilidade">
+                <form className="formulario-disponibilidade" onSubmit={salvarDisponibilidade}>
+                    <h3>{editandoId !== null ? 'Editar horário e preço' : 'Cadastrar horário e preço'}</h3>
+                    <label className="campo-disponibilidade">
+                        Dia da semana
+                        <select value={diaSemana} onChange={e => setDiaSemana(e.target.value)} required>
+                            {diasSemana.map(dia => <option key={dia.valor} value={dia.valor}>{dia.nome}</option>)}
+                        </select>
+                    </label>
+                    <div className="horarios-disponibilidade">
+                        <label className="campo-disponibilidade">
+                            Horário inicial
+                            <input type="time" value={horaInicio} onChange={e => setHoraInicio(e.target.value)} required />
+                        </label>
+                        <label className="campo-disponibilidade">
+                            Horário final
+                            <input type="time" value={horaFim} onChange={e => setHoraFim(e.target.value)} required />
+                        </label>
+                    </div>
+                    <label className="campo-disponibilidade">
+                        Preço do horário (R$)
+                        <input id="preco-disponibilidade" type="number" min="0.01" step="0.01"
+                            placeholder="Ex.: 80,00" value={preco} onChange={e => setPreco(e.target.value)} required />
+                    </label>
+                    {erro && <p className="erro-disponibilidade" role="alert">{erro}</p>}
+                    <div className="acoes-disponibilidade">
+                        <button className="disponibilidade-primario" type="submit" disabled={salvando}>
+                            {salvando ? 'Salvando…' : editandoId !== null ? 'Salvar alterações' : 'Salvar horário e preço'}
+                        </button>
+                        {editandoId !== null && (
+                            <button className="disponibilidade-secundario" type="button" onClick={limparFormulario}>Cancelar edição</button>
+                        )}
+                    </div>
+                </form>
+
+                <section className="lista-disponibilidade">
+                    <h3>Horários e preços cadastrados</h3>
+                    {carregando ? <p role="status">Carregando horários…</p> : disponibilidades.length === 0 ? (
+                        <p>Nenhum horário cadastrado para esta quadra.</p>
+                    ) : (
+                        <ul className="tabela-disponibilidade">
+                            {disponibilidades.map(item => (
+                                <li className="item-disponibilidade" key={item.id}>
+                                    <div>
+                                        <strong>{nomeDia(item.Dia_semana ?? item.diaSemana)}</strong>
+                                        <span>{String(item.Hora_Inicio ?? item.horaInicio).slice(0, 5)} às {String(item.HoraFim ?? item.horaFim).slice(0, 5)}</span>
+                                        <span className="valor-disponibilidade">{formatarPreco(item)}</span>
+                                    </div>
+                                    <div className="acoes-disponibilidade">
+                                        <button className="disponibilidade-secundario" type="button" onClick={() => editarDisponibilidade(item)}>Editar</button>
+                                        <button className="disponibilidade-excluir" type="button" onClick={() => excluirDisponibilidade(item.id)}>Excluir</button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
             </div>
-
-            <form
-                className="formulario-disponibilidade"
-                onSubmit={salvarDisponibilidade}
-            >
-                <h3>
-                    {editandoId !== null
-                        ? 'Editar horário e preço'
-                        : 'Cadastrar horário e preço'}
-                </h3>
-
-                <label>Dia da semana</label>
-
-                <select
-                    value={diaSemana}
-                    onChange={e => setDiaSemana(e.target.value)}
-                    required
-                >
-                    {diasSemana.map(dia => (
-                        <option key={dia.valor} value={dia.valor}>
-                            {dia.nome}
-                        </option>
-                    ))}
-                </select>
-
-                <div className="horarios-disponibilidade">
-                    <div>
-                        <label>Horário inicial</label>
-                        <input
-                            type="time"
-                            value={horaInicio}
-                            onChange={e => setHoraInicio(e.target.value)}
-                            required
-                        />
-                    </div>
-
-                    <div>
-                        <label>Horário final</label>
-                        <input
-                            type="time"
-                            value={horaFim}
-                            onChange={e => setHoraFim(e.target.value)}
-                            required
-                        />
-                    </div>
-                </div>
-
-                <label htmlFor="preco-disponibilidade">Preço do horário (R$)</label>
-                <input
-                    id="preco-disponibilidade"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    placeholder="Ex.: 80,00"
-                    value={preco}
-                    onChange={e => setPreco(e.target.value)}
-                    required
-                />
-
-                {erro && (
-                    <p className="erro-disponibilidade">{erro}</p>
-                )}
-
-                <button type="submit" disabled={salvando}>
-                    {salvando
-                        ? 'Salvando...'
-                        : editandoId !== null
-                            ? 'Salvar alterações'
-                            : 'Salvar horário e preço'}
-                </button>
-
-                {editandoId !== null && (
-                    <button
-                        type="button"
-                        onClick={limparFormulario}
-                    >
-                        Cancelar edição
-                    </button>
-                )}
-            </form>
-
-            <div className="lista-disponibilidade">
-                <h3>Horários e preços cadastrados</h3>
-
-                {carregando ? (
-                    <p>Carregando horários...</p>
-                ) : disponibilidades.length === 0 ? (
-                    <p>Nenhum horário cadastrado para esta quadra.</p>
-                ) : (
-                    <div className="tabela-disponibilidade">
-                        {disponibilidades.map(item => (
-                            <div
-                                className="item-disponibilidade"
-                                key={item.id}
-                            >
-                                <div>
-                                    <strong>{nomeDia(item.Dia_semana ?? item.diaSemana)}</strong>
-
-                                    <span>
-                                        {String(item.Hora_Inicio ?? item.horaInicio).slice(0, 5)}
-                                        {' às '}
-                                        {String(item.HoraFim ?? item.horaFim).slice(0, 5)}
-                                    </span>
-
-                                    <span>{formatarPreco(item)}</span>
-                                </div>
-
-                                <div className="acoes-disponibilidade">
-                                    <button
-                                        type="button"
-                                        onClick={() => editarDisponibilidade(item)}
-                                    >
-                                        Editar
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => excluirDisponibilidade(item.id)}
-                                    >
-                                        Excluir
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-
         </div>
     )
 }

@@ -2,6 +2,8 @@
 package com.locasport.LocaSport.controller;
 
 import com.locasport.LocaSport.config.HorarioLocaSport;
+import com.locasport.LocaSport.dto.CheckoutCartaoResponse;
+import com.locasport.LocaSport.model.MetodoCartao;
 
 import com.locasport.LocaSport.Service.OrcamentoPagamentoService;
 import com.locasport.LocaSport.Service.PagamentoService;
@@ -88,6 +90,33 @@ public class PagamentoController {
         }
     }
 
+    @PostMapping("/cartao")
+    public CheckoutCartaoResponse iniciarCartao(@RequestBody SolicitarCartao dados, @AuthenticationPrincipal Jwt jwt) {
+        Usuario cliente = buscarCliente(jwt);
+        try {
+            return pagamentoService.iniciarCartao(dados.reservaId(), dados.metodoPagamento(), cliente);
+        } catch (IllegalArgumentException erro) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, erro.getMessage());
+        } catch (RestClientException | IllegalStateException erro) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Não foi possível abrir o checkout de cartão.");
+        }
+    }
+
+    @GetMapping("/reservas/{reservaId}/cartao")
+    public CheckoutCartaoResponse consultarCartao(@PathVariable Long reservaId, @AuthenticationPrincipal Jwt jwt) {
+        return pagamentoService.consultarCartao(reservaId, buscarCliente(jwt));
+    }
+
+    public record SolicitarCartao(Long reservaId, MetodoCartao metodoPagamento) {}
+
+    private Usuario buscarCliente(Jwt jwt) {
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        if (!"Cliente".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return usuario;
+    }
+
     @PostMapping("/{pagamentoId}/simular")
     public Pagamento simular(
             @PathVariable Long pagamentoId,
@@ -148,16 +177,7 @@ public class PagamentoController {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        Pagamento pagamento = pagamentoRepository
-                .findByMercadoPagoOrderId(orderId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Pagamento não encontrado."));
-
-        if (pagamento.getReserva() == null
-                || pagamento.getReserva().getUsuario() == null
-                || !pagamento.getReserva().getUsuario().getId()
-                .equals(usuario.getId())) {
+        if (!pagamentoRepository.existsByMercadoPagoOrderIdAndReserva_Usuario_Id(orderId, usuario.getId())) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Pagamento não encontrado.");

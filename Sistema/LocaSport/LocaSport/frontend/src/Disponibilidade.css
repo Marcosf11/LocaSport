@@ -1,130 +1,185 @@
-
 .pagina-disponibilidade {
     width: 100%;
-    margin-top: 25px;
+    max-width: 1120px;
+    margin: 0 auto;
+    container-type: inline-size;
+    color: #172b45;
 }
 
 .cabecalho-disponibilidade {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 15px;
-    margin-bottom: 25px;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
 }
 
 .cabecalho-disponibilidade h2 {
-    margin-bottom: 5px;
+    margin: 0 0 4px;
+    font-size: clamp(22px, 3vw, 29px);
 }
 
-.formulario-disponibilidade {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: 500px;
-    padding: 20px;
-    border: 1px solid #ddd;
-    border-radius: 10px;
-    margin-bottom: 30px;
+.pagina-disponibilidade .cabecalho-disponibilidade p,
+.pagina-disponibilidade .lista-disponibilidade > p {
+    margin: 0;
+    color: #475569;
+    overflow-wrap: anywhere;
 }
 
-.formulario-disponibilidade input,
-.formulario-disponibilidade select {
-    width: 100%;
-    padding: 10px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
+.paineis-disponibilidade {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 16px;
+    align-items: start;
 }
 
-.horarios-disponibilidade {
-    display: flex;
-    gap: 15px;
-}
-
-.horarios-disponibilidade div {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.erro-disponibilidade {
-    color: #c62828;
-}
-
+.pagina-arena .pagina-disponibilidade .formulario-disponibilidade,
+.pagina-disponibilidade .formulario-disponibilidade,
 .lista-disponibilidade {
-    margin-top: 25px;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: clamp(14px, 2.5vw, 22px);
+    border: 1px solid #dbe4ee;
+    border-radius: 14px;
+    background: #fff;
 }
+
+.pagina-arena .pagina-disponibilidade .formulario-disponibilidade,
+.pagina-disponibilidade .formulario-disponibilidade {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: none;
+    gap: 12px;
+    margin: 0;
+}
+
+.pagina-arena .pagina-disponibilidade .dados-disponibilidade,
+.pagina-disponibilidade .dados-disponibilidade {
+    margin-bottom: 16px;
+}
+
+.formulario-disponibilidade h3,
+.lista-disponibilidade h3 {
+    margin: 0;
+    font-size: 17px;
+}
+
+.lista-disponibilidade h3 { margin-bottom: 12px; }
+
+.campos-dados-disponibilidade,
+.horarios-disponibilidade {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.pagina-disponibilidade .campo-disponibilidade {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pagina-disponibilidade .campo-disponibilidade input,
+.pagina-disponibilidade .campo-disponibilidade select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #172b45;
+    font: inherit;
+    font-weight: 400;
+}
+
+.pagina-disponibilidade button.disponibilidade-primario,
+.pagina-disponibilidade button.disponibilidade-secundario,
+.pagina-disponibilidade button.disponibilidade-excluir {
+    width: auto;
+    min-height: 38px;
+    justify-self: start;
+    padding: 7px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #172b45;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.pagina-disponibilidade .formulario-disponibilidade button.disponibilidade-primario {
+    width: auto;
+    background: #08764c;
+    border-color: #08764c;
+    color: #fff;
+}
+
+.pagina-disponibilidade button.disponibilidade-secundario:hover { background: #eff6ff; }
+.pagina-disponibilidade .formulario-disponibilidade button.disponibilidade-primario:hover { background: #065f42; }
+.pagina-disponibilidade button.disponibilidade-excluir { color: #b42318; border-color: #fecdca; }
+.pagina-disponibilidade button.disponibilidade-excluir:hover { background: #fef3f2; }
+.pagina-disponibilidade button:disabled { opacity: .65; cursor: wait; }
+
+.pagina-disponibilidade .retorno-disponibilidade,
+.pagina-disponibilidade .erro-disponibilidade {
+    margin: 0;
+    font-size: 13px;
+    color: #166534;
+}
+
+.pagina-disponibilidade [role="alert"] { color: #b42318; }
 
 .tabela-disponibilidade {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    max-width: 500px;
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 .item-disponibilidade {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 15px;
-    padding: 14px;
-    border: 1px solid #ddd;
-    border-radius: 8px;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #f8fafc;
+    font-size: 14px;
+    overflow-wrap: anywhere;
 }
-
 
 .item-disponibilidade > div:first-child {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
+    display: grid;
+    min-width: 0;
+    gap: 4px;
 }
+
+.item-disponibilidade span { color: #475569; }
+.item-disponibilidade .valor-disponibilidade { color: #166534; font-weight: 700; }
 
 .acoes-disponibilidade {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
 }
 
-.acoes-disponibilidade button {
-    padding: 8px 12px;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
+@container (max-width: 720px) {
+    .paineis-disponibilidade { grid-template-columns: minmax(0, 1fr); }
 }
 
-.acoes-disponibilidade button:first-child {
-    background: #2563eb;
-    color: white;
-}
-
-.acoes-disponibilidade button:last-child {
-    background: #dc2626;
-    color: white;
-}
-
-.formulario-disponibilidade button[type="button"] {
-    background: #777;
-    color: white;
-}
-
-@media (max-width: 600px) {
-    .item-disponibilidade {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .acoes-disponibilidade {
-        width: 100%;
-    }
-}
-
-
-@media (max-width: 600px) {
-    .cabecalho-disponibilidade {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .horarios-disponibilidade {
-        flex-direction: column;
-    }
+@container (max-width: 420px) {
+    .campos-dados-disponibilidade { grid-template-columns: minmax(0, 1fr); }
 }

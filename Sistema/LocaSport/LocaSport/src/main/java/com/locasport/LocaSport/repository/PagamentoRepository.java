@@ -7,6 +7,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import com.locasport.LocaSport.model.PagamentoStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,9 +23,36 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
             Long reservaId,
             String descricao);
 
-    Optional<Pagamento> findByMercadoPagoOrderId(String mercadoPagoOrderId);
+    boolean existsByMercadoPagoOrderIdAndReserva_Usuario_Id(String mercadoPagoOrderId, Long usuarioId);
+
+    @Modifying
+    @Query("UPDATE Pagamento p SET p.status = :expirado WHERE p.id = :id AND p.status.id = :pendenteId")
+    int expirarCartaoPendente(@Param("id") Long id, @Param("pendenteId") Long pendenteId,
+            @Param("expirado") PagamentoStatus expirado);
+
+    @Query("SELECT p.reserva.id FROM Pagamento p WHERE p.mercadoPagoOrderId = :orderId")
+    Optional<Long> buscarReservaPorOrder(@Param("orderId") String orderId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Pagamento p WHERE p.mercadoPagoOrderId = :orderId")
+    Optional<Pagamento> bloquearPorOrder(@Param("orderId") String orderId);
+
+    @Query("""
+            SELECT p.reserva.id FROM Pagamento p
+            WHERE p.reserva.usuario.id = :usuarioId AND p.metodoPagamento IN ('CARTAO_CREDITO', 'CARTAO_DEBITO')
+              AND LOWER(p.status.descricao) = 'pendente'
+              AND LOWER(p.reserva.status.descricao) = 'pendente'
+              AND p.dataExpiracao > :agora
+            """)
+    java.util.Set<Long> listarReservasComCartaoPendente(@Param("usuarioId") Long usuarioId,
+            @Param("agora") LocalDateTime agora);
 
     Optional<Pagamento> findFirstByReserva_Id(Long reservaId);
+
+    Optional<Pagamento> findFirstByReserva_IdAndStatus_DescricaoIgnoreCaseOrderByIdDesc(Long reservaId, String status);
+
+    Optional<Pagamento> findFirstByReserva_IdAndReserva_Usuario_IdAndMetodoPagamentoInOrderByIdDesc(
+            Long reservaId, Long usuarioId, List<String> metodos);
 
     Optional<Pagamento> findFirstByReserva_IdAndReserva_Usuario_IdAndMetodoPagamentoIgnoreCaseOrderByIdDesc(
             Long reservaId, Long usuarioId, String metodoPagamento);

@@ -463,11 +463,21 @@ export function ehAdministrador(usuario) {
 
 // Pede ao backend para consultar a Order no Mercado Pago e atualizar o banco.
 // Funciona mesmo se o webhook não chegar.
-export function verificarPagamentoPix(orderId) {
+export function verificarPagamentoMercadoPago(orderId) {
   return requisicaoAutenticada(
     `/api/pagamentos/mercado-pago/${encodeURIComponent(orderId)}/processar`,
     'POST'
   );
+}
+
+export const verificarPagamentoPix = verificarPagamentoMercadoPago;
+
+export function iniciarCheckoutCartao(reservaId, metodoPagamento) {
+  return requisicaoAutenticada('/api/pagamentos/cartao', 'POST', { reservaId, metodoPagamento });
+}
+
+export function consultarCheckoutCartao(reservaId) {
+  return requisicaoAutenticada(`/api/pagamentos/reservas/${encodeURIComponent(reservaId)}/cartao`, 'GET');
 }
 
 // ---------- Configurações da conta ----------

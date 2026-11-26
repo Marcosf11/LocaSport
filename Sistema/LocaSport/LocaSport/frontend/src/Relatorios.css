@@ -40,7 +40,6 @@
 .mensagem-erro-relatorio { color: #9b2c2c; background: #fff0f0; border: 1px solid #f5caca; }
 .avisos-relatorio { color: #795b1c; background: #fff9e9; border: 1px solid #f1e2b8; }
 .avisos-relatorio ul { margin: 7px 0 0; padding-left: 18px; }
-.nota-relatorios { margin: 3px 2px 0; color: #7d8999; font-size: 11px; line-height: 1.7; }
 @media (max-width: 1050px) { .indicadores-relatorios { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .cabecalho-relatorios { flex-direction: column; } .acoes-relatorios { width: 100%; } .acoes-relatorios button { flex: 1; } .painel-relatorio { padding: 16px; } .grafico-relatorio { gap: 6px; } .coluna-dia-relatorio > span { font-size: 10px; } }
 @media (max-width: 430px) { .indicadores-relatorios { grid-template-columns: 1fr; } .indicador-relatorio { padding: 16px; } .titulo-painel-relatorio { flex-direction: column; } }

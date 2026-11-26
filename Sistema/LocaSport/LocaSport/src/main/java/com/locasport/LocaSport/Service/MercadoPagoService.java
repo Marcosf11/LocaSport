@@ -2,6 +2,12 @@
 package com.locasport.LocaSport.Service;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.TreeSet;
+import java.util.Set;
+import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import com.locasport.LocaSport.model.MetodoCartao;
 import java.util.List;
 import java.util.Map;
 
@@ -116,6 +122,67 @@ public class MercadoPagoService {
         }
     }
 
+    public Map<?, ?> criarOrderCartao(Long pagamentoId, BigDecimal taxa, String email,
+            MetodoCartao metodo, Duration prazo) {
+        String tipo = metodo.getTipoMercadoPago();
+        Set<String> tiposExcluidos = new TreeSet<>(Set.of("wallet", "account_money"));
+        boolean disponivel = false;
+        try {
+            List<?> meios = mercadoPagoRestClient.get().uri("/v1/payment_methods").retrieve().body(List.class);
+            if (meios == null) throw new RestClientException("Lista de meios de pagamento indisponível.");
+            for (Object item : meios) {
+                if (!(item instanceof Map<?, ?> meio) || !(meio.get("payment_type_id") instanceof String tipoMeio)) {
+                    continue;
+                }
+                if (tipo.equals(tipoMeio)) {
+                    disponivel |= "active".equals(meio.get("status"));
+                } else {
+                    tiposExcluidos.add("digital_wallet".equals(tipoMeio) ? "wallet" : tipoMeio);
+                }
+            }
+            if (!disponivel) {
+                throw new IllegalArgumentException("Este tipo de cartão está indisponível para a conta do Mercado Pago.");
+            }
+
+            String valor = taxa.setScale(2).toPlainString();
+            String referencia = "locasport-pagamento-" + pagamentoId;
+            Map<String, Object> order = Map.of(
+                    "type", "online",
+                    "processing_mode", "manual",
+                    "capture_mode", "automatic",
+                    "total_amount", valor,
+                    "external_reference", referencia,
+                    "expiration_time", prazo.toString(),
+                    "payer", Map.of("email", email),
+                    "items", List.of(Map.of("title", "Taxa de reserva LocaSport", "quantity", 1, "unit_price", valor)),
+                    "config", Map.of("payment_method", Map.of("not_allowed_types", tiposExcluidos,
+                            "not_allowed_ids", List.of("pix"), "max_installments", 1))
+            );
+            return mercadoPagoRestClient.post().uri("/v1/orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Idempotency-Key", chaveCartao(referencia))
+                    .body(order).retrieve().body(Map.class);
+        } catch (RestClientResponseException erro) {
+            log.warn("Mercado Pago recusou a Order de cartão. Pagamento ID: {}, HTTP: {}", pagamentoId, erro.getStatusCode());
+            throw new RestClientException("Não foi possível iniciar o checkout de cartão.");
+        }
+    }
+
+    public Map<?, ?> cancelarOrderCartao(String orderId) {
+        try {
+            return mercadoPagoRestClient.post().uri("/v1/orders/{id}/cancel", orderId)
+                    .header("X-Idempotency-Key", chaveCartao("cancelar-" + orderId))
+                    .retrieve().body(Map.class);
+        } catch (RestClientResponseException erro) {
+            if (erro.getStatusCode().value() == 409) return consultarOrder(orderId);
+            throw new RestClientException("Não foi possível cancelar a cobrança de cartão.");
+        }
+    }
+
+    private static String chaveCartao(String identificador) {
+        return UUID.nameUUIDFromBytes(identificador.getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
     public Map<?, ?> consultarOrder(String orderId) {
 
         if (orderId == null || orderId.isBlank()) {
@@ -131,14 +198,8 @@ public class MercadoPagoService {
                     .body(Map.class);
 
         } catch (RestClientResponseException e) {
-            log.error(
-                    "Erro ao consultar Order no Mercado Pago. HTTP: {}, resposta: {}",
-                    e.getStatusCode(),
-                    e.getResponseBodyAsString(),
-                    e
-            );
-
-            throw e;
+            log.warn("Erro ao consultar Order no Mercado Pago. HTTP: {}", e.getStatusCode());
+            throw new RestClientException("Não foi possível consultar a Order no Mercado Pago.");
 
         } catch (RestClientException e) {
             log.error(

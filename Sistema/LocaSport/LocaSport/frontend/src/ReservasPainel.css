@@ -45,7 +45,17 @@
 }
 
 .reservas-painel button { cursor: pointer; }
-.reservas-painel .aplicar-reservas { background: #08764c; border-color: #08764c; color: #fff; }
+.reservas-painel .aplicar-reservas {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 36px;
+    padding: 5px 10px;
+    background: #08764c;
+    border-color: #08764c;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+}
 
 .lista-reservas-painel {
     display: grid;

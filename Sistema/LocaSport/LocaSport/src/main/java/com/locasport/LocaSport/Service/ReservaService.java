@@ -45,6 +45,7 @@ public class ReservaService {
         private final ReservaStatusRepository reservaStatusRepository;
         private final QuadraRepository quadraRepository;
         private final PagamentoRepository pagamentoRepository;
+        private final PagamentoService pagamentoService;
         private final LogPagamentoRepository logPagamentoRepository;
         private final BloqueioQuadraService bloqueioQuadraService;
 
@@ -58,9 +59,11 @@ public class ReservaService {
                 PagamentoRepository pagamentoRepository,
                 LogPagamentoRepository logPagamentoRepository,
                 BloqueioQuadraService bloqueioQuadraService,
-                Clock relogio) {
+                Clock relogio,
+                PagamentoService pagamentoService) {
 
                 this.relogio = relogio;
+                this.pagamentoService = pagamentoService;
 
                 this.reservaRepository = reservaRepository;
                 this.logReservaRepository = logReservaRepository;
@@ -477,7 +480,7 @@ public class ReservaService {
                                 "Usuário não informado.");
                 }
 
-                Reserva reserva = reservaRepository.findById(reservaId)
+                Reserva reserva = reservaRepository.buscarPorIdComBloqueio(reservaId)
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "Reserva não encontrada."));
 
@@ -516,9 +519,10 @@ public class ReservaService {
                         !agora.isAfter(instanteInicio.minus(Duration.ofHours(24)));
                 LocalDateTime agoraUtc = HorarioLocaSport.emUtc(agora);
 
-                Pagamento pagamento = pagamentoRepository
-                        .findFirstByReserva_Id(reservaId)
-                        .orElse(null);
+                Pagamento pagamento = pagamentoService.encerrarCartaoAntesDeCancelarReserva(reservaId);
+                if (pagamento == null) {
+                        pagamento = pagamentoRepository.findFirstByReserva_Id(reservaId).orElse(null);
+                }
 
                 ReservaStatus cancelada = reservaStatusRepository
                         .findByDescricaoIgnoreCase("Cancelada")

@@ -136,110 +136,64 @@ function BloqueioQuadra({ quadra, voltar }) {
 
     return (
         <div className="pagina-disponibilidade">
-
-            <div className="cabecalho-disponibilidade">
+            <header className="cabecalho-disponibilidade">
                 <div>
-                    <h1>Bloqueios da quadra</h1>
-                    <p>{quadra.descricao}</p>
+                    <h2>Bloqueios da quadra</h2>
+                    <p>{[quadra.arena?.nome, quadra.descricao].filter(Boolean).join(' · ')}</p>
                 </div>
+                <button className="disponibilidade-secundario" type="button" onClick={voltar}>‹ Voltar para quadras</button>
+            </header>
 
-                <button type="button" onClick={voltar}>
-                    Voltar para quadras
-                </button>
-            </div>
-
-            <form
-                className="formulario-disponibilidade"
-                onSubmit={salvarBloqueio}
-            >
-                <h2>Novo bloqueio</h2>
-
-                <label>Data</label>
-
-                <input
-                    type="date"
-                    value={data}
-                    onChange={e => setData(e.target.value)}
-                    min={new Date().toLocaleDateString('en-CA')}
-                    required
-                />
-
-                <label>Horário inicial</label>
-
-                <input
-                    type="time"
-                    value={horaInicio}
-                    onChange={e => setHoraInicio(e.target.value)}
-                    required
-                />
-
-                <label>Horário final</label>
-
-                <input
-                    type="time"
-                    value={horaFim}
-                    onChange={e => setHoraFim(e.target.value)}
-                    required
-                />
-
-                <label>Motivo do bloqueio</label>
-
-                <input
-                    type="text"
-                    value={motivo}
-                    onChange={e => setMotivo(e.target.value)}
-                    placeholder="Ex.: Manutenção ou evento particular"
-                    maxLength={255}
-                    required
-                />
-
-                {erro && <p className="erro-disponibilidade">{erro}</p>}
-
-                <button type="submit" disabled={salvando}>
-                    {salvando ? 'Salvando...' : 'Cadastrar bloqueio'}
-                </button>
-            </form>
-
-            <div className="horarios-disponibilidade">
-                <h2>Bloqueios cadastrados</h2>
-
-                {carregando ? (
-                    <p>Carregando bloqueios...</p>
-                ) : bloqueios.length === 0 ? (
-                    <p>Nenhum bloqueio cadastrado para esta quadra.</p>
-                ) : (
-                    <div className="lista-disponibilidade">
-                        {bloqueios.map(bloqueio => (
-                            <div
-                                className="item-disponibilidade"
-                                key={bloqueio.id}
-                            >
-                                <div>
-                                    <strong>
-                                        {new Date(`${bloqueio.data}T12:00:00`).toLocaleDateString('pt-BR')}
-                                    </strong>
-
-                                    <p>
-                                        {bloqueio.horaInicio} às {bloqueio.horaFim}
-                                    </p>
-
-                                    <p>
-                                        Motivo: {bloqueio.motivo}
-                                    </p>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    onClick={() => excluirBloqueio(bloqueio.id)}
-                                >
-                                    Excluir
-                                </button>
-                            </div>
-                        ))}
+            <div className="paineis-disponibilidade">
+                <form className="formulario-disponibilidade" onSubmit={salvarBloqueio}>
+                    <h3>Novo bloqueio</h3>
+                    <label className="campo-disponibilidade">
+                        Data
+                        <input type="date" value={data} onChange={e => setData(e.target.value)}
+                            min={new Date().toLocaleDateString('en-CA')} required />
+                    </label>
+                    <div className="horarios-disponibilidade">
+                        <label className="campo-disponibilidade">
+                            Horário inicial
+                            <input type="time" value={horaInicio} onChange={e => setHoraInicio(e.target.value)} required />
+                        </label>
+                        <label className="campo-disponibilidade">
+                            Horário final
+                            <input type="time" value={horaFim} onChange={e => setHoraFim(e.target.value)} required />
+                        </label>
                     </div>
-                )}
-            </div>
+                    <label className="campo-disponibilidade">
+                        Motivo do bloqueio
+                        <input type="text" value={motivo} onChange={e => setMotivo(e.target.value)}
+                            placeholder="Ex.: Manutenção da quadra" maxLength={255} required />
+                    </label>
+                    {erro && <p className="erro-disponibilidade" role="alert">{erro}</p>}
+                    <button className="disponibilidade-primario" type="submit" disabled={salvando}>
+                        {salvando ? 'Salvando…' : 'Cadastrar bloqueio'}
+                    </button>
+                </form>
 
+                <section className="lista-disponibilidade">
+                    <h3>Bloqueios cadastrados</h3>
+                    {carregando ? <p role="status">Carregando bloqueios…</p> : bloqueios.length === 0 ? (
+                        <p>Nenhum bloqueio cadastrado para esta quadra.</p>
+                    ) : (
+                        <ul className="tabela-disponibilidade">
+                            {bloqueios.map(bloqueio => (
+                                <li className="item-disponibilidade" key={bloqueio.id}>
+                                    <div>
+                                        <strong>{new Date(`${bloqueio.data}T12:00:00`).toLocaleDateString('pt-BR')}</strong>
+                                        <span>{bloqueio.horaInicio} às {bloqueio.horaFim}</span>
+                                        <span>{bloqueio.motivo}</span>
+                                    </div>
+                                    <button className="disponibilidade-excluir" type="button"
+                                        onClick={() => excluirBloqueio(bloqueio.id)}>Excluir</button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
+            </div>
         </div>
     )
 }

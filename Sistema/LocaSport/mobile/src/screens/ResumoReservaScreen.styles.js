@@ -182,6 +182,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
+  textoStatusCartao: {
+    color: cores.textoSecundario,
+    fontSize: 13,
+    marginTop: 12,
+  },
+
   descricaoPagamento: {
     color: cores.textoSecundario,
     fontSize: 12,
