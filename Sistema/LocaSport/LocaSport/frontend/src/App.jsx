@@ -200,6 +200,12 @@ function App() {
     return <Login onLoginSucesso={setUsuario} />
   }
 
-  return <Dashboard usuario={usuario} onSair={sair} />
+  return (
+    <Dashboard
+      usuario={usuario}
+      onSair={sair}
+      onUsuarioAtualizado={setUsuario}
+    />
+  )
 }
 export default App

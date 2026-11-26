@@ -35,6 +35,7 @@ export default function InicioScreen({
   usuario,
   onSair,
   onSelecionarQuadra,
+  onAbrirConfiguracoes,
 }) {
   const [quadras, setQuadras] = useState([]);
   const [carregando, setCarregando] = useState(true);
@@ -93,13 +94,24 @@ export default function InicioScreen({
           </Text>
         </View>
 
-        <Pressable
-          style={styles.botaoSair}
-          onPress={onSair}
-          accessibilityRole="button"
-        >
-          <Text style={styles.textoSair}>Sair</Text>
-        </Pressable>
+        <View style={styles.acoesCabecalho}>
+          <Pressable
+            style={styles.botaoSair}
+            onPress={onAbrirConfiguracoes}
+            accessibilityRole="button"
+            accessibilityLabel="Configurações da conta"
+          >
+            <Text style={styles.textoSair}>Conta</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.botaoSair}
+            onPress={onSair}
+            accessibilityRole="button"
+          >
+            <Text style={styles.textoSair}>Sair</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.conteudo}>

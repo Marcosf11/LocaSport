@@ -16,6 +16,7 @@ import CadastroScreen from './src/screens/CadastroScreen';
 import InicioScreen from './src/screens/InicioScreen';
 import QuadraScreen from './src/screens/QuadraScreen';
 import ResumoReservaScreen from './src/screens/ResumoReservaScreen';
+import ConfiguracoesScreen from './src/screens/ConfiguracoesScreen';
 
 export default function App() {
   const [usuario, setUsuario] = useState(null);
@@ -93,11 +94,18 @@ export default function App() {
             onVoltar={voltarParaQuadra}
             onVoltarInicio={voltarInicio}
           />
+        ) : tela === 'configuracoes' ? (
+          <ConfiguracoesScreen
+            usuario={usuario}
+            onVoltar={voltarInicio}
+            onUsuarioAtualizado={setUsuario}
+          />
         ) : (
           <InicioScreen
             usuario={usuario}
             onSair={sair}
             onSelecionarQuadra={abrirQuadra}
+            onAbrirConfiguracoes={() => setTela('configuracoes')}
           />
         )
       ) : tela === 'cadastro' ? (
