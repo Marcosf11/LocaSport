@@ -97,5 +97,15 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       @Param("hoje") LocalDate hoje,
       @Param("horaAtual") LocalTime horaAtual);
 
+  @Query("""
+      SELECT r FROM Reserva r
+      JOIN FETCH r.quadra q
+      JOIN FETCH q.arena
+      LEFT JOIN FETCH r.status
+      WHERE r.usuario.id = :usuarioId
+      ORDER BY r.data DESC, r.Hora_Inicio DESC, r.id DESC
+      """)
+  List<Reserva> minhasReservas(@Param("usuarioId") Long usuarioId);
+
   boolean existsByQuadraId(Long quadraId);
 }

@@ -16,14 +16,13 @@ import {
   criarPagamento,
   verificarPagamentoPix,
 } from '../auth';
+import styles from './ResumoReservaScreen.styles';
 
 const INTERVALO_VERIFICACAO_MS = 5000;
 
 function statusDoPagamento(pagamento) {
   return (pagamento?.status?.descricao || '').toLowerCase();
 }
-
-import styles from './ResumoReservaScreen.styles';
 
 function formatarMoeda(valor) {
   if (valor === null || valor === undefined || valor === '') {
@@ -103,6 +102,7 @@ export default function ResumoReservaScreen({
       setErro('');
 
       try {
+        if (!dadosReserva?.reserva) throw new Error('Não foi possível identificar os dados da reserva.');
         const resultado = await calcularOrcamentoPagamento(
           dadosReserva?.reserva
         );
@@ -124,12 +124,7 @@ export default function ResumoReservaScreen({
       }
     }
 
-    if (dadosReserva?.reserva) {
-      consultarOrcamento();
-    } else {
-      setCarregandoOrcamento(false);
-      setErro('Não foi possível identificar os dados da reserva.');
-    }
+    consultarOrcamento();
 
     return () => {
       ativo = false;

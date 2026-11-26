@@ -1,375 +1,281 @@
-
-import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import * as Location from 'expo-location';
-
-import { listarQuadrasDisponiveis } from '../auth';
+import { useSessao } from '../../App';
+import { consultarHorariosDisponiveis, listarQuadrasDisponiveis, requisicaoAutenticada } from '../auth';
+import { distanciaKm, filtrarQuadras, horaCurta, moeda, normalizar, useConsulta } from '../cliente';
 import { cores } from '../tema';
+import { Acao, Cabecalho, Estado } from './Cliente';
+import base from './Cliente.styles';
 import styles from './InicioScreen.styles';
+import Mapa from './Mapa';
 
-function formatarValor(preco) {
-  if (preco === null || preco === undefined || preco === '') {
-    return null;
+const filtrosVazios = { modalidade: '', preco: '', distancia: '', data: '', hora: '' };
+const listarFavoritos = () => requisicaoAutenticada('/api/cliente/favoritos', 'GET');
+
+function validar(filtros) {
+  const { data, hora, preco, distancia } = filtros;
+  if ([preco, distancia].some(valor => valor && !/^\d+(\.\d+)?$/.test(valor))) {
+    return 'Informe um preço e uma distância válidos.';
   }
-
-  const valor = Number(preco);
-
-  if (!Number.isFinite(valor)) {
-    return null;
-  }
-
-  return valor.toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  });
-}
-
-async function obterLocalizacaoUsuario() {
-  try {
-    const permissao = await Location.requestForegroundPermissionsAsync();
-
-    if (permissao.status !== 'granted') {
-      return null;
+  if (data) {
+    const dia = new Date(data + 'T00:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !Number.isFinite(dia.getTime()) || dia.toISOString().slice(0, 10) !== data) {
+      return 'Informe uma data válida no formato AAAA-MM-DD.';
     }
-
-    const localizacao = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-
-    return {
-      latitude: localizacao.coords.latitude,
-      longitude: localizacao.coords.longitude,
-    };
-  } catch (falha) {
-    console.warn('Não foi possível obter a localização:', falha);
-    return null;
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    if (new Date(data + 'T00:00:00') < hoje) return 'Informe hoje ou uma data futura.';
   }
-}
-
-function coordenadasValidas(latitude, longitude) {
-  if (
-    latitude === null ||
-    latitude === undefined ||
-    longitude === null ||
-    longitude === undefined ||
-    latitude === '' ||
-    longitude === ''
-  ) {
-    return false;
+  if (hora && (!data || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora))) {
+    return 'Informe uma data e um horário válido no formato HH:MM.';
   }
-
-  const lat = Number(latitude);
-  const lon = Number(longitude);
-
-  return (
-    Number.isFinite(lat) &&
-    Number.isFinite(lon) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lon >= -180 &&
-    lon <= 180
-  );
+  return '';
 }
 
-function calcularDistanciaKm(origem, destino) {
-  const raioTerraKm = 6371;
-
-  const converterParaRadiano = (graus) => (graus * Math.PI) / 180;
-
-  const diferencaLatitude = converterParaRadiano(
-    Number(destino.latitude) - origem.latitude
-  );
-
-  const diferencaLongitude = converterParaRadiano(
-    Number(destino.longitude) - origem.longitude
-  );
-
-  const latitudeOrigem = converterParaRadiano(origem.latitude);
-  const latitudeDestino = converterParaRadiano(Number(destino.latitude));
-
-  const a =
-    Math.sin(diferencaLatitude / 2) ** 2 +
-    Math.cos(latitudeOrigem) *
-      Math.cos(latitudeDestino) *
-      Math.sin(diferencaLongitude / 2) ** 2;
-
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return raioTerraKm * c;
-}
-
-function ordenarQuadrasPorProximidade(quadras, localizacao) {
-  if (!localizacao) {
-    return quadras;
-  }
-
-  return quadras
-    .map((quadra, indiceOriginal) => {
-      const possuiCoordenadas = coordenadasValidas(
-        quadra.latitude,
-        quadra.longitude
-      );
-
-      return {
-        quadra,
-        indiceOriginal,
-        distancia: possuiCoordenadas
-          ? calcularDistanciaKm(localizacao, {
-              latitude: quadra.latitude,
-              longitude: quadra.longitude,
-            })
-          : null,
-      };
-    })
-    .sort((a, b) => {
-      if (a.distancia === null && b.distancia === null) {
-        return a.indiceOriginal - b.indiceOriginal;
-      }
-
-      if (a.distancia === null) {
-        return 1;
-      }
-
-      if (b.distancia === null) {
-        return -1;
-      }
-
-      return (
-        a.distancia - b.distancia ||
-        a.indiceOriginal - b.indiceOriginal
-      );
-    })
-    .map((item) => item.quadra);
-}
-
-export default function InicioScreen({
-  usuario,
-  onSair,
-  onSelecionarQuadra,
-  onAbrirConfiguracoes,
-}) {
-  const [quadras, setQuadras] = useState([]);
-  const [carregando, setCarregando] = useState(true);
-  const [atualizando, setAtualizando] = useState(false);
-  const [erro, setErro] = useState('');
-
-  const primeiroNome = usuario?.nome?.trim().split(' ')[0] || 'Atleta';
-
-  const carregarQuadras = useCallback(async (atualizacao = false) => {
-    if (atualizacao) {
-      setAtualizando(true);
-    } else {
-      setCarregando(true);
-    }
-
-    setErro('');
-
-    try {
-      const [resultado, localizacao] = await Promise.all([
-        listarQuadrasDisponiveis(),
-        obterLocalizacaoUsuario(),
-      ]);
-
-      if (!Array.isArray(resultado)) {
-        throw new Error('O servidor retornou uma lista de quadras inválida.');
-      }
-
-      const quadrasOrdenadas = ordenarQuadrasPorProximidade(
-        resultado,
-        localizacao
-      );
-
-      setQuadras(quadrasOrdenadas);
-    } catch (falha) {
-      console.error('Erro ao carregar quadras:', falha);
-
-      setErro(
-        falha.message ||
-          'Não foi possível carregar as quadras. Tente novamente.'
-      );
-    } finally {
-      setCarregando(false);
-      setAtualizando(false);
-    }
-  }, []);
+export default function InicioScreen({ somenteFavoritos = false }) {
+  const catalogo = useConsulta(listarQuadrasDisponiveis);
+  const favoritos = useConsulta(listarFavoritos);
+  const { localizacao, setLocalizacao } = useSessao();
+  const [rotuloLocal, setRotuloLocal] = useState('Usar minha localização');
+  const [buscandoLocal, setBuscandoLocal] = useState(false);
+  const [busca, setBusca] = useState('');
+  const [ordem, setOrdem] = useState('Proximidade');
+  const [painel, setPainel] = useState(false);
+  const [mapa, setMapa] = useState(false);
+  const [rascunho, setRascunho] = useState(filtrosVazios);
+  const [filtros, setFiltros] = useState(filtrosVazios);
+  const [erroFiltro, setErroFiltro] = useState('');
+  const [erroFavorito, setErroFavorito] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [consulta, setConsulta] = useState(null);
+  const travaFavorito = useRef(false);
+  const travaLocal = useRef(false);
+  const { dados: quadras } = catalogo;
+  const { data, hora } = filtros;
+  const modalidade = new Map(quadras.filter(q => q.modalidade).map(q => [normalizar(q.modalidade), q.modalidade]));
 
   useEffect(() => {
-    carregarQuadras();
-  }, [carregarQuadras]);
+    if (!data) return;
+    let ativa = true;
+    let indice = 0;
+    const ids = new Set();
+
+    async function consultarLote() {
+      while (ativa && indice < quadras.length) {
+        const quadra = quadras[indice++];
+        const horarios = await consultarHorariosDisponiveis(quadra.id, data, 1);
+        if (horarios.some(valor => !hora || horaCurta(valor) === hora)) ids.add(quadra.id);
+      }
+    }
+
+    Promise.all(Array.from({ length: Math.min(4, quadras.length) }, consultarLote))
+      .then(() => { if (ativa) setConsulta({ data, hora, quadras, ids }); })
+      .catch(falha => {
+        if (ativa) setConsulta({ data, hora, quadras, erro: falha.message });
+        ativa = false;
+      });
+    return () => { ativa = false; };
+  }, [data, hora, quadras]);
+
+  const localizar = useCallback(async permissaoInicial => {
+    if (travaLocal.current) return;
+    travaLocal.current = true;
+    try {
+      const permissao = permissaoInicial ?? await Location.requestForegroundPermissionsAsync();
+      if (!permissao.granted) {
+        setLocalizacao(null);
+        if (permissao.status === 'denied') setRotuloLocal('Localização desativada');
+        return;
+      }
+      setBuscandoLocal(true);
+      const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      setLocalizacao(coords);
+      setRotuloLocal(`${coords.latitude.toFixed(3)}, ${coords.longitude.toFixed(3)}`);
+      if (Platform.OS !== 'web') {
+        const [endereco] = await Location.reverseGeocodeAsync(coords);
+        const local = [endereco?.district, endereco?.city || endereco?.subregion].filter(Boolean).join(', ');
+        if (local) setRotuloLocal(local);
+      }
+    } catch {
+      setRotuloLocal(atual => atual === 'Usar minha localização' ? 'Localização indisponível' : atual);
+    } finally {
+      travaLocal.current = false;
+      setBuscandoLocal(false);
+    }
+  }, [setLocalizacao]);
+
+  useEffect(() => {
+    if (somenteFavoritos) return;
+    let ativa = true;
+    Location.getForegroundPermissionsAsync().then(permissao => {
+      if (ativa) localizar(permissao);
+    }).catch(() => {
+      if (ativa) setRotuloLocal('Localização indisponível');
+    });
+    return () => { ativa = false; };
+  }, [localizar, somenteFavoritos]);
+
+  async function alternarFavorito(id) {
+    if (travaFavorito.current) return;
+    travaFavorito.current = true;
+    setSalvando(true);
+    setErroFavorito('');
+    const marcado = favoritos.dados.includes(id);
+    try {
+      await requisicaoAutenticada(`/api/cliente/favoritos/${id}`, marcado ? 'DELETE' : 'PUT');
+      favoritos.setDados(ids => marcado ? ids.filter(item => item !== id) : [...new Set([...ids, id])]);
+    } catch (falha) {
+      setErroFavorito(falha.message);
+    } finally {
+      travaFavorito.current = false;
+      setSalvando(false);
+    }
+  }
+
+  function aplicar() {
+    const proximos = { ...rascunho };
+    for (const campo of ['preco', 'distancia', 'data', 'hora']) {
+      proximos[campo] = proximos[campo].trim().replace(',', '.');
+    }
+    if (!localizacao) proximos.distancia = '';
+    const erro = validar(proximos);
+    setErroFiltro(erro);
+    if (!erro) {
+      setFiltros(proximos);
+      setPainel(false);
+    }
+  }
+
+  const resultadoData = consulta?.data === data && consulta?.hora === hora && consulta?.quadras === quadras ? consulta : null;
+  const esperandoData = !somenteFavoritos && !!data && !resultadoData;
+  const erro = catalogo.erro || (somenteFavoritos ? favoritos.erro : resultadoData?.erro);
+  const exibidos = somenteFavoritos
+    ? quadras.filter(q => favoritos.dados.includes(q.id))
+    : filtrarQuadras(quadras, busca, filtros, ordem, localizacao)
+      .filter(q => !data || resultadoData?.ids?.has(q.id));
+  const carregando = catalogo.carregando || esperandoData || (somenteFavoritos && favoritos.carregando);
+  const recarregar = () => { catalogo.carregar(); favoritos.carregar(); };
+
+  function abrir(quadra) {
+    router.push({ pathname: '/quadra/[id]', params: {
+      id: String(quadra.id), ...(data ? { data } : {}), ...(hora ? { hora } : {}),
+    } });
+  }
 
   return (
-    <View style={styles.tela}>
-      <View style={styles.cabecalho}>
-        <View style={styles.identificacao}>
-          <Text style={styles.marca}>LocaSport</Text>
-          <Text style={styles.saudacao}>Olá, {primeiroNome}!</Text>
-          <Text style={styles.subtitulo}>
-            Encontre uma quadra para jogar.
-          </Text>
-        </View>
-
-        <View style={styles.acoesCabecalho}>
-          <Pressable
-            style={styles.botaoSair}
-            onPress={onAbrirConfiguracoes}
-            accessibilityRole="button"
-            accessibilityLabel="Configurações da conta"
-          >
-            <Text style={styles.textoSair}>Conta</Text>
+    <View style={base.fundo}>
+      {somenteFavoritos ? <Cabecalho titulo="Favoritos" /> : (
+        <Cabecalho titulo={<>Loca<Text style={styles.marca}>Sport</Text></>}>
+          <Pressable style={styles.local} accessibilityRole="button" disabled={buscandoLocal} onPress={() => localizar()}>
+            <Ionicons name="location-outline" size={19} color={cores.verdeClaro} />
+            <Text numberOfLines={1} style={styles.localTexto}>{buscandoLocal ? 'Localizando…' : rotuloLocal}</Text>
           </Pressable>
-
-          <Pressable
-            style={styles.botaoSair}
-            onPress={onSair}
-            accessibilityRole="button"
-          >
-            <Text style={styles.textoSair}>Sair</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      <View style={styles.conteudo}>
-        <Text style={styles.tituloSecao}>Encontre sua quadra</Text>
-        <Text style={styles.descricaoSecao}>
-          Confira as quadras disponíveis nas arenas.
-        </Text>
-
-        {carregando ? (
-          <View style={styles.estado}>
-            <ActivityIndicator size="large" color={cores.verde} />
-            <Text style={styles.textoEstado}>Carregando quadras...</Text>
-          </View>
-        ) : erro ? (
-          <View style={styles.estado}>
-            <Text style={styles.textoErro}>{erro}</Text>
-
-            <Pressable
-              style={styles.botaoTentarNovamente}
-              onPress={() => carregarQuadras()}
-              accessibilityRole="button"
-            >
-              <Text style={styles.textoBotaoTentarNovamente}>
-                Tentar novamente
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <ScrollView
-            style={styles.lista}
-            contentContainerStyle={styles.listaConteudo}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={atualizando}
-                onRefresh={() => carregarQuadras(true)}
-                tintColor={cores.verde}
-                colors={[cores.verde]}
-              />
-            }
-          >
-            {quadras.length === 0 ? (
-              <View style={styles.estadoVazio}>
-                <Text style={styles.tituloVazio}>
-                  Nenhuma quadra disponível
-                </Text>
-                <Text style={styles.textoVazio}>
-                  No momento, não encontramos quadras ativas para reserva.
-                </Text>
+        </Cabecalho>
+      )}
+      <FlatList
+        data={erro ? [] : exibidos}
+        keyExtractor={item => String(item.id)}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={base.conteudo}
+        refreshing={catalogo.carregando && quadras.length > 0}
+        onRefresh={recarregar}
+        ItemSeparatorComponent={Separador}
+        ListHeaderComponent={<>
+          {!somenteFavoritos && <View style={base.painel}>
+            <Text style={base.titulo}>Encontre sua quadra</Text>
+            <View style={styles.busca}>
+              <Ionicons name="search-outline" size={20} color={cores.rotulo} />
+              <TextInput style={styles.entradaBusca} value={busca} onChangeText={setBusca}
+                placeholder="Nome da quadra ou arena" placeholderTextColor={cores.textoSecundario}
+                accessibilityLabel="Pesquisar por nome da quadra ou arena" />
+            </View>
+            <View style={base.linha}>
+              <Acao titulo="Filtros" icone="options-outline" ativo={painel || Object.values(filtros).some(Boolean)}
+                onPress={() => setPainel(valor => !valor)} />
+              <Acao titulo="Mapa" icone="map-outline" ativo={mapa} onPress={() => setMapa(valor => !valor)} />
+            </View>
+            {painel && <View style={base.painel}>
+              <Text style={base.titulo}>Modalidade</Text>
+              <View style={base.linha}>
+                <Acao titulo="Todas" ativo={!rascunho.modalidade}
+                  onPress={() => setRascunho(anterior => ({ ...anterior, modalidade: '' }))} />
+                {[...modalidade].map(([id, nome]) => (
+                  <Acao key={id} titulo={nome} ativo={rascunho.modalidade === id}
+                    onPress={() => setRascunho(anterior => ({ ...anterior, modalidade: id }))} />
+                ))}
               </View>
-            ) : (
-              quadras.map((quadra) => {
-                const valorFormatado = formatarValor(quadra.preco);
-
-                return (
-                  <Pressable
-                    key={quadra.id}
-                    style={({ pressed }) => [
-                      styles.cardQuadra,
-                      pressed && styles.cardQuadraPressionado,
-                    ]}
-                    onPress={() => onSelecionarQuadra(quadra)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Ver detalhes da quadra ${quadra.descricao || ''}`}
-                  >
-                    <View style={styles.imagemContainer}>
-                      {quadra.fotoUrl ? (
-                        <Image
-                          source={{ uri: quadra.fotoUrl }}
-                          style={styles.fotoQuadra}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <View style={styles.fotoSemImagem}>
-                          <Text style={styles.textoSemImagem}>
-                            Foto não disponível
-                          </Text>
-                        </View>
-                      )}
-
-                      <View style={styles.badgeModalidade}>
-                        <Text style={styles.textoBadgeModalidade}>
-                          {quadra.modalidade || 'Multiesportiva'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.informacoesQuadra}>
-                      <Text style={styles.nomeQuadra} numberOfLines={1}>
-                        {quadra.descricao || 'Quadra'}
-                      </Text>
-
-                      <View style={styles.blocoLocal}>
-                        <Text style={styles.nomeArena} numberOfLines={1}>
-                          {quadra.nomeArena || 'Arena não informada'}
-                        </Text>
-                        <Text style={styles.enderecoArena} numberOfLines={1}>
-                          {quadra.enderecoArena || 'Endereço não informado'}
-                        </Text>
-                      </View>
-
-                      <View style={styles.divisor} />
-
-                      <View style={styles.rodapeCard}>
-                        <View style={styles.blocoPreco}>
-                          {valorFormatado ? (
-                            <>
-                              <Text style={styles.labelPreco}>A partir de</Text>
-                              <View style={styles.linhaValor}>
-                                <Text style={styles.valorPreco}>
-                                  {valorFormatado}
-                                </Text>
-                                <Text style={styles.unidadePreco}> / hora</Text>
-                              </View>
-                            </>
-                          ) : (
-                            <Text style={styles.precoNaoInformado}>
-                              Preço não informado
-                            </Text>
-                          )}
-                        </View>
-
-                        <View style={styles.botaoDetalhes}>
-                          <Text style={styles.textoBotaoDetalhes}>
-                            Detalhes →
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  </Pressable>
-                );
-              })
-            )}
-          </ScrollView>
-        )}
-      </View>
+              <CampoFiltro campo="preco" titulo="Tarifa mínima até (R$)" teclado="decimal-pad" {...{ rascunho, setRascunho }} />
+              <CampoFiltro campo="distancia" titulo="Distância máxima (km)" teclado="decimal-pad"
+                editavel={!!localizacao} {...{ rascunho, setRascunho }} />
+              {!localizacao && <Text style={base.secundario}>Ative a localização para filtrar por distância.</Text>}
+              <CampoFiltro campo="data" titulo="Data disponível" placeholder="AAAA-MM-DD" {...{ rascunho, setRascunho }} />
+              <CampoFiltro campo="hora" titulo="Horário inicial disponível (reserva de 1h)" placeholder="HH:MM" {...{ rascunho, setRascunho }} />
+              {!!erroFiltro && <Text style={base.erro}>{erroFiltro}</Text>}
+              <View style={base.linha}>
+                <Acao titulo="Aplicar" destaque onPress={aplicar} />
+                <Acao titulo="Limpar" onPress={() => {
+                  setFiltros(filtrosVazios); setRascunho(filtrosVazios); setErroFiltro(''); setPainel(false);
+                }} />
+              </View>
+            </View>}
+            <Text style={base.secundario}>Ordenar por</Text>
+            <View style={base.linha}>
+              {['Proximidade', 'Preço', 'Avaliação'].map(item =>
+                <Acao key={item} titulo={item} ativo={ordem === item} onPress={() => setOrdem(item)} />)}
+            </View>
+            {mapa && !carregando && !erro && <Mapa quadras={exibidos} />}
+          </View>}
+          <Estado erro={erroFavorito || (!somenteFavoritos ? favoritos.erro : '')} carregar={favoritos.carregar} />
+        </>}
+        ListEmptyComponent={<Estado carregando={carregando && !erro} erro={erro} carregar={recarregar}
+          vazio={somenteFavoritos ? 'Suas quadras favoritas aparecem aqui.' : 'Nenhuma quadra encontrada.'} />}
+        renderItem={({ item }) => <Card quadra={item} distancia={item.distancia ?? distanciaKm(localizacao, item)}
+          favorito={favoritos.dados.includes(item.id)} bloqueado={salvando || favoritos.carregando || !!favoritos.erro}
+          onFavorito={() => alternarFavorito(item.id)} onAbrir={() => abrir(item)} />}
+      />
     </View>
   );
+}
+
+function Separador() {
+  return <View style={styles.separador} />;
+}
+
+function CampoFiltro({ campo, titulo, placeholder, teclado, editavel = true, rascunho, setRascunho }) {
+  return <View>
+    <Text style={base.secundario}>{titulo}</Text>
+    <TextInput style={[base.campo, !editavel && base.desabilitado]} editable={editavel}
+      accessibilityLabel={titulo} placeholder={placeholder} placeholderTextColor={cores.textoSecundario}
+      keyboardType={teclado} value={rascunho[campo]}
+      onChangeText={valor => setRascunho(anterior => ({ ...anterior, [campo]: valor }))} />
+  </View>;
+}
+
+function Card({ quadra, distancia, favorito, bloqueado, onFavorito, onAbrir }) {
+  return <View style={styles.card}>
+    <Pressable style={styles.cardPrincipal} accessibilityRole="button" onPress={onAbrir}>
+      {quadra.fotoUrl ? <Image source={{ uri: quadra.fotoUrl }} style={styles.foto} /> :
+        <View style={styles.foto}><Ionicons name="football-outline" size={26} color={cores.azulEscuro} /></View>}
+      <View style={styles.cardInfo}>
+        <Text style={styles.nome} numberOfLines={2}>{quadra.descricao}</Text>
+        <Text style={base.secundario} numberOfLines={1}>{quadra.nomeArena}</Text>
+        {!!quadra.enderecoArena && <Text style={base.secundario} numberOfLines={1}>{quadra.enderecoArena}</Text>}
+        {(quadra.modalidade || distancia != null) && <Text style={base.secundario}>
+          {[quadra.modalidade, distancia != null && `${distancia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`].filter(Boolean).join(' · ')}
+        </Text>}
+        <View style={base.linha}>
+          <Text style={styles.valor}>{quadra.preco == null ? 'Consulte o preço' : `A partir de ${moeda.format(quadra.preco)}`}</Text>
+          <Text style={base.avaliacao}>{quadra.notaMedia == null ? 'Sem avaliações' : `★ ${Number(quadra.notaMedia).toFixed(1)} (${quadra.totalAvaliacoes})`}</Text>
+        </View>
+      </View>
+    </Pressable>
+    <Pressable style={[styles.favorito, bloqueado && base.desabilitado]} accessibilityRole="button"
+      accessibilityLabel={favorito ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+      accessibilityState={{ selected: favorito, disabled: bloqueado }} disabled={bloqueado} onPress={onFavorito}>
+      <Ionicons name={favorito ? 'heart' : 'heart-outline'} size={23} color={favorito ? cores.erro : cores.azulEscuro} />
+    </Pressable>
+  </View>;
 }

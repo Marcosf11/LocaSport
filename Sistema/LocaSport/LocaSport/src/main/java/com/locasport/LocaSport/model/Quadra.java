@@ -20,6 +20,17 @@ public class Quadra {
 
     private String descricao;
 
+    @Column(length = 80)
+    private String modalidade;
+
+    public String getModalidade() {
+        return modalidade;
+    }
+
+    public void setModalidade(String modalidade) {
+        this.modalidade = modalidade;
+    }
+
     @ManyToOne
     @JoinColumn(name = "arena_id")
     private Arena arena;

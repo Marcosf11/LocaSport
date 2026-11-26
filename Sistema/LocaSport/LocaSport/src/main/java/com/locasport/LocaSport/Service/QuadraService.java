@@ -92,6 +92,7 @@ public class QuadraService {
                                 quadra.getArena().getId(), usuario);
 
                 quadra.setArena(arena);
+                quadra.setModalidade(normalizarModalidade(quadra.getModalidade()));
 
                 if (quadra.getStatus() == null
                                 || quadra.getStatus().getId() == null) {
@@ -137,6 +138,10 @@ public class QuadraService {
                         }
 
                         existente.setDescricao(dados.getDescricao());
+                }
+
+                if (dados.getModalidade() != null) {
+                        existente.setModalidade(normalizarModalidade(dados.getModalidade()));
                 }
 
                 if (dados.getStatus() != null) {
@@ -403,6 +408,17 @@ public class QuadraService {
                 logQuadraRepository.save(log);
         }
 
+
+        private String normalizarModalidade(String valor) {
+                if (valor == null || valor.isBlank()) {
+                        return null;
+                }
+                String modalidade = valor.strip();
+                if (modalidade.length() > 80) {
+                        throw new IllegalArgumentException("A modalidade deve ter até 80 caracteres.");
+                }
+                return modalidade;
+        }
 
         @Transactional(readOnly = true)
         public List<QuadraClienteResponse> listarDisponiveisParaCliente(

@@ -75,7 +75,10 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
                 WHERE t.quadra = q
                   AND t.flAtivo = true
             ),
-            null
+            q.modalidade,
+            a.id,
+            (SELECT AVG(av.nota) FROM Avaliacao av WHERE av.quadra = q),
+            (SELECT COUNT(av) FROM Avaliacao av WHERE av.quadra = q)
         )
         FROM Quadra q
         JOIN q.arena a

@@ -1,133 +1,53 @@
-
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-
-import {
-  carregarSessao,
-  encerrarSessao,
-  cadastrarUsuario,
-} from './src/auth';
-
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { carregarSessao, encerrarSessao } from './src/auth';
 import { cores } from './src/tema';
+import styles from './src/screens/Cliente.styles';
 
-import LoginScreen from './src/screens/LoginScreen';
-import CadastroScreen from './src/screens/CadastroScreen';
-import InicioScreen from './src/screens/InicioScreen';
-import QuadraScreen from './src/screens/QuadraScreen';
-import ResumoReservaScreen from './src/screens/ResumoReservaScreen';
-import ConfiguracoesScreen from './src/screens/ConfiguracoesScreen';
+const Sessao = createContext(null);
+export const useSessao = () => useContext(Sessao);
 
 export default function App() {
   const [usuario, setUsuario] = useState(null);
-  const [verificando, setVerificando] = useState(true);
-  const [tela, setTela] = useState('login');
-  const [quadraSelecionada, setQuadraSelecionada] = useState(null);
+  const [carregando, setCarregando] = useState(true);
   const [dadosReserva, setDadosReserva] = useState(null);
+  const [localizacao, setLocalizacao] = useState(null);
 
   useEffect(() => {
-    carregarSessao()
-      .then((sessao) => {
-        setUsuario(sessao);
-        setTela('login');
-      })
-      .catch(() => {
-        setUsuario(null);
-        setTela('login');
-      })
-      .finally(() => setVerificando(false));
+    carregarSessao().then(setUsuario).finally(() => setCarregando(false));
   }, []);
 
   async function sair() {
     await encerrarSessao();
-
+    setDadosReserva(null);
+    setLocalizacao(null);
     setUsuario(null);
-    setQuadraSelecionada(null);
-    setDadosReserva(null);
-    setTela('login');
   }
 
-  function abrirQuadra(quadra) {
-    setQuadraSelecionada(quadra);
-    setDadosReserva(null);
-    setTela('quadra');
-  }
-
-  function continuarParaResumo(dados) {
-    setDadosReserva(dados);
-    setTela('resumoReserva');
-  }
-
-  function voltarParaQuadra() {
-    setTela('quadra');
-  }
-
-  function voltarInicio() {
-    setQuadraSelecionada(null);
-    setDadosReserva(null);
-    setTela('inicio');
-  }
-
-  if (verificando) {
-    return (
-      <View style={styles.carregando}>
-        <ActivityIndicator size="large" color={cores.verde} />
-      </View>
-    );
+  if (carregando) {
+    return <View style={styles.central}><ActivityIndicator color={cores.verde} /></View>;
   }
 
   return (
-    <>
-      <StatusBar style="light" />
-
-      {usuario ? (
-        tela === 'quadra' && quadraSelecionada ? (
-          <QuadraScreen
-            quadra={quadraSelecionada}
-            onVoltar={voltarInicio}
-            onContinuarReserva={continuarParaResumo}
-          />
-        ) : tela === 'resumoReserva' && dadosReserva ? (
-          <ResumoReservaScreen
-            dadosReserva={dadosReserva}
-            usuario={usuario}
-            onVoltar={voltarParaQuadra}
-            onVoltarInicio={voltarInicio}
-          />
-        ) : tela === 'configuracoes' ? (
-          <ConfiguracoesScreen
-            usuario={usuario}
-            onVoltar={voltarInicio}
-            onUsuarioAtualizado={setUsuario}
-          />
-        ) : (
-          <InicioScreen
-            usuario={usuario}
-            onSair={sair}
-            onSelecionarQuadra={abrirQuadra}
-            onAbrirConfiguracoes={() => setTela('configuracoes')}
-          />
-        )
-      ) : tela === 'cadastro' ? (
-        <CadastroScreen
-          onVoltarLogin={() => setTela('login')}
-          onCadastrar={cadastrarUsuario}
-        />
-      ) : (
-        <LoginScreen
-          onLoginSucesso={setUsuario}
-          onIrParaCadastro={() => setTela('cadastro')}
-        />
-      )}
-    </>
+    <Sessao.Provider value={{ usuario, setUsuario, sair, dadosReserva, setDadosReserva, localizacao, setLocalizacao }}>
+      <SafeAreaView style={styles.shell} edges={['top', 'left', 'right']}>
+        <StatusBar style="light" />
+        <Stack screenOptions={{ headerShown: false, contentStyle: styles.fundo }}>
+          <Stack.Protected guard={!!usuario}>
+            <Stack.Screen name="(cliente)" />
+            <Stack.Screen name="quadra/[id]" />
+            <Stack.Screen name="resumo" />
+            <Stack.Screen name="configuracoes" />
+          </Stack.Protected>
+          <Stack.Protected guard={!usuario}>
+            <Stack.Screen name="login" />
+            <Stack.Screen name="cadastro" />
+          </Stack.Protected>
+        </Stack>
+      </SafeAreaView>
+    </Sessao.Provider>
   );
 }
-
-const styles = StyleSheet.create({
-  carregando: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: cores.azulEscuro,
-  },
-});

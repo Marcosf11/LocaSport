@@ -111,7 +111,7 @@ async function interpretarResposta(resposta, valorPadrao = {}) {
 }
 
 // Executa uma requisição autenticada à API.
-async function requisicaoAutenticada(caminho, metodo, corpo) {
+export async function requisicaoAutenticada(caminho, metodo, corpo) {
   const token = await obterToken();
 
   if (!token) {
@@ -153,12 +153,6 @@ async function requisicaoAutenticada(caminho, metodo, corpo) {
   const { texto, dados } = await interpretarResposta(resposta);
 
   if (!resposta.ok) {
-    console.error(`ERRO NA API ${caminho}:`, {
-      status: resposta.status,
-      resposta: texto,
-      dados,
-    });
-
     if (resposta.status === 401) {
       throw new Error('Sua sessão expirou. Faça login novamente.');
     }

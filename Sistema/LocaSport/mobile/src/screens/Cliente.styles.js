@@ -1,0 +1,33 @@
+import { StyleSheet } from 'react-native';
+import { cores } from '../tema';
+
+export default StyleSheet.create({
+  shell: { flex: 1, backgroundColor: cores.azulEscuro },
+  fundo: { flex: 1, backgroundColor: cores.fundo },
+  central: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  tabBar: { backgroundColor: cores.azulEscuro, borderTopColor: cores.azulEscuro },
+  cabecalho: { backgroundColor: cores.azulEscuro, paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tituloBranco: { color: cores.branco, fontSize: 25, fontWeight: '800', letterSpacing: -0.7 },
+  subtituloBranco: { color: '#c5d7df', marginTop: 3, fontSize: 13 },
+  conteudo: { width: '100%', maxWidth: 740, alignSelf: 'center', padding: 16, gap: 12 },
+  flex: { flex: 1 },
+  linha: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  linhaSeparada: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  acao: { minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: '#dbe5e7', backgroundColor: cores.branco, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 7, gap: 7 },
+  acaoAtiva: { backgroundColor: '#d1fae5', borderColor: '#9fe5c9' },
+  acaoTexto: { color: cores.azulEscuro, fontWeight: '700', fontSize: 13 },
+  desabilitado: { opacity: 0.5 },
+  titulo: { color: cores.azulEscuro, fontSize: 18, fontWeight: '800' },
+  texto: { color: cores.texto, fontSize: 14 },
+  secundario: { color: '#475569', fontSize: 13, lineHeight: 19 },
+  erro: { color: cores.erro, fontSize: 14 },
+  estado: { alignItems: 'center', gap: 12, padding: 18 },
+  painel: { backgroundColor: cores.branco, borderWidth: 1, borderColor: '#dbe5e7', borderRadius: 16, padding: 14, gap: 10 },
+  campo: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#bacbd1', borderRadius: 10, color: cores.texto, backgroundColor: cores.branco },
+  status: { color: cores.azulEscuro, backgroundColor: '#e7eef2', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, fontSize: 12, fontWeight: '700', overflow: 'hidden' },
+  confirmado: { color: '#07543e', backgroundColor: '#d1fae5' },
+  pendente: { color: '#763b0b', backgroundColor: '#fef3c7' },
+  cancelado: { color: cores.erro, backgroundColor: cores.erroFundo },
+  avaliacao: { color: '#79500a', fontWeight: '700' },
+  comentario: { minHeight: 72, textAlignVertical: 'top', paddingVertical: 10 },
+});

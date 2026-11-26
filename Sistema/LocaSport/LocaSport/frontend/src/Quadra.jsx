@@ -98,6 +98,10 @@ function Quadra({ arena, voltar, acaoInicial }) {
     const [salvando, setSalvando] = useState(false)
 
     const [descricao, setDescricao] = useState('')
+    const [modalidade, setModalidade] = useState('')
+    const [modalidadeEdicao, setModalidadeEdicao] = useState('')
+    const [salvandoModalidade, setSalvandoModalidade] = useState(false)
+    const [resultadoModalidade, setResultadoModalidade] = useState(null)
     const [statusId, setStatusId] = useState('')
     const [gerenciarBloqueios, setGerenciarBloqueios] = useState(false)
 
@@ -295,6 +299,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
             setStatusQuadras([])
             setStatusId('')
             setDescricao('')
+            setModalidade('')
             setMostrarCadastro(false)
             setQuadraSelecionada(null)
             setGerenciarBloqueios(false)
@@ -474,6 +479,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 },
                 body: JSON.stringify({
                     descricao: descricao.trim(),
+                    modalidade: modalidade.trim() || null,
                     arena: {
                         id: arena.id
                     },
@@ -526,6 +532,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
             )
 
             setDescricao('')
+            setModalidade('')
             setTaxaPersonalizada('')
             setDiasConfigurados(criarDiasIniciais())
             removerFoto()
@@ -624,6 +631,32 @@ function Quadra({ arena, voltar, acaoInicial }) {
         )
     }
 
+    async function salvarModalidade(event) {
+        event.preventDefault()
+        setSalvandoModalidade(true)
+        setResultadoModalidade(null)
+        try {
+            const token = localStorage.getItem('token')
+            const resposta = await fetch(`${url}/quadras/${quadraSelecionada.id}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ modalidade: modalidadeEdicao.trim() })
+            })
+            if (!resposta.ok) throw new Error('Não foi possível salvar a modalidade.')
+            const atualizada = await resposta.json()
+            setQuadras(anteriores => anteriores.map(q => q.id === atualizada.id ? atualizada : q))
+            setQuadraSelecionada(atualizada)
+            setResultadoModalidade({ texto: 'Modalidade salva.' })
+        } catch (falha) {
+            setResultadoModalidade({ texto: falha.message, erro: true })
+        } finally {
+            setSalvandoModalidade(false)
+        }
+    }
+
     if (quadraSelecionada && gerenciarBloqueios) {
         return (
             <BloqueioQuadra
@@ -638,10 +671,28 @@ function Quadra({ arena, voltar, acaoInicial }) {
 
     if (quadraSelecionada) {
         return (
-            <Disponibilidade
-                quadra={quadraSelecionada}
-                voltar={() => setQuadraSelecionada(null)}
-            />
+            <>
+                <div className="pagina-quadras">
+                    <form className="formulario-quadra" onSubmit={salvarModalidade}>
+                        <div className="campo-quadra">
+                            <label htmlFor="modalidade-edicao">Modalidade da quadra</label>
+                            <input id="modalidade-edicao" value={modalidadeEdicao} maxLength={80}
+                                disabled={salvandoModalidade}
+                                onChange={e => setModalidadeEdicao(e.target.value)} />
+                        </div>
+                        <button type="submit" disabled={salvandoModalidade}>
+                            {salvandoModalidade ? 'Salvando…' : 'Salvar modalidade'}
+                        </button>
+                        {resultadoModalidade && <p role={resultadoModalidade.erro ? 'alert' : 'status'}>
+                            {resultadoModalidade.texto}
+                        </p>}
+                    </form>
+                </div>
+                <Disponibilidade
+                    quadra={quadraSelecionada}
+                    voltar={() => setQuadraSelecionada(null)}
+                />
+            </>
         )
     }
 
@@ -697,6 +748,12 @@ function Quadra({ arena, voltar, acaoInicial }) {
                             placeholder="Ex.: Quadra Society 1"
                             required
                         />
+                    </div>
+
+                    <div className="campo-quadra">
+                        <label htmlFor="modalidade-cadastro">Modalidade</label>
+                        <input id="modalidade-cadastro" value={modalidade} maxLength={80}
+                            onChange={e => setModalidade(e.target.value)} />
                     </div>
 
                     <div className="campo-quadra">
@@ -915,6 +972,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                     <tr key={quadra.id}>
                                         <td>
                                             <strong>{quadra.descricao}</strong>
+                                            {quadra.modalidade && <div>{quadra.modalidade}</div>}
                                         </td>
 
                                         <td>
@@ -958,6 +1016,8 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                                     onClick={() => {
                                                         setQuadraSelecionada(quadra)
                                                         setGerenciarBloqueios(false)
+                                                        setModalidadeEdicao(quadra.modalidade || '')
+                                                        setResultadoModalidade(null)
                                                     }}
                                                 >
                                                     Gerenciar quadra

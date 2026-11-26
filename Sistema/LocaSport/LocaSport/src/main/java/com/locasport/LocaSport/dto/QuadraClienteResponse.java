@@ -12,5 +12,8 @@ public record QuadraClienteResponse(
         BigDecimal latitude,
         BigDecimal longitude,
         BigDecimal preco,
-        String modalidade
+        String modalidade,
+        Long arenaId,
+        Double notaMedia,
+        Long totalAvaliacoes
 ) {}

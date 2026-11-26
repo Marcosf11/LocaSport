@@ -14,6 +14,8 @@ import {
   consultarHorariosDisponiveis,
 } from '../auth';
 
+import { horaCurta } from '../cliente';
+import AvaliacoesQuadra from './AvaliacoesQuadra';
 import styles from './QuadraScreen.styles';
 
 const DURACOES = [1, 2, 3, 4];
@@ -52,14 +54,6 @@ function formatarData(data) {
   });
 }
 
-function normalizarHorario(horario) {
-  if (typeof horario !== 'string') {
-    return null;
-  }
-
-  return horario.slice(0, 5);
-}
-
 function calcularHorarioFinal(horarioInicial, duracaoHoras) {
   const [hora, minuto] = horarioInicial.split(':').map(Number);
 
@@ -73,13 +67,17 @@ function calcularHorarioFinal(horarioInicial, duracaoHoras) {
 
 export default function QuadraScreen({
   quadra,
+  dataInicial,
+  horaInicial,
   onVoltar,
   onContinuarReserva,
 }) {
   const [dataSelecionada, setDataSelecionada] = useState(() => {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
-    return hoje;
+    const inicial = typeof dataInicial === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dataInicial)
+      ? new Date(dataInicial + 'T00:00:00') : null;
+    return inicial && inicial >= hoje && dataLocalISO(inicial) === dataInicial ? inicial : hoje;
   });
 
   const [duracaoHoras, setDuracaoHoras] = useState(1);
@@ -87,6 +85,7 @@ export default function QuadraScreen({
   const [horarioSelecionado, setHorarioSelecionado] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
+  const [tentativa, setTentativa] = useState(0);
 
   const quadraId = quadra?.id ?? quadra?.quadraId;
 
@@ -112,11 +111,11 @@ export default function QuadraScreen({
           return;
         }
 
-        setHorarios(
-          resultado
-            .map(normalizarHorario)
-            .filter(Boolean)
-        );
+        const disponiveis = resultado.map(horaCurta).filter(Boolean);
+        setHorarios(disponiveis);
+        if (dataConsulta === dataInicial && duracaoHoras === 1 && disponiveis.includes(horaInicial)) {
+          setHorarioSelecionado(horaInicial);
+        }
       } catch (falha) {
         if (ativo) {
           setErro(falha.message || 'Não foi possível consultar os horários.');
@@ -133,7 +132,7 @@ export default function QuadraScreen({
     return () => {
       ativo = false;
     };
-  }, [quadraId, dataConsulta, duracaoHoras]);
+  }, [quadraId, dataConsulta, duracaoHoras, dataInicial, horaInicial, tentativa]);
 
   function alterarData(dias) {
     setDataSelecionada((atual) => {
@@ -323,9 +322,7 @@ export default function QuadraScreen({
 
               <Pressable
                 style={styles.botaoTentarNovamente}
-                onPress={() => {
-                  setDataSelecionada(new Date(dataSelecionada));
-                }}
+                onPress={() => setTentativa(valor => valor + 1)}
               >
                 <Text style={styles.textoTentarNovamente}>
                   Tentar novamente
@@ -391,6 +388,7 @@ export default function QuadraScreen({
             </>
           )}
         </View>
+        <AvaliacoesQuadra id={quadraId} />
       </ScrollView>
     </View>
   );
