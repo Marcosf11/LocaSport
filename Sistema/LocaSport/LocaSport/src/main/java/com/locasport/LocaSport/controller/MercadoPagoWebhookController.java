@@ -1,4 +1,3 @@
-
 package com.locasport.LocaSport.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,8 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Locale;
@@ -75,74 +74,94 @@ public class MercadoPagoWebhookController {
             );
         }
 
-        String orderIdBody = body.path("data").path("id").asText(null);
+        String orderIdBody = body.path("data").path("id").asText("");
 
-        if (orderIdBody == null || orderIdBody.isBlank()) {
+        if (orderIdBody.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "O ID da Order não foi informado em data.id."
+                    "O ID da Order não foi informado no corpo da notificação."
             );
         }
 
-        if (orderIdParametro != null
-                && !orderIdParametro.isBlank()
-                && !orderIdParametro.equals(orderIdBody)) {
-
+        /*
+         * O Mercado Pago utiliza data.id da URL
+         * na composição do manifesto da assinatura.
+         */
+        if (orderIdParametro == null || orderIdParametro.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "O ID da Order recebido na URL não corresponde ao corpo."
+                    "O parâmetro data.id não foi informado na URL."
             );
         }
 
-        String orderId = orderIdBody;
+        String orderId = orderIdParametro.trim();
+
+        if (!orderId.equalsIgnoreCase(orderIdBody.trim())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "O ID da Order da URL não corresponde ao ID do corpo."
+            );
+        }
 
         String action = body.path("action").asText("");
+
+        if (action.isBlank()
+                || !action.toLowerCase(Locale.ROOT).startsWith("order.")) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Ação de notificação inválida."
+            );
+        }
 
         String tipo = tipoParametro;
 
         if (tipo == null || tipo.isBlank()) {
-            if (action.toLowerCase(Locale.ROOT).startsWith("order.")) {
-                tipo = "order";
-            }
+            tipo = body.path("type").asText("");
         }
 
-        if (tipo == null || !"order".equalsIgnoreCase(tipo)) {
+        if (!"order".equalsIgnoreCase(tipo)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Tipo de notificação inválido."
             );
         }
 
-        if (!action.isBlank()
-                && !action.toLowerCase(Locale.ROOT).startsWith("order.")) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Ação de notificação incompatível com uma Order."
-            );
-        }
-
         if (requestId == null || requestId.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
-                    "O identificador da requisição não foi informado."
+                    "O cabeçalho x-request-id não foi informado."
             );
         }
 
-        if (!validarAssinatura(assinatura, requestId, orderId)) {
+        if (!validarAssinatura(
+                assinatura,
+                requestId,
+                orderId)) {
+
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Assinatura do webhook inválida ou expirada."
             );
         }
 
-        // O x-request-id identifica a requisição recebida.
-        String notificacaoId = requestId;
+        /*
+         * Cada transição da Order é identificada separadamente.
+         * Exemplo:
+         * ORDER_ID:order.action_required
+         * ORDER_ID:order.processed
+         */
+        String notificacaoId = orderId + ":" + action;
 
         if (notificacaoRepository.existsByNotificacaoId(notificacaoId)) {
             return ResponseEntity.ok().build();
         }
 
+        /*
+         * A confirmação não é feita com base no JSON recebido.
+         * O serviço consulta a Order diretamente no Mercado Pago
+         * e verifica o status real antes de atualizar o pagamento.
+         */
         try {
             pagamentoService.processarOrderMercadoPago(orderId);
 
@@ -242,7 +261,9 @@ public class MercadoPagoWebhookController {
             StringBuilder hexadecimal = new StringBuilder();
 
             for (byte b : hash) {
-                hexadecimal.append(String.format("%02x", b & 0xff));
+                hexadecimal.append(
+                        String.format("%02x", b & 0xff)
+                );
             }
 
             byte[] calculada = hexadecimal.toString()
@@ -252,7 +273,10 @@ public class MercadoPagoWebhookController {
                     .toLowerCase(Locale.ROOT)
                     .getBytes(StandardCharsets.US_ASCII);
 
-            return MessageDigest.isEqual(calculada, recebida);
+            return java.security.MessageDigest.isEqual(
+                    calculada,
+                    recebida
+            );
 
         } catch (Exception e) {
             return false;
