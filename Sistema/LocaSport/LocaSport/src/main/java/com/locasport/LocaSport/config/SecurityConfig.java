@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -96,7 +97,29 @@ public class SecurityConfig {
         return origem;
     }
 
+    // Cadeia exclusiva para notificações do Mercado Pago.
+    // Não exige JWT: o controller valida a assinatura HMAC.
     @Bean
+    @Order(1)
+    public SecurityFilterChain webhookSecurityFilterChain(
+            HttpSecurity http) throws Exception {
+
+        http
+                .securityMatcher(
+                        "/api/webhooks/mercado-pago",
+                        "/api/webhooks/mercado-pago/**")
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .anyRequest().permitAll());
+
+        return http.build();
+    }
+
+    // Cadeia principal: mantém a proteção JWT do restante da API.
+    @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             UsuarioAtivoFilter usuarioAtivoFilter,
@@ -111,12 +134,6 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
 
                         .requestMatchers(HttpMethod.OPTIONS, "/**")
-                        .permitAll()
-
-                        // Webhook público: a segurança é validada pela assinatura HMAC.
-                        .requestMatchers(
-                                "/api/webhooks/mercado-pago",
-                                "/api/webhooks/mercado-pago/**")
                         .permitAll()
 
                         .requestMatchers(
