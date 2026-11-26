@@ -42,6 +42,11 @@ const styles = StyleSheet.create({
     marginTop: 7,
   },
 
+  acoesCabecalho: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
   botaoSair: {
     paddingVertical: 9,
     paddingHorizontal: 15,

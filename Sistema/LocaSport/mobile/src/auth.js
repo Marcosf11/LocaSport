@@ -464,3 +464,38 @@ export async function encerrarSessao() {
 export function ehAdministrador(usuario) {
   return usuario?.perfil?.toLowerCase() === 'administrador';
 }
+
+// ---------- Configurações da conta ----------
+
+// Mesmas regras de senha do backend (UsuarioService.validarSenha).
+export function validarNovaSenha(senha) {
+  if (!senha || senha.length < 8) return 'A senha deve ter no mínimo 8 caracteres.';
+  if (!/[A-Z]/.test(senha)) return 'A senha deve ter pelo menos uma letra maiúscula.';
+  if (!/[a-z]/.test(senha)) return 'A senha deve ter pelo menos uma letra minúscula.';
+  if (!/[0-9]/.test(senha)) return 'A senha deve ter pelo menos um número.';
+  if (!/[^a-zA-Z0-9]/.test(senha)) return 'A senha deve ter pelo menos um caractere especial.';
+  return '';
+}
+
+export function emailValido(email) {
+  return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email);
+}
+
+export function buscarMinhaConta(id) {
+  return requisicaoAutenticada(`/api/usuarios/${id}`, 'GET');
+}
+
+// Envia só os campos alterados: { nome?, email?, senha? }
+export function atualizarMinhaConta(id, dados) {
+  return requisicaoAutenticada(`/api/usuarios/${id}`, 'PUT', dados);
+}
+
+// Atualiza o nome guardado na sessão, sem precisar logar de novo.
+export async function atualizarUsuarioSalvo(alteracoes) {
+  const usuario = {
+    ...JSON.parse((await armazenamento.ler(CHAVE_USUARIO)) || '{}'),
+    ...alteracoes,
+  };
+  await armazenamento.salvar(CHAVE_USUARIO, JSON.stringify(usuario));
+  return usuario;
+}

@@ -131,3 +131,73 @@ export function encerrarSessao() {
 export function ehAdministrador(usuario) {
   return usuario?.perfil?.toLowerCase() === 'administrador'
 }
+
+// ---------- Configurações da conta ----------
+
+// Mesmas regras de senha do backend (UsuarioService.validarSenha).
+export function validarNovaSenha(senha) {
+  if (!senha || senha.length < 8) return 'A senha deve ter no mínimo 8 caracteres.'
+  if (!/[A-Z]/.test(senha)) return 'A senha deve ter pelo menos uma letra maiúscula.'
+  if (!/[a-z]/.test(senha)) return 'A senha deve ter pelo menos uma letra minúscula.'
+  if (!/[0-9]/.test(senha)) return 'A senha deve ter pelo menos um número.'
+  if (!/[^a-zA-Z0-9]/.test(senha)) return 'A senha deve ter pelo menos um caractere especial.'
+  return ''
+}
+
+export function emailValido(email) {
+  return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)
+}
+
+async function requisicaoConta(caminho, opcoes = {}) {
+  const token = localStorage.getItem(CHAVE_TOKEN)
+  let resposta
+
+  try {
+    resposta = await fetch(`${API_URL}${caminho}`, {
+      ...opcoes,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      }
+    })
+  } catch (falha) {
+    throw new Error('Não foi possível conectar ao servidor. Verifique sua internet.', { cause: falha })
+  }
+
+  const texto = await resposta.text()
+  let dados
+  try {
+    dados = texto ? JSON.parse(texto) : null
+  } catch {
+    dados = texto
+  }
+
+  if (!resposta.ok) {
+    if (resposta.status === 401) {
+      throw new Error('Sua sessão expirou. Saia e entre novamente.')
+    }
+    const mensagem = typeof dados === 'string' ? dados : dados?.mensagem || dados?.message
+    throw new Error(mensagem || `Erro ${resposta.status} ao salvar os dados.`)
+  }
+
+  return dados
+}
+
+export function buscarMinhaConta(id) {
+  return requisicaoConta(`/api/usuarios/${id}`)
+}
+
+// Envia só os campos alterados: { nome?, email?, senha? }
+export function atualizarMinhaConta(id, dados) {
+  return requisicaoConta(`/api/usuarios/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(dados)
+  })
+}
+
+// Atualiza o nome guardado na sessão, sem precisar logar de novo.
+export function atualizarUsuarioSalvo(alteracoes) {
+  const usuario = { ...obterUsuario(), ...alteracoes }
+  localStorage.setItem(CHAVE_USUARIO, JSON.stringify(usuario))
+  return usuario
+}

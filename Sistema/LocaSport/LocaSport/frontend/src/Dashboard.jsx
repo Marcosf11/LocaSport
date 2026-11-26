@@ -3,8 +3,9 @@ import { useState, useEffect } from 'react'
 import './Dashboard.css'
 import Arena from './Arena'
 import Relatorios from './Relatorios'
+import Configuracoes from './Configuracoes'
 
-function Dashboard({ usuario, onSair }) {
+function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
   const [paginaAtual, setPaginaAtual] = useState('dashboard')
   const [acaoArena, setAcaoArena] = useState('')
   const [reservasHoje, setReservasHoje] = useState('--')
@@ -290,7 +291,12 @@ function Dashboard({ usuario, onSair }) {
             Relatórios
           </a>
 
-          <a className="menu-item">Configurações</a>
+          <a
+            className={`menu-item ${paginaAtual === 'configuracoes' ? 'ativo' : ''}`}
+            onClick={() => setPaginaAtual('configuracoes')}
+          >
+            Configurações
+          </a>
         </nav>
 
         <div className="perfil-admin">
@@ -311,6 +317,12 @@ function Dashboard({ usuario, onSair }) {
 
         ) : paginaAtual === 'relatorios' ? (
           <Relatorios />
+
+        ) : paginaAtual === 'configuracoes' ? (
+          <Configuracoes
+            usuario={usuario}
+            onUsuarioAtualizado={onUsuarioAtualizado}
+          />
 
         ) : (
           <>
