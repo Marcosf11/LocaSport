@@ -44,14 +44,39 @@ class MercadoPagoServiceTest {
                          "external_reference":"locasport-pagamento-10",
                          "items":[{"title":"Taxa de reserva LocaSport","quantity":1,"unit_price":"15.00"}],
                          "config":{"payment_method":{"not_allowed_types":["account_money","bank_transfer","%s","wallet"],
-                                                    "not_allowed_ids":["pix"],"max_installments":1}}}
+                                                    "max_installments":1}}}
                         """.formatted(outro)))
+                .andExpect(jsonPath("$.config.payment_method.not_allowed_ids").doesNotExist())
                 .andRespond(withSuccess("{\"id\":\"ORD-CARTAO\"}", MediaType.APPLICATION_JSON));
 
         var resposta = new MercadoPagoService(builder.build()).criarOrderCartao(
                 10L, new BigDecimal("15.00"), "cliente@example.com", metodo, Duration.ofMinutes(15));
 
         assertEquals("ORD-CARTAO", resposta.get("id"));
+        servidor.verify();
+    }
+
+    @Test
+    void informaCodigoSeguroEReferenciaQuandoCheckoutERecusado() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
+        MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();
+        servidor.expect(requestTo("https://api.mercadopago.com/v1/payment_methods"))
+                .andRespond(withSuccess("""
+                        [{"id":"visa","payment_type_id":"credit_card","status":"active"}]
+                        """, MediaType.APPLICATION_JSON));
+        servidor.expect(requestTo("https://api.mercadopago.com/v1/orders"))
+                .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON).header("x-request-id", "mp-ref-123")
+                        .body("""
+                              {"errors":[{"code":"property_value","message":"detalhe privado do provedor"}]}
+                              """));
+
+        var falha = assertThrows(MercadoPagoService.CheckoutCartaoException.class,
+                () -> new MercadoPagoService(builder.build()).criarOrderCartao(
+                        10L, new BigDecimal("15.00"), "cliente@example.com", MetodoCartao.CARTAO_CREDITO,
+                        Duration.ofMinutes(15)));
+
+        assertTrue(falha.getMessage().contains("MP 400, property_value, ref. mp-ref-123"));
+        assertFalse(falha.getMessage().contains("detalhe privado"));
         servidor.verify();
     }
 

@@ -6,6 +6,7 @@ import com.locasport.LocaSport.dto.CheckoutCartaoResponse;
 import com.locasport.LocaSport.model.MetodoCartao;
 
 import com.locasport.LocaSport.Service.OrcamentoPagamentoService;
+import com.locasport.LocaSport.Service.MercadoPagoService.CheckoutCartaoException;
 import com.locasport.LocaSport.Service.PagamentoService;
 import com.locasport.LocaSport.model.Pagamento;
 import com.locasport.LocaSport.model.Reserva;
@@ -14,6 +15,8 @@ import com.locasport.LocaSport.repository.PagamentoRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -91,15 +94,23 @@ public class PagamentoController {
     }
 
     @PostMapping("/cartao")
-    public CheckoutCartaoResponse iniciarCartao(@RequestBody SolicitarCartao dados, @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<?> iniciarCartao(@RequestBody SolicitarCartao dados, @AuthenticationPrincipal Jwt jwt) {
         Usuario cliente = buscarCliente(jwt);
         try {
-            return pagamentoService.iniciarCartao(dados.reservaId(), dados.metodoPagamento(), cliente);
+            return ResponseEntity.ok(pagamentoService.iniciarCartao(dados.reservaId(), dados.metodoPagamento(), cliente));
         } catch (IllegalArgumentException erro) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, erro.getMessage());
-        } catch (RestClientException | IllegalStateException erro) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Não foi possível abrir o checkout de cartão.");
+            return erroCheckout(HttpStatus.BAD_REQUEST, erro.getMessage());
+        } catch (CheckoutCartaoException erro) {
+            return erroCheckout(HttpStatus.BAD_GATEWAY, erro.getMessage());
+        } catch (IllegalStateException erro) {
+            return erroCheckout(HttpStatus.BAD_GATEWAY, "O Mercado Pago não devolveu um checkout de cartão válido.");
+        } catch (RestClientException erro) {
+            return erroCheckout(HttpStatus.BAD_GATEWAY, "Não foi possível conectar ao Mercado Pago para iniciar o checkout.");
         }
+    }
+
+    private static ResponseEntity<ProblemDetail> erroCheckout(HttpStatus status, String mensagem) {
+        return ResponseEntity.status(status).body(ProblemDetail.forStatusAndDetail(status, mensagem));
     }
 
     @GetMapping("/reservas/{reservaId}/cartao")

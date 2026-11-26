@@ -1,7 +1,9 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.time.Duration;
 import java.util.TreeSet;
 import java.util.Set;
@@ -24,6 +26,8 @@ public class MercadoPagoService {
 
     private static final Logger log =
             LoggerFactory.getLogger(MercadoPagoService.class);
+
+    private static final ObjectMapper ERROS_JSON = new ObjectMapper();
 
     private final RestClient mercadoPagoRestClient;
 
@@ -125,7 +129,9 @@ public class MercadoPagoService {
     public Map<?, ?> criarOrderCartao(Long pagamentoId, BigDecimal taxa, String email,
             MetodoCartao metodo, Duration prazo) {
         String tipo = metodo.getTipoMercadoPago();
-        Set<String> tiposExcluidos = new TreeSet<>(Set.of("wallet", "account_money"));
+        Set<String> tiposExcluidos = new TreeSet<>(Set.of("wallet", "account_money", "bank_transfer"));
+        boolean pixListado = false;
+        String etapa = "meios de pagamento";
         boolean disponivel = false;
         try {
             List<?> meios = mercadoPagoRestClient.get().uri("/v1/payment_methods").retrieve().body(List.class);
@@ -134,6 +140,7 @@ public class MercadoPagoService {
                 if (!(item instanceof Map<?, ?> meio) || !(meio.get("payment_type_id") instanceof String tipoMeio)) {
                     continue;
                 }
+                pixListado |= "pix".equals(meio.get("id"));
                 if (tipo.equals(tipoMeio)) {
                     disponivel |= "active".equals(meio.get("status"));
                 } else {
@@ -146,6 +153,11 @@ public class MercadoPagoService {
 
             String valor = taxa.setScale(2).toPlainString();
             String referencia = "locasport-pagamento-" + pagamentoId;
+            Map<String, Object> restricoes = new HashMap<>();
+            restricoes.put("not_allowed_types", tiposExcluidos);
+            restricoes.put("max_installments", 1);
+            if (pixListado) restricoes.put("not_allowed_ids", List.of("pix"));
+
             Map<String, Object> order = Map.of(
                     "type", "online",
                     "processing_mode", "manual",
@@ -155,16 +167,43 @@ public class MercadoPagoService {
                     "expiration_time", prazo.toString(),
                     "payer", Map.of("email", email),
                     "items", List.of(Map.of("title", "Taxa de reserva LocaSport", "quantity", 1, "unit_price", valor)),
-                    "config", Map.of("payment_method", Map.of("not_allowed_types", tiposExcluidos,
-                            "not_allowed_ids", List.of("pix"), "max_installments", 1))
+                    "config", Map.of("payment_method", restricoes)
             );
+            etapa = "criação da order";
             return mercadoPagoRestClient.post().uri("/v1/orders")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Idempotency-Key", chaveCartao(referencia))
                     .body(order).retrieve().body(Map.class);
         } catch (RestClientResponseException erro) {
-            log.warn("Mercado Pago recusou a Order de cartão. Pagamento ID: {}, HTTP: {}", pagamentoId, erro.getStatusCode());
-            throw new RestClientException("Não foi possível iniciar o checkout de cartão.");
+            int http = erro.getStatusCode().value();
+            String codigo = codigoMercadoPago(erro);
+            String referencia = erro.getResponseHeaders() == null ? null : erro.getResponseHeaders().getFirst("x-request-id");
+            if (referencia == null || !referencia.matches("[a-zA-Z0-9_-]{1,80}")) referencia = "indisponível";
+            log.warn("Falha ao iniciar cartão. Etapa: {}, pagamento: {}, Mercado Pago HTTP: {}, código: {}, referência: {}",
+                    etapa, pagamentoId, http, codigo, referencia);
+            String mensagem = http == 401 || http == 403
+                    ? "O Mercado Pago não autorizou o checkout de cartão para a conta configurada."
+                    : http >= 500 ? "O Mercado Pago está indisponível para iniciar o pagamento com cartão."
+                    : "O Mercado Pago rejeitou a solicitação de checkout do cartão.";
+            throw new CheckoutCartaoException(mensagem + " (MP " + http + ", " + codigo + ", ref. " + referencia + ")");
+        }
+    }
+
+    private static String codigoMercadoPago(RestClientResponseException erro) {
+        try {
+            var corpo = ERROS_JSON.readTree(erro.getResponseBodyAsString());
+            if (corpo == null) return "sem_codigo";
+            String codigo = corpo.path("errors").path(0).path("code").asText("");
+            if (codigo.isBlank()) codigo = corpo.path("error").asText("");
+            return codigo.matches("[a-z][a-z0-9_]{0,59}") ? codigo : "sem_codigo";
+        } catch (java.io.IOException e) {
+            return "sem_codigo";
+        }
+    }
+
+    public static class CheckoutCartaoException extends RestClientException {
+        public CheckoutCartaoException(String mensagem) {
+            super(mensagem);
         }
     }
 
