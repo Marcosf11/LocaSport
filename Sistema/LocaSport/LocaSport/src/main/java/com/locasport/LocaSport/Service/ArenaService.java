@@ -9,11 +9,12 @@ import com.locasport.LocaSport.repository.ArenaRepository;
 import com.locasport.LocaSport.repository.ArenaStatusRepository;
 import com.locasport.LocaSport.repository.LogArenaRepository;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
 
 @Service
 public class ArenaService {
@@ -35,6 +36,8 @@ public class ArenaService {
     @Transactional
     public Arena salvar(Arena arena, Usuario usuario) {
 
+        validarCoordenadas(arena);
+
         if (arena.getStatus() == null
                 || arena.getStatus().getId() == null) {
             throw new IllegalArgumentException(
@@ -46,7 +49,6 @@ public class ArenaService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "O status selecionado não existe."));
 
-        // Verifica se o status pertence ao enum definido
         status.getTipo();
 
         arena.setStatus(status);
@@ -63,10 +65,35 @@ public class ArenaService {
         logArenaRepository.save(log);
 
         return arenaSalva;
-
     }
 
     public List<Arena> listarPorAdministrador(Usuario usuario) {
         return arenaRepository.findByAdministrador(usuario);
+    }
+
+    private void validarCoordenadas(Arena arena) {
+
+        BigDecimal latitude = arena.getLatitude();
+        BigDecimal longitude = arena.getLongitude();
+
+        if ((latitude == null && longitude != null)
+                || (latitude != null && longitude == null)) {
+            throw new IllegalArgumentException(
+                    "Informe latitude e longitude juntas.");
+        }
+
+        if (latitude != null
+                && (latitude.compareTo(BigDecimal.valueOf(-90)) < 0
+                || latitude.compareTo(BigDecimal.valueOf(90)) > 0)) {
+            throw new IllegalArgumentException(
+                    "A latitude deve estar entre -90 e 90.");
+        }
+
+        if (longitude != null
+                && (longitude.compareTo(BigDecimal.valueOf(-180)) < 0
+                || longitude.compareTo(BigDecimal.valueOf(180)) > 0)) {
+            throw new IllegalArgumentException(
+                    "A longitude deve estar entre -180 e 180.");
+        }
     }
 }

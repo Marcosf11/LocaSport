@@ -1,15 +1,18 @@
+
 package com.locasport.LocaSport.model;
+
+import java.math.BigDecimal;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import java.math.BigDecimal;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import jakarta.persistence.FetchType;
 
 @Entity
 public class Arena {
@@ -35,6 +38,12 @@ public class Arena {
 
     @Column(name = "percentual_taxa_reserva", nullable = false, precision = 5, scale = 2)
     private BigDecimal percentualTaxaReserva = BigDecimal.ZERO;
+
+    @Column(precision = 10, scale = 7)
+    private BigDecimal latitude;
+
+    @Column(precision = 10, scale = 7)
+    private BigDecimal longitude;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "administrador_id")
@@ -108,10 +117,26 @@ public class Arena {
         this.percentualTaxaReserva = percentualTaxaReserva;
     }
 
+    public BigDecimal getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(BigDecimal latitude) {
+        this.latitude = latitude;
+    }
+
+    public BigDecimal getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(BigDecimal longitude) {
+        this.longitude = longitude;
+    }
+
     public Usuario getAdministrador() {
         return administrador;
     }
-    
+
     public void setAdministrador(Usuario administrador) {
         this.administrador = administrador;
     }

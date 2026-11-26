@@ -1,3 +1,4 @@
+
 package com.locasport.LocaSport.repository;
 
 import com.locasport.LocaSport.dto.QuadraClienteResponse;
@@ -59,8 +60,6 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
             @Param("hoje") LocalDate hoje,
             @Param("horaAtual") LocalTime horaAtual);
 
-
-
     @Query("""
         SELECT new com.locasport.LocaSport.dto.QuadraClienteResponse(
             q.id,
@@ -68,6 +67,8 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
             q.fotoUrl,
             a.nome,
             a.endereco,
+            a.latitude,
+            a.longitude,
             (
                 SELECT MIN(t.valor)
                 FROM Tarifa t

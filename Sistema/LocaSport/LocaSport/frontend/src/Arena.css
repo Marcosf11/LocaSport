@@ -151,6 +151,7 @@
 .pagina-arena select,
 .pagina-arena textarea {
   width: 100%;
+  min-width: 0;
   padding: 12px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -159,19 +160,154 @@
   color: #172337;
 }
 
+.pagina-arena input:focus,
+.pagina-arena select:focus,
+.pagina-arena textarea:focus {
+  outline: none;
+  border-color: #20a875;
+  box-shadow: 0 0 0 2px rgba(32, 168, 117, 0.12);
+}
+
+/* CEP */
+
+.campo-cep-label {
+  grid-column: 1 / -1;
+}
+
+.campo-cep {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+}
+
+.campo-cep input {
+  flex: 1;
+}
+
+.pagina-arena .botao-buscar-cep {
+  flex-shrink: 0;
+  padding: 12px 20px;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pagina-arena .botao-buscar-cep:hover {
+  background: #1d4ed8;
+}
+
+.pagina-arena .botao-buscar-cep:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+}
+
+.erro-cep,
+.erro-localizacao,
+.erro-arena {
+  color: #dc2626 !important;
+  font-size: 13px;
+  grid-column: 1 / -1;
+}
+
+/* Resumo do endereço */
+
+.resumo-endereco {
+  grid-column: 1 / -1;
+  padding: 15px;
+  background: #f1f5f9;
+  border: 1px solid #dce3eb;
+  border-radius: 8px;
+}
+
+.resumo-endereco strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 6px;
+  color: #172337;
+}
+
+.resumo-endereco p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Localização */
+
+.localizar-endereco {
+  grid-column: 1 / -1;
+}
+
+.pagina-arena .botao-localizar {
+  width: 100%;
+  padding: 13px 18px;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pagina-arena .botao-localizar:hover {
+  background: #1d4ed8;
+}
+
+.pagina-arena .botao-localizar:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+}
+
+/* Mapa */
+
+.localizacao-arena {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 5px 0 15px;
+}
+
+.instrucao-mapa {
+  margin-bottom: 12px;
+  color: #475569 !important;
+  line-height: 1.5;
+}
+
+.mapa-arena {
+  width: 100%;
+  height: 350px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  z-index: 1;
+}
+
+.coordenadas-arena {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 25px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* Descrição */
+
+.campo-descricao-label,
+.pagina-arena form textarea {
+  grid-column: 1 / -1;
+}
+
 .pagina-arena textarea {
   min-height: 100px;
   resize: vertical;
-  grid-column: span 2;
 }
 
-.pagina-arena form label:nth-of-type(5),
-.pagina-arena form label:nth-of-type(6) {
-  grid-column: span 2;
-}
+/* Botão de cadastro */
 
-.pagina-arena form button {
-  grid-column: span 2;
+.pagina-arena form button[type="submit"] {
+  grid-column: 1 / -1;
   padding: 13px;
   background: #20a875;
   color: white;
@@ -182,7 +318,7 @@
   margin-top: 12px;
 }
 
-.pagina-arena form button:hover {
+.pagina-arena form button[type="submit"]:hover {
   background: #17885e;
 }
 
@@ -200,12 +336,23 @@
 
   .pagina-arena form {
     grid-template-columns: 1fr;
+    padding: 20px;
   }
 
-  .pagina-arena form textarea,
-  .pagina-arena form label:nth-of-type(5),
-  .pagina-arena form label:nth-of-type(6),
-  .pagina-arena form button {
-    grid-column: span 1;
+  .campo-cep {
+    flex-direction: column;
+  }
+
+  .pagina-arena .botao-buscar-cep {
+    width: 100%;
+  }
+
+  .mapa-arena {
+    height: 300px;
+  }
+
+  .coordenadas-arena {
+    flex-direction: column;
+    gap: 5px;
   }
 }

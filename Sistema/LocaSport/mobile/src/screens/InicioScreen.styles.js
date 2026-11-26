@@ -1,4 +1,3 @@
-
 import { StyleSheet } from 'react-native';
 import { cores } from '../tema';
 
@@ -86,27 +85,45 @@ const styles = StyleSheet.create({
   },
 
   listaConteudo: {
-    paddingBottom: 25,
+    paddingBottom: 28,
   },
 
+  /* --- CARD DA QUADRA --- */
   cardQuadra: {
     backgroundColor: cores.branco,
-    borderRadius: 16,
-    marginBottom: 18,
+    borderRadius: 18,
+    marginBottom: 20,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: cores.borda,
+    // Sombra suave (Android + iOS)
+    elevation: 3,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+  },
+
+  cardQuadraPressionado: {
+    opacity: 0.94,
+    transform: [{ scale: 0.99 }],
+  },
+
+  imagemContainer: {
+    position: 'relative',
+    width: '100%',
+    height: 165,
+    backgroundColor: cores.fundo,
   },
 
   fotoQuadra: {
     width: '100%',
-    height: 185,
-    backgroundColor: cores.fundo,
+    height: '100%',
   },
 
   fotoSemImagem: {
     width: '100%',
-    height: 185,
+    height: '100%',
     backgroundColor: cores.azulEscuro,
     alignItems: 'center',
     justifyContent: 'center',
@@ -118,8 +135,25 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
+  badgeModalidade: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    backgroundColor: 'rgba(15, 36, 38, 0.85)',
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+  },
+
+  textoBadgeModalidade: {
+    color: cores.branco,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+
   informacoesQuadra: {
-    padding: 17,
+    padding: 16,
   },
 
   nomeQuadra: {
@@ -128,20 +162,83 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
+  blocoLocal: {
+    marginTop: 6,
+  },
+
   nomeArena: {
     color: cores.verdeEscuro,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
-    marginTop: 9,
   },
 
   enderecoArena: {
     color: cores.textoSecundario,
     fontSize: 13,
-    marginTop: 5,
-    lineHeight: 19,
+    marginTop: 2,
   },
 
+  divisor: {
+    height: 1,
+    backgroundColor: cores.borda,
+    marginVertical: 14,
+  },
+
+  rodapeCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+
+  blocoPreco: {
+    flex: 1,
+    paddingRight: 10,
+  },
+
+  labelPreco: {
+    color: cores.textoSecundario,
+    fontSize: 11,
+    fontWeight: '500',
+    marginBottom: 1,
+  },
+
+  linhaValor: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+
+  valorPreco: {
+    color: '#16A34A',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+
+  unidadePreco: {
+    color: cores.textoSecundario,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+
+  precoNaoInformado: {
+    color: cores.textoSecundario,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  botaoDetalhes: {
+    backgroundColor: '#DCFCE7',
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+  },
+
+  textoBotaoDetalhes: {
+    color: cores.verdeEscuro,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  /* --- ESTADOS (LOADING / ERRO / VAZIO) --- */
   estado: {
     flex: 1,
     alignItems: 'center',
@@ -198,21 +295,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     lineHeight: 20,
-  },
-
-  modalidade: {
-    color: '#64748B',
-    fontSize: 14,
-    fontWeight: '500',
-    marginTop: 5,
-  },
-
-  preco: {
-    color: '#16A34A',
-    fontSize: 17,
-    fontWeight: '700',
-    marginTop: 8,
-    marginBottom: 5,
   },
 });
 

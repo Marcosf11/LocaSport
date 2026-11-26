@@ -11,4 +11,5 @@ public interface ArenaRepository extends JpaRepository<Arena, Long> {
 
     List<Arena> findByAdministrador(Usuario administrador);
 
+    List<Arena> findByLatitudeIsNotNullAndLongitudeIsNotNull();
 }
