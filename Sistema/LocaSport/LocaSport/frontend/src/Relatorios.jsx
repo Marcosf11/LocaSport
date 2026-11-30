@@ -233,24 +233,7 @@ function Relatorios() {
           <p>Acompanhe reservas, movimento semanal e preços cadastrados nas quadras.</p>
           {atualizadoEm && <small>Última atualização: {atualizadoEm.toLocaleString('pt-BR')}</small>}
         </div>
-        <div className="acoes-relatorios">
-          <button type="button" className="botao-secundario-relatorio" onClick={carregarRelatorios} disabled={carregando}>
-            {carregando ? 'Atualizando...' : 'Atualizar dados'}
-          </button>
-          <button type="button" className="botao-principal-relatorio" onClick={exportarCSV} disabled={carregando}>
-            Exportar resumo CSV
-          </button>
-        </div>
       </header>
-
-      <RelatorioReservas url={API_URL} />
-      {erroGeral && <div className="mensagem-erro-relatorio">{erroGeral}</div>}
-      {avisos.length > 0 && (
-        <div className="avisos-relatorio">
-          <strong>Algumas informações não puderam ser carregadas:</strong>
-          <ul>{avisos.map((aviso, indice) => <li key={indice}>{aviso}</li>)}</ul>
-        </div>
-      )}
 
       <div className="indicadores-relatorios">
         <article className="indicador-relatorio">
@@ -274,6 +257,17 @@ function Relatorios() {
           <small>Preços configurados por horário</small>
         </article>
       </div>
+
+      <RelatorioReservas url={API_URL} atualizarResumo={carregarRelatorios} exportarCSV={exportarCSV}
+        carregandoResumo={carregando} />
+
+      {erroGeral && <div className="mensagem-erro-relatorio">{erroGeral}</div>}
+      {avisos.length > 0 && (
+        <div className="avisos-relatorio">
+          <strong>Algumas informações não puderam ser carregadas:</strong>
+          <ul>{avisos.map((aviso, indice) => <li key={indice}>{aviso}</li>)}</ul>
+        </div>
+      )}
 
       <div className="grade-relatorios">
         <section className="painel-relatorio painel-grafico-relatorio">

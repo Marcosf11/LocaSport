@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import DetalhesReserva from './DetalhesReserva'
 import { consultarReserva, dataReserva, horaReserva, moedaReserva, formaPagamento } from './dadosReserva'
 
@@ -76,7 +76,9 @@ function Tabela({ registros, abrir }) {
   </table>
 }
 
-export default function RelatorioReservas({ url }) {
+export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, carregandoResumo }) {
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false)
+  const botaoFiltros = useRef(null)
   const [rascunho, setRascunho] = useState(vazio)
   const [filtros, setFiltros] = useState(vazio)
   const [pagina, setPagina] = useState(0)
@@ -144,56 +146,84 @@ export default function RelatorioReservas({ url }) {
   const quadras = opcoes.filter(a => !rascunho.arena || String(a.id) === rascunho.arena)
     .flatMap(a => a.quadras.map(q => [q.id, rascunho.arena ? q.descricao : `${a.nome} · ${q.descricao}`]))
   const dados = atual?.dados
+  const quantidadeFiltros = Object.values(filtros).filter(valor => valor.trim()).length
   const arenaAplicada = opcoes.find(arena => String(arena.id) === filtros.arena)
   const periodoAplicado = filtros.inicio && filtros.fim
     ? `${dataReserva(filtros.inicio)} a ${dataReserva(filtros.fim)}`
     : filtros.inicio ? `A partir de ${dataReserva(filtros.inicio)}`
       : filtros.fim ? `Até ${dataReserva(filtros.fim)}` : 'Todas as datas'
 
-  return <section className="painel-relatorio">
-    <h2>Relatório de reservas</h2>
-    <form onSubmit={event => { event.preventDefault(); aplicar(rascunho) }}>
-      <fieldset className="grupo-filtros-relatorio">
-        <legend>Filtrar por data e arena</legend>
-        <div className="filtros-relatorio-reservas">
-        <label>Data inicial<input type="date" value={rascunho.inicio} max={rascunho.fim || undefined} onChange={e => campo('inicio', e.target.value)} /></label>
-        <label>Data final<input type="date" value={rascunho.fim} min={rascunho.inicio || undefined} onChange={e => campo('fim', e.target.value)} /></label>
-        {selecao('arena', 'Arena', opcoes.map(a => [a.id, a.nome]))}
-        {selecao('quadra', 'Quadra', quadras)}
+  return <section className="relatorio-reservas">
+    <div className="indicadores-relatorios" aria-label="Indicadores do relatório">
+      {indicadores.map(([chave, titulo, monetario]) => <article className="indicador-relatorio" key={chave}>
+        <span>{titulo}</span>
+        <strong>{dados ? (monetario ? moedaReserva(dados.indicadores[chave]) : dados.indicadores[chave]) : '—'}</strong>
+      </article>)}
+    </div>
+    <div className="painel-relatorio painel-lista-reservas">
+      <header className="barra-relatorio-reservas">
+        <h2>Relatório de reservas</h2>
+        <div className="acoes-relatorios">
+          <button ref={botaoFiltros} className="botao-secundario-relatorio botao-filtros-relatorio" type="button"
+            aria-expanded={filtrosAbertos} aria-controls="filtros-relatorio-reservas"
+            onClick={() => setFiltrosAbertos(abertos => !abertos)}>
+            <span className="icone-filtros-relatorio" aria-hidden="true" />
+            Filtros
+            {quantidadeFiltros > 0 && <span className="contador-filtros-relatorio"
+              aria-label={`${quantidadeFiltros} filtros ativos`}>{quantidadeFiltros}</span>}
+          </button>
+          <button className="botao-secundario-relatorio" type="button" disabled={carregandoResumo}
+            onClick={() => { atualizarResumo(); setVersao(valor => valor + 1) }}>{carregandoResumo ? 'Atualizando…' : 'Atualizar'}</button>
+          <div className="exportacoes-relatorio" role="group" aria-label="Exportações">
+            <button className="botao-secundario-relatorio" type="button" aria-label="Exportar PDF"
+              disabled={!dados || exportando} onClick={() => exportar('pdf')}>PDF</button>
+            <button className="botao-secundario-relatorio" type="button" aria-label="Exportar Excel"
+              disabled={!dados || exportando} onClick={() => exportar('excel')}>Excel</button>
+            <button className="botao-secundario-relatorio" type="button" aria-label="Exportar resumo CSV"
+              disabled={carregandoResumo} onClick={exportarCSV}>CSV</button>
+          </div>
         </div>
-      </fieldset>
-      <div className="filtros-relatorio-reservas">
-        <label>Nome do cliente<input value={rascunho.cliente} onChange={e => campo('cliente', e.target.value)} /></label>
-        {selecao('statusReserva', 'Status da reserva', ['Confirmada', 'Pendente', 'Cancelada', 'Expirada', 'Ativo'].map(v => [v, v]))}
-        {selecao('statusPagamento', 'Status do pagamento', ['Aprovado', 'Pendente', 'Expirado', 'Recusado', 'Estornado', 'Simulado', 'Sem cobrança'].map(v => [v, v]))}
-        {selecao('formaPagamento', 'Forma de pagamento', [['PIX', 'Pix'], ['CARTAO_CREDITO', 'Cartão de crédito'], ['CARTAO_DEBITO', 'Cartão de débito']])}
-      </div>
-      <div className="acoes-relatorios">
-        <button className="botao-principal-relatorio" type="submit">Filtrar</button>
-        <button className="botao-secundario-relatorio" type="button" onClick={() => { setRascunho(vazio); aplicar(vazio) }}>Limpar filtros</button>
-        <button className="botao-secundario-relatorio" type="button" disabled={!dados || exportando} onClick={() => exportar('pdf')}>Exportar PDF</button>
-        <button className="botao-secundario-relatorio" type="button" disabled={!dados || exportando} onClick={() => exportar('excel')}>Exportar Excel</button>
-      </div>
-    </form>
-    <p className="filtros-aplicados-relatorio" aria-live="polite">
-      {periodoAplicado} · {arenaAplicada?.nome ?? (filtros.arena ? 'Arena selecionada' : 'Todas as arenas')}
-    </p>
-    {(erroOpcoes || atual?.erro || erroExportacao) && <p role="alert">{erroOpcoes || atual?.erro || erroExportacao}</p>}
-    {exportando && <p role="status">Preparando exportação…</p>}
-    {!atual && <p role="status">Carregando reservas…</p>}
-    {dados && <>
-      <div className="indicadores-relatorios">{indicadores.map(([chave, titulo, monetario]) =>
-        <article className="indicador-relatorio" key={chave}><span>{titulo}</span>
-          <strong>{monetario ? moedaReserva(dados.indicadores[chave]) : dados.indicadores[chave]}</strong></article>)}</div>
-      <div className="paginacao-relatorio">
-        <button type="button" onClick={() => { setCrescente(!crescente); setPagina(0) }}>Data {crescente ? 'crescente' : 'decrescente'}</button>
-        <button type="button" disabled={!pagina} onClick={() => setPagina(pagina - 1)}>Anterior</button>
-        <span>Página {pagina + 1}</span>
-        <button type="button" disabled={(pagina + 1) * 25 >= dados.indicadores.total} onClick={() => setPagina(pagina + 1)}>Próxima</button>
-      </div>
-      {dados.registros.length ? <div className="tabela-responsiva-relatorio"><Tabela registros={dados.registros} abrir={setDetalhes} /></div>
-        : <p>Nenhuma reserva encontrada.</p>}
-    </>}
+      </header>
+      <form id="filtros-relatorio-reservas" className="painel-filtros-relatorio" hidden={!filtrosAbertos}
+        onSubmit={event => {
+          event.preventDefault()
+          aplicar(rascunho)
+          setFiltrosAbertos(false)
+          botaoFiltros.current?.focus()
+        }}>
+        <div className="filtros-relatorio-reservas">
+          <label>Data inicial<input type="date" value={rascunho.inicio} max={rascunho.fim || undefined} onChange={e => campo('inicio', e.target.value)} /></label>
+          <label>Data final<input type="date" value={rascunho.fim} min={rascunho.inicio || undefined} onChange={e => campo('fim', e.target.value)} /></label>
+          {selecao('arena', 'Arena', opcoes.map(a => [a.id, a.nome]))}
+          {selecao('quadra', 'Quadra', quadras)}
+          <label>Nome do cliente<input value={rascunho.cliente} onChange={e => campo('cliente', e.target.value)} /></label>
+          {selecao('statusReserva', 'Status da reserva', ['Confirmada', 'Pendente', 'Cancelada', 'Expirada', 'Ativo'].map(v => [v, v]))}
+          {selecao('statusPagamento', 'Status do pagamento', ['Aprovado', 'Pendente', 'Expirado', 'Recusado', 'Estornado', 'Simulado', 'Sem cobrança'].map(v => [v, v]))}
+          {selecao('formaPagamento', 'Forma de pagamento', [['PIX', 'Pix'], ['CARTAO_CREDITO', 'Cartão de crédito'], ['CARTAO_DEBITO', 'Cartão de débito']])}
+        </div>
+        <div className="acoes-relatorios acoes-painel-filtros">
+          <button className="botao-secundario-relatorio" type="button" onClick={() => { setRascunho(vazio); aplicar(vazio) }}>Limpar filtros</button>
+          <button className="botao-principal-relatorio" type="submit">Aplicar filtros</button>
+        </div>
+      </form>
+      <p className="filtros-aplicados-relatorio" aria-live="polite">
+        {periodoAplicado} · {arenaAplicada?.nome ?? (filtros.arena ? 'Arena selecionada' : 'Todas as arenas')}
+      </p>
+      {(erroOpcoes || atual?.erro || erroExportacao) && <p role="alert">{erroOpcoes || atual?.erro || erroExportacao}</p>}
+      {exportando && <p role="status">Preparando exportação…</p>}
+      {!atual && <p role="status">Carregando reservas…</p>}
+      {dados && <>
+        {dados.registros.length ? <div className="tabela-responsiva-relatorio" tabIndex={0}
+          role="region" aria-label="Tabela de reservas"><Tabela registros={dados.registros} abrir={setDetalhes} /></div>
+          : <p className="estado-relatorio">Nenhuma reserva encontrada.</p>}
+        <div className="paginacao-relatorio acoes-relatorios">
+          <button className="botao-secundario-relatorio" type="button" onClick={() => { setCrescente(!crescente); setPagina(0) }}>Data {crescente ? 'crescente' : 'decrescente'}</button>
+          <button className="botao-secundario-relatorio" type="button" disabled={!pagina} onClick={() => setPagina(pagina - 1)}>Anterior</button>
+          <span>Página {pagina + 1}</span>
+          <button className="botao-secundario-relatorio" type="button" disabled={(pagina + 1) * 25 >= dados.indicadores.total} onClick={() => setPagina(pagina + 1)}>Próxima</button>
+        </div>
+      </>}
+    </div>
     {detalhes && <DetalhesReserva url={url} id={detalhes} fechar={() => setDetalhes(null)} />}
   </section>
 }

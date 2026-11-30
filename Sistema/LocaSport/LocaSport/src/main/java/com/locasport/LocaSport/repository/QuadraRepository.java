@@ -105,4 +105,4 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
         ORDER BY a.nome, q.descricao
         """)
     List<QuadraClienteResponse> listarQuadrasDisponiveis();
-}
+ }
