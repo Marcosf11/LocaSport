@@ -1,4 +1,5 @@
 
+import './AcompanhamentoReservas.css'
 import { useEffect, useState } from 'react'
 import './Quadra.css'
 import Disponibilidade from './Disponibilidade'
@@ -639,8 +640,12 @@ function Quadra({ arena, voltar, acaoInicial }) {
         )
     }
 
-    async function salvarDadosQuadra(event) {
+    const [interdicao, setInterdicao] = useState(null)
+    const [motivoInterdicao, setMotivoInterdicao] = useState('')
+
+    async function salvarDadosQuadra(event, confirmar = false) {
         event.preventDefault()
+        if (salvandoModalidade) return
         const dados = { modalidade: modalidadeEdicao.trim() }
         if (statusEdicao && statusEdicao !== String(quadraSelecionada.status?.id ?? '')) {
             dados.status = { id: Number(statusEdicao) }
@@ -649,7 +654,21 @@ function Quadra({ arena, voltar, acaoInicial }) {
         setResultadoModalidade(null)
         try {
             const token = localStorage.getItem('token')
-            const resposta = await fetch(`${url}/quadras/${quadraSelecionada.id}`, {
+            const endpoint = `${url}/quadras/${quadraSelecionada.id}`
+            const vaiInterditar = dados.status && statusQuadras.some(status =>
+                status.id === dados.status.id && status.descricao?.trim().toLowerCase() === 'interditada')
+            if (vaiInterditar && !confirmar) {
+                const impacto = await fetch(`${endpoint}/impacto-interdicao`, { headers: { Authorization: `Bearer ${token}` } })
+                if (!impacto.ok) throw new Error('Não foi possível consultar as reservas afetadas.')
+                setInterdicao(await impacto.json())
+                setMotivoInterdicao('')
+                return
+            }
+            if (vaiInterditar) {
+                dados.motivoInterdicao = motivoInterdicao.trim()
+                dados.quantidade = interdicao.reservasAfetadas
+            }
+            const resposta = await fetch(endpoint, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
@@ -657,7 +676,12 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 },
                 body: JSON.stringify(dados)
             })
+            if (resposta.status === 409) {
+                setInterdicao(null)
+                throw new Error('O número de reservas mudou. Consulte o impacto e confirme novamente.')
+            }
             if (!resposta.ok) throw new Error('Não foi possível salvar os dados da quadra.')
+            setInterdicao(null)
             const atualizada = await resposta.json()
             setQuadras(anteriores => anteriores.map(q => q.id === atualizada.id ? atualizada : q))
             setQuadraSelecionada(atualizada)
@@ -687,6 +711,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 quadra={quadraSelecionada}
                 voltar={() => setQuadraSelecionada(null)}
                 dadosQuadra={
+                    <>
                     <form className="formulario-disponibilidade dados-disponibilidade" onSubmit={salvarDadosQuadra}>
                         <h3>Dados da quadra</h3>
                         <div className="campos-dados-disponibilidade">
@@ -714,6 +739,26 @@ function Quadra({ arena, voltar, acaoInicial }) {
                             {salvandoModalidade ? 'Salvando…' : 'Salvar dados da quadra'}
                         </button>
                     </form>
+                    {interdicao && <div className="fundo-dialogo-reserva" role="presentation">
+                        <form className="dialogo-reserva" role="dialog" aria-modal="true" aria-label="Interditar quadra"
+                            onSubmit={event => salvarDadosQuadra(event, true)}>
+                            <h3>Interditar quadra?</h3>
+                            <p>Reservas futuras afetadas: <strong>{interdicao.reservasAfetadas}</strong>.</p>
+                            <p>As reservas afetadas serão canceladas, os clientes serão notificados e as taxas pagas serão encaminhadas para estorno.</p>
+                            <label>Motivo da interdição
+                                <textarea required maxLength={500} value={motivoInterdicao} disabled={salvandoModalidade}
+                                    onChange={event => setMotivoInterdicao(event.target.value)} />
+                            </label>
+                            {resultadoModalidade?.erro && <p role="alert">{resultadoModalidade.texto}</p>}
+                            <div className="acoes-relatorios">
+                                <button type="button" disabled={salvandoModalidade} onClick={() => setInterdicao(null)}>Voltar</button>
+                                <button type="submit" disabled={salvandoModalidade || !motivoInterdicao.trim()}>
+                                    {salvandoModalidade ? 'Interditando…' : 'Confirmar interdição'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>}
+                    </>
                 }
             />
         )

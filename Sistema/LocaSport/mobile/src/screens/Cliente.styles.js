@@ -2,6 +2,11 @@ import { StyleSheet } from 'react-native';
 import { cores } from '../tema';
 
 export default StyleSheet.create({
+  notificacaoNaoLida: { borderLeftWidth: 4, borderLeftColor: cores.verdeEscuro },
+  fundoModalCancelamento: {
+    flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(7, 21, 34, 0.68)',
+  },
+  modalCancelamento: { flexGrow: 0, maxHeight: '85%', borderRadius: 16, backgroundColor: '#fff' },
   shell: { flex: 1, backgroundColor: cores.azulEscuro },
   fundo: { flex: 1, backgroundColor: cores.fundo },
   central: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },

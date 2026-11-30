@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './Relatorios.css'
+import RelatorioReservas from './RelatorioReservas'
 
 const API_URL = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
@@ -242,6 +243,7 @@ function Relatorios() {
         </div>
       </header>
 
+      <RelatorioReservas url={API_URL} />
       {erroGeral && <div className="mensagem-erro-relatorio">{erroGeral}</div>}
       {avisos.length > 0 && (
         <div className="avisos-relatorio">
@@ -284,9 +286,8 @@ function Relatorios() {
               {dadosSemana.map(item => (
                 <div className="coluna-dia-relatorio" key={item.chave}>
                   <strong>{item.quantidade}</strong>
-                  <div className="trilho-barra-relatorio">
-                    <div className="barra-relatorio" style={{ height: `${item.quantidade ? Math.max(7, (item.quantidade / maiorQuantidade) * 100) : 0}%` }} />
-                  </div>
+                  <meter className="trilho-barra-relatorio" min={0} max={maiorQuantidade}
+                    value={item.quantidade} aria-label={`Reservas em ${item.nome}`} />
                   <span>{item.nome}</span>
                 </div>
               ))}

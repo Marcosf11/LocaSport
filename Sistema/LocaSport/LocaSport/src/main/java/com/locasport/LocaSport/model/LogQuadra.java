@@ -13,6 +13,17 @@ public class LogQuadra {
 
     private String acao;
 
+    @jakarta.persistence.Column(length = 500)
+    private String motivo;
+
+    public String getMotivo() {
+        return motivo;
+    }
+
+    public void setMotivo(String motivo) {
+        this.motivo = motivo;
+    }
+
     private LocalDateTime data_hora;
 
     @ManyToOne

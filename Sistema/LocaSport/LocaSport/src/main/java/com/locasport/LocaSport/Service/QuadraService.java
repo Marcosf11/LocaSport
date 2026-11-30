@@ -34,18 +34,21 @@ public class QuadraService {
         private final QuadraStatusRepository quadraStatusRepository;
         private final ReservaRepository reservaRepository;
 
+        private final CancelamentoService cancelamentos;
+
         public QuadraService(
                         QuadraRepository quadraRepository,
                         LogQuadraRepository logQuadraRepository,
                         ArenaRepository arenaRepository,
                         QuadraStatusRepository quadraStatusRepository,
-                        ReservaRepository reservaRepository) {
+                        ReservaRepository reservaRepository, CancelamentoService cancelamentos) {
 
                 this.quadraRepository = quadraRepository;
                 this.logQuadraRepository = logQuadraRepository;
                 this.arenaRepository = arenaRepository;
                 this.quadraStatusRepository = quadraStatusRepository;
                 this.reservaRepository = reservaRepository;
+                this.cancelamentos = cancelamentos;
         }
 
         @Transactional
@@ -100,6 +103,11 @@ public class QuadraService {
         @Transactional
         public Quadra atualizar(
                         Long id, Quadra dados, Usuario usuario) {
+                return atualizar(id, dados, usuario, null, null);
+        }
+
+        @Transactional
+        public Quadra atualizar(Long id, Quadra dados, Usuario usuario, String motivo, Integer quantidade) {
 
                 validarAdministrador(usuario);
 
@@ -128,6 +136,7 @@ public class QuadraService {
                         existente.setModalidade(normalizarModalidade(dados.getModalidade()));
                 }
 
+                boolean interditou = false;
                 if (dados.getStatus() != null) {
                         if (dados.getStatus().getId() == null) {
                                 throw new IllegalArgumentException(
@@ -141,6 +150,11 @@ public class QuadraService {
 
                         if (QuadraStatus.Tipo.EXCLUIDA == status.getTipo()) {
                                 throw new IllegalArgumentException("Use a ação Excluir quadra para alterar para esse status.");
+                        }
+                        if (status.getTipo() == QuadraStatus.Tipo.INTERDITADA
+                                && (existente.getStatus() == null || existente.getStatus().getTipo() != QuadraStatus.Tipo.INTERDITADA)) {
+                                cancelamentos.interditar(id, usuario, motivo, quantidade);
+                                interditou = true;
                         }
                         existente.setStatus(status);
                 }
@@ -168,9 +182,16 @@ public class QuadraService {
 
                 Quadra atualizada = quadraRepository.save(existente);
 
-                registrarLog(atualizada, usuario, "Atualizacao");
+                registrarLog(atualizada, usuario, interditou ? "Interdicao" : "Atualizacao",
+                                interditou ? motivo.strip() : null);
 
                 return atualizada;
+        }
+
+        @Transactional(readOnly = true)
+        public int impactoInterdicao(Long id, Usuario usuario) {
+                buscarPorId(id, usuario);
+                return cancelamentos.futuras(id, false).size();
         }
 
         private void validarPercentualTaxaReserva(BigDecimal percentual) {
@@ -349,10 +370,14 @@ public class QuadraService {
 
         private void registrarLog(
                         Quadra quadra, Usuario usuario, String acao) {
+                registrarLog(quadra, usuario, acao, null);
+        }
 
+        private void registrarLog(Quadra quadra, Usuario usuario, String acao, String motivo) {
                 LogQuadra log = new LogQuadra();
 
                 log.setAcao(acao);
+                log.setMotivo(motivo);
                 log.setData_hora(HorarioLocaSport.agoraUtc());
                 log.setUsuario(usuario);
                 log.setQuadra(quadra);

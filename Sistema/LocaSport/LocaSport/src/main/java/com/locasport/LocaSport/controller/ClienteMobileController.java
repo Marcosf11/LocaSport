@@ -81,7 +81,9 @@ public class ClienteMobileController {
                 r.getId(), r.getQuadra().getId(), r.getQuadra().getDescricao(),
                 r.getQuadra().getArena().getNome(), r.getData(), r.getHora_Inicio(), r.getHora_Fim(),
                 r.getStatus() == null ? null : r.getStatus().getDescricao(), r.isStatus_Pagamento(), podeAvaliar(r, agora), reservasComPix.contains(r.getId()),
-                reservasComCartao.contains(r.getId()))).toList();
+                reservasComCartao.contains(r.getId()), r.getData().atTime(r.getHora_Inicio()).isAfter(agora)
+                        && r.getStatus() != null && ("Pendente".equalsIgnoreCase(r.getStatus().getDescricao())
+                            || "Confirmada".equalsIgnoreCase(r.getStatus().getDescricao())))).toList();
     }
 
     @GetMapping("/quadras/{quadraId}/avaliacoes")
@@ -149,7 +151,7 @@ public class ClienteMobileController {
     }
 
     public record MinhaReserva(Long id, Long quadraId, String quadra, String arena, LocalDate data,
-            LocalTime inicio, LocalTime fim, String status, boolean taxaPaga, boolean podeAvaliar, boolean pixDisponivel, boolean cartaoPendente) {}
+            LocalTime inicio, LocalTime fim, String status, boolean taxaPaga, boolean podeAvaliar, boolean pixDisponivel, boolean cartaoPendente, boolean podeCancelar) {}
     public record AvaliacaoPublica(Long id, double nota, String comentario, LocalDate data) {}
     public record Avaliar(Integer nota, String comentario) {}
 }

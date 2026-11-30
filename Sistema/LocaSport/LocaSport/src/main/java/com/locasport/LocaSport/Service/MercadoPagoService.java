@@ -222,6 +222,12 @@ public class MercadoPagoService {
         }
     }
 
+    public Map<?, ?> estornarOrder(String orderId) {
+        return mercadoPagoRestClient.post().uri("/v1/orders/{id}/refund", orderId)
+                .header("X-Idempotency-Key", chaveCartao("estornar-" + orderId))
+                .retrieve().body(Map.class);
+    }
+
     public Map<?, ?> cancelarOrderCartao(String orderId) {
         try {
             return mercadoPagoRestClient.post().uri("/v1/orders/{id}/cancel", orderId)

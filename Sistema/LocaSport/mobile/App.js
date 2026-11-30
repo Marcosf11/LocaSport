@@ -44,6 +44,7 @@ export default function App() {
           <Stack.Protected guard={!!usuario}>
             <Stack.Screen name="(cliente)" />
             <Stack.Screen name="quadra/[id]" />
+            <Stack.Screen name="reserva/[id]" />
             <Stack.Screen name="resumo" />
             <Stack.Screen name="configuracoes" />
           </Stack.Protected>

@@ -43,6 +43,27 @@ public class Reserva {
     @Column(name = "data_expiracao")
     private LocalDateTime dataExpiracao;
 
+    @Column(name = "criada_em")
+    private LocalDateTime criadaEm;
+
+    @Column(name = "percentual_taxa_registrado")
+    private BigDecimal percentualTaxaRegistrado;
+
+    @Column(name = "valor_taxa_registrado")
+    private BigDecimal valorTaxaRegistrado;
+
+    public void registrarValores(LocalDateTime criadaEm, BigDecimal percentual) {
+        this.criadaEm = criadaEm;
+        this.percentualTaxaRegistrado = percentual;
+        this.valorTaxaRegistrado = percentual == null ? null
+                : valor.multiply(percentual).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_UP);
+        this.Data_Criacao = criadaEm.toLocalDate();
+    }
+
+    public BigDecimal getPercentualTaxaRegistrado() {
+        return percentualTaxaRegistrado;
+    }
+
     public Reserva() {
     }
 

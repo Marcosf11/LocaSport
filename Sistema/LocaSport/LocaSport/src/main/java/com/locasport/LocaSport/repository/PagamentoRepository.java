@@ -17,6 +17,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
 
+    List<Pagamento> findByReserva_IdOrderByIdDesc(Long reservaId);
+
     boolean existsByReserva_Id(Long reservaId);
 
     boolean existsByReserva_IdAndStatus_DescricaoIgnoreCase(
@@ -27,7 +29,7 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
 
     @Modifying
     @Query("UPDATE Pagamento p SET p.status = :expirado WHERE p.id = :id AND p.status.id = :pendenteId")
-    int expirarCartaoPendente(@Param("id") Long id, @Param("pendenteId") Long pendenteId,
+    int expirarPagamentoPendente(@Param("id") Long id, @Param("pendenteId") Long pendenteId,
             @Param("expirado") PagamentoStatus expirado);
 
     @Query("SELECT p.reserva.id FROM Pagamento p WHERE p.mercadoPagoOrderId = :orderId")

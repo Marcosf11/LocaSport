@@ -11,6 +11,7 @@ import com.locasport.LocaSport.model.Tarifa;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.model.ArenaStatus;
 import com.locasport.LocaSport.model.ReservaStatus;
+import com.locasport.LocaSport.model.QuadraStatus;
 
 import com.locasport.LocaSport.repository.LogReservaRepository;
 import com.locasport.LocaSport.repository.LogPagamentoRepository;
@@ -94,6 +95,10 @@ public class ReservaService {
 
                 reserva.setQuadra(quadraBloqueada);
 
+                if (reserva.getQuadra().getStatus() != null && reserva.getQuadra().getStatus().getTipo()
+                        == QuadraStatus.Tipo.INTERDITADA) {
+                        throw new IllegalArgumentException("Esta quadra está interditada.");
+                }
                 if (reserva.getQuadra().isExcluida()) {
                         throw new IllegalArgumentException("Esta quadra foi excluída.");
                 }
@@ -146,6 +151,8 @@ public class ReservaService {
                 reserva.setStatus(pendente);
 
                 BigDecimal percentualTaxa = obterPercentualTaxaReserva(reserva);
+
+                reserva.registrarValores(HorarioLocaSport.emUtc(instante), percentualTaxa);
 
                 if (percentualTaxa != null
                         && percentualTaxa.compareTo(BigDecimal.ZERO) > 0) {
@@ -312,6 +319,9 @@ public class ReservaService {
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "Quadra não encontrada."));
 
+                if (quadra.getStatus() != null && quadra.getStatus().getTipo() == QuadraStatus.Tipo.INTERDITADA) {
+                        return List.of();
+                }
                 if (quadra.isExcluida()) {
                         throw new IllegalArgumentException("Esta quadra foi excluída.");
                 }

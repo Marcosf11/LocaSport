@@ -1,0 +1,47 @@
+.fundo-dialogo-reserva {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(7 21 34 / 65%);
+}
+
+.dialogo-reserva {
+  width: min(100%, 48rem);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  background: white;
+  color: #142c3a;
+  border-radius: 1rem;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 24%);
+}
+
+.dialogo-reserva header, .paginacao-relatorio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+
+.dialogo-reserva dl, .filtros-relatorio-reservas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+}
+
+.dialogo-reserva label, .filtros-relatorio-reservas label {
+  display: grid;
+  gap: .25rem;
+}
+
+.dialogo-reserva dd { margin: 0; overflow-wrap: anywhere; }
+.dialogo-reserva dt { font-weight: 600; }
+.dialogo-reserva textarea { min-height: 5rem; margin-bottom: .75rem; }
+.filtros-relatorio-reservas { margin: 1rem 0; }
+.filtros-relatorio-reservas input, .filtros-relatorio-reservas select { width: 100%; min-width: 0; padding: .45rem; }
+.paginacao-relatorio { margin-top: 1rem; }
+

@@ -68,6 +68,19 @@ public class Pagamento {
 
     private LocalDateTime dataEstorno;
 
+    @JsonIgnore
+    @Column(name = "aprovacao_simulada", nullable = false)
+    private boolean aprovacaoSimulada;
+
+    @JsonIgnore
+    public boolean isAprovacaoSimulada() {
+        return aprovacaoSimulada;
+    }
+
+    public void setAprovacaoSimulada(boolean aprovacaoSimulada) {
+        this.aprovacaoSimulada = aprovacaoSimulada;
+    }
+
     @ManyToOne
     @JoinColumn(name = "Reserva_Id", nullable = false)
     private Reserva reserva;

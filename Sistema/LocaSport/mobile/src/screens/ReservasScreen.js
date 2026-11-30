@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { FlatList, Text, TextInput, View } from 'react-native';
 import { requisicaoAutenticada } from '../auth';
 import { dataBrasileira, horaCurta, normalizar, useConsulta } from '../cliente';
@@ -7,6 +7,9 @@ import { Acao, Cabecalho, Estado } from './Cliente';
 import styles from './Cliente.styles';
 import PixReservaModal from './PixReservaModal';
 import CartaoReservaModal from './CartaoReservaModal';
+import CancelarReservaModal from './CancelarReservaModal';
+import { router } from 'expo-router';
+import { NotificacoesContexto } from '../notificacoes';
 
 const consultar = () => requisicaoAutenticada('/api/cliente/reservas', 'GET');
 const estilosStatus = {
@@ -16,6 +19,8 @@ const estilosStatus = {
 
 export default function ReservasScreen() {
   const { dados, carregando, erro, carregar } = useConsulta(consultar);
+  const [cancelando, setCancelando] = useState(null);
+  const notificacoes = useContext(NotificacoesContexto);
   const [reservaPix, setReservaPix] = useState(null);
   const [reservaCartao, setReservaCartao] = useState(null);
   const [avaliando, setAvaliando] = useState(null);
@@ -45,6 +50,12 @@ export default function ReservasScreen() {
 
   return <View style={styles.fundo}>
     <Cabecalho titulo="Minhas reservas" />
+    {cancelando && <CancelarReservaModal id={cancelando} fechar={() => setCancelando(null)} concluido={() => {
+      setCancelando(null);
+      setSucesso('Reserva cancelada.');
+      carregar();
+      notificacoes.carregar();
+    }} />}
     {reservaPix && <PixReservaModal reserva={reservaPix} onFechar={() => {
       setReservaPix(null);
       carregar();
@@ -65,6 +76,8 @@ export default function ReservasScreen() {
         </View>
         <Text style={styles.secundario}>{item.arena}</Text>
         <Text style={styles.texto}>{dataBrasileira(item.data)} · {horaCurta(item.inicio)}–{horaCurta(item.fim)}</Text>
+        <Acao titulo="Visualizar detalhes" onPress={() => router.push({ pathname: '/reserva/[id]', params: { id: item.id } })} />
+        {item.podeCancelar && <Acao titulo="Cancelar reserva" perigo onPress={() => setCancelando(item.id)} />}
         {item.taxaPaga && <Text style={styles.secundario}>Taxa de reserva paga</Text>}
         {item.pixDisponivel && <Acao titulo="Retomar Pix" icone="qr-code-outline" destaque
           onPress={() => setReservaPix(item)} />}

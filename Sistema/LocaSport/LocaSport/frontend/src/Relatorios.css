@@ -26,8 +26,10 @@
 .coluna-dia-relatorio { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; }
 .coluna-dia-relatorio strong { font-size: 11px; color: #526176; }
 .coluna-dia-relatorio > span { color: #718096; font-size: 11px; }
-.trilho-barra-relatorio { width: 100%; max-width: 48px; height: 155px; background: #f0f3f7; border-radius: 7px; display: flex; align-items: flex-end; overflow: hidden; }
-.barra-relatorio { width: 100%; min-height: 0; border-radius: 7px 7px 0 0; background: #20b879; transition: height .25s ease; }
+.trilho-barra-relatorio { width: 100%; max-width: 48px; height: 155px; writing-mode: vertical-lr; direction: rtl; appearance: none; }
+.trilho-barra-relatorio::-webkit-meter-bar { background: #f0f3f7; border: 0; border-radius: 7px; height: 100%; }
+.trilho-barra-relatorio::-webkit-meter-optimum-value { background: #20b879; border-radius: 7px; }
+.trilho-barra-relatorio::-moz-meter-bar { background: #20b879; border-radius: 7px; }
 .tabela-responsiva-relatorio { width: 100%; overflow-x: auto; }
 .tabela-relatorio { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
 .tabela-relatorio th { padding: 11px 12px; color: #718096; font-size: 10px; font-weight: 700; background: #f7f9fc; white-space: nowrap; }

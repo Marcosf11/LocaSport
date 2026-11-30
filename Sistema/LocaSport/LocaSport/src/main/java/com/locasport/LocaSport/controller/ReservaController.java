@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import com.locasport.LocaSport.Service.ReservaService;
+import com.locasport.LocaSport.Service.CancelamentoService;
 import com.locasport.LocaSport.Service.AgendaPainelService;
 import com.locasport.LocaSport.dto.AgendaPainelResponse;
 import com.locasport.LocaSport.dto.ReservaPainelResponse;
@@ -19,7 +20,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.client.RestClientException;
 
 @RestController
 @RequestMapping("/reservas")
@@ -29,14 +29,17 @@ public class ReservaController {
     private final UsuarioRepository usuarioRepository;
     private final AgendaPainelService agendaPainelService;
 
+    private final CancelamentoService cancelamentos;
+
     public ReservaController(
             ReservaService reservaService,
             UsuarioRepository usuarioRepository,
-            AgendaPainelService agendaPainelService) {
+            AgendaPainelService agendaPainelService, CancelamentoService cancelamentos) {
 
         this.reservaService = reservaService;
         this.usuarioRepository = usuarioRepository;
         this.agendaPainelService = agendaPainelService;
+        this.cancelamentos = cancelamentos;
     }
 
     @PostMapping
@@ -59,26 +62,16 @@ public class ReservaController {
         }
     }
 
+    @GetMapping("/{reservaId}/previa-cancelamento")
+    public CancelamentoService.Previa previa(@PathVariable Long reservaId, @AuthenticationPrincipal Jwt jwt) {
+        return cancelamentos.previa(reservaId, buscarUsuarioAutenticado(jwt));
+    }
+
     @DeleteMapping("/{reservaId}")
-    public Reserva cancelar(
-            @PathVariable Long reservaId,
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelar(@PathVariable Long reservaId, @RequestBody CancelamentoService.Confirmacao confirmacao,
             @AuthenticationPrincipal Jwt jwt) {
-
-        Usuario usuario = buscarUsuarioAutenticado(jwt);
-
-        try {
-            return reservaService.cancelarReserva(reservaId, usuario);
-        } catch (RestClientException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Não foi possível encerrar a cobrança de cartão.");
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    e.getMessage());
-        } catch (IllegalStateException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Não foi possível cancelar a reserva.");
-        }
+        cancelamentos.cancelar(reservaId, buscarUsuarioAutenticado(jwt), confirmacao);
     }
 
     @GetMapping("/horarios-disponiveis")

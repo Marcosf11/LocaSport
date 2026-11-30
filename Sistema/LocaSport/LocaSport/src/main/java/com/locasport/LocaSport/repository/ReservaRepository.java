@@ -19,6 +19,20 @@ import java.time.LocalTime;
 
 public interface ReservaRepository extends JpaRepository<Reserva, Long> {
 
+  String FUTURAS = """
+      SELECT r FROM Reserva r WHERE r.quadra.id = :quadraId
+      AND (r.data > :dia OR (r.data = :dia AND r.Hora_Inicio > :hora))
+      AND r.status.id IN (SELECT s.id FROM ReservaStatus s WHERE LOWER(s.descricao) IN ('pendente', 'confirmada'))
+      ORDER BY r.id
+      """;
+
+  @Query(FUTURAS)
+  List<Reserva> futuras(@Param("quadraId") Long quadraId, @Param("dia") LocalDate dia, @Param("hora") LocalTime hora);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(FUTURAS)
+  List<Reserva> futurasComBloqueio(@Param("quadraId") Long quadraId, @Param("dia") LocalDate dia, @Param("hora") LocalTime hora);
+
   @Query("""
       SELECT new com.locasport.LocaSport.dto.ReservaPainelResponse(
         r.id, r.data, r.Hora_Inicio, r.Hora_Fim, a.id, a.nome, q.id, q.descricao,
@@ -58,12 +72,14 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
   @Query("SELECT r FROM Reserva r WHERE r.id = :id")
   Optional<Reserva> buscarPorIdComBloqueio(@Param("id") Long id);
 
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("""
       SELECT r
       FROM Reserva r
-      WHERE LOWER(r.status.descricao) = 'pendente'
+      WHERE r.status.id IN (SELECT s.id FROM ReservaStatus s WHERE LOWER(s.descricao) = 'pendente')
         AND r.dataExpiracao IS NOT NULL
         AND r.dataExpiracao <= :agora
+      ORDER BY r.id
       """)
   List<Reserva> buscarReservasExpiradas(
       @Param("agora") LocalDateTime agora);

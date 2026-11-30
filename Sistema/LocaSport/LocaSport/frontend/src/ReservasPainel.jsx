@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import './ReservasPainel.css'
+import DetalhesReserva from './DetalhesReserva'
 
 function dataISO(data) {
   const mes = String(data.getMonth() + 1).padStart(2, '0')
@@ -15,6 +16,7 @@ const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL
 const estilosStatus = { confirmada: 'confirmada', pendente: 'pendente', cancelada: 'encerrada', expirada: 'encerrada' }
 
 export default function ReservasPainel({ url }) {
+  const [detalhes, setDetalhes] = useState(null)
   const hoje = dataISO(new Date())
   const [periodo, setPeriodo] = useState(() => ({
     inicio: `${hoje.slice(0, 7)}-01`,
@@ -68,6 +70,7 @@ export default function ReservasPainel({ url }) {
 
   return (
     <section className="reservas-painel">
+      {detalhes && <DetalhesReserva url={url} id={detalhes} fechar={() => setDetalhes(null)} />}
       <header>
         <h1>Reservas</h1>
         <p>Histórico de reservas das suas arenas</p>
@@ -129,6 +132,7 @@ export default function ReservasPainel({ url }) {
               <span className={`status-reserva-painel ${estilosStatus[reserva.status?.toLowerCase()] || ''}`}>
                 {reserva.status || 'Status indisponível'}
               </span>
+              <button type="button" onClick={() => setDetalhes(reserva.id)}>Visualizar detalhes</button>
             </li>
           ))}
         </ul>

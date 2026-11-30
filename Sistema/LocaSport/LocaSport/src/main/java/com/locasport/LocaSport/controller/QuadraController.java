@@ -80,16 +80,32 @@ public class QuadraController {
         }
     }
 
+    public record ImpactoInterdicao(int reservasAfetadas) {}
+
+    @GetMapping("/{id}/impacto-interdicao")
+    public ImpactoInterdicao impacto(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        try {
+            return new ImpactoInterdicao(quadraService.impactoInterdicao(id, buscarUsuarioAutenticado(jwt)));
+        } catch (IllegalArgumentException e) {
+            throw tratarErro(e);
+        }
+    }
+
+    public static class AtualizacaoQuadra extends Quadra {
+        public String motivoInterdicao;
+        public Integer quantidade;
+    }
+
     @PutMapping("/{id}")
     public Quadra atualizar(
             @PathVariable Long id,
-            @RequestBody Quadra quadra,
+            @RequestBody AtualizacaoQuadra quadra,
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
         try {
-            return quadraService.atualizar(id, quadra, usuario);
+            return quadraService.atualizar(id, quadra, usuario, quadra.motivoInterdicao, quadra.quantidade);
         } catch (IllegalArgumentException e) {
             throw tratarErro(e);
         }

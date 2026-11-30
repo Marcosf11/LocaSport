@@ -26,6 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class PagamentoService {
+        @org.springframework.beans.factory.annotation.Autowired
+        private CancelamentoService cancelamentos;
 
         private final PagamentoRepository pagamentoRepository;
         private final LogPagamentoRepository logPagamentoRepository;
@@ -387,6 +389,7 @@ public class PagamentoService {
                         aprovado ? "Aprovado" : "Recusado"));
 
                 if (aprovado) {
+                        pagamento.setAprovacaoSimulada(true);
                         pagamento.setDataConfirmacao(HorarioLocaSport.agoraUtc());
 
                         ReservaStatus confirmada = reservaStatusRepository
@@ -551,7 +554,8 @@ public class PagamentoService {
                         ? ""
                         : pagamento.getStatus().getDescricao();
 
-                if ("Aprovado".equalsIgnoreCase(statusPagamento)) {
+                if (("Aprovado".equalsIgnoreCase(statusPagamento) && !pagamento.isAprovacaoSimulada())
+                        || pagamento.getDataEstorno() != null) {
                         return;
                 }
 
@@ -561,7 +565,8 @@ public class PagamentoService {
                 boolean pagamentoExpirado =
                         "Expirado".equalsIgnoreCase(statusPagamento);
 
-                if (!pagamentoPendente && !pagamentoExpirado) {
+                if (!pagamentoPendente && !pagamentoExpirado && !pagamento.isAprovacaoSimulada()
+                        && (reserva.getStatus() == null || !"Cancelada".equalsIgnoreCase(reserva.getStatus().getDescricao()))) {
                         throw new IllegalStateException(
                                 "O pagamento não está pendente nem expirado e não pode ser confirmado.");
                 }
@@ -587,6 +592,7 @@ public class PagamentoService {
                                 "Status de pagamento Aprovado não cadastrado."));
 
                 pagamento.setStatus(aprovado);
+                pagamento.setAprovacaoSimulada(false);
                 pagamento.setDataConfirmacao(agora);
 
                 String acaoLog;
@@ -611,6 +617,7 @@ public class PagamentoService {
                 } else {
 
                         acaoLog = "PagamentoAprovadoMercadoPagoReservaCanceladaOuExpirada";
+                        if ("Cancelada".equalsIgnoreCase(statusReserva)) cancelamentos.solicitarEstorno(pagamento);
                 }
 
                 pagamentoRepository.save(pagamento);
@@ -707,6 +714,8 @@ public class PagamentoService {
                                 "A reserva precisa estar vinculada a uma quadra e a uma arena.");
                 }
 
+                if (reserva.getPercentualTaxaRegistrado() != null) return reserva.getPercentualTaxaRegistrado();
+
                 BigDecimal percentualQuadra =
                         reserva.getQuadra().getPercentualTaxaReserva();
 
@@ -783,13 +792,8 @@ public class PagamentoService {
                         }
 
                         boolean cartao = MetodoCartao.corresponde(pagamento.getMetodoPagamento());
-                        if (cartao) {
-                                if (pagamentoRepository.expirarCartaoPendente(
-                                        pagamento.getId(), pagamento.getStatus().getId(), statusExpirado) == 0) continue;
-                        } else {
-                                pagamento.setStatus(statusExpirado);
-                                pagamentoRepository.save(pagamento);
-                        }
+                        if (pagamentoRepository.expirarPagamentoPendente(
+                                pagamento.getId(), pagamento.getStatus().getId(), statusExpirado) == 0) continue;
 
                         LogPagamento log = new LogPagamento();
                         log.setAcao(cartao
