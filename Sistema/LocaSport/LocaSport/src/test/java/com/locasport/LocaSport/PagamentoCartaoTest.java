@@ -65,7 +65,7 @@ class PagamentoCartaoTest {
         });
         when(pagamentos.save(any(Pagamento.class))).thenAnswer(chamada -> chamada.getArgument(0));
         when(mercadoPago.criarOrderCartao(eq(10L), eq(new BigDecimal("15.00")),
-                eq(metodo), any(Duration.class))).thenAnswer(chamada -> Map.of("id", "ORD-10", "checkout_url", URL, "status", "created"));
+                any(Duration.class))).thenAnswer(chamada -> Map.of("id", "ORD-10", "checkout_url", URL, "status", "created"));
 
         var resultado = service.iniciarCartao(5L, metodo, usuario);
         assertEquals(new BigDecimal("15.00"), resultado.valorTaxa());
@@ -78,7 +78,7 @@ class PagamentoCartaoTest {
         when(pagamentos.findFirstByReserva_IdAndStatus_DescricaoIgnoreCaseOrderByIdDesc(5L, "Pendente"))
                 .thenReturn(Optional.of(existente));
         assertEquals(URL, service.iniciarCartao(5L, metodo, usuario).checkoutUrl());
-        verify(mercadoPago, times(1)).criarOrderCartao(anyLong(), any(), eq(metodo), any());
+        verify(mercadoPago, times(1)).criarOrderCartao(anyLong(), any(), any());
     }
 
     @Test

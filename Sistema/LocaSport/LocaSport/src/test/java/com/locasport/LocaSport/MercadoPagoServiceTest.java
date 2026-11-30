@@ -2,11 +2,8 @@
 package com.locasport.LocaSport;
 
 import com.locasport.LocaSport.Service.MercadoPagoService;
-import com.locasport.LocaSport.model.MetodoCartao;
 import java.math.BigDecimal;
 import java.time.Duration;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -22,9 +19,8 @@ import java.util.Map;
 
 class MercadoPagoServiceTest {
 
-    @ParameterizedTest
-    @EnumSource(MetodoCartao.class)
-    void restringeCheckoutAoCartaoSelecionado(MetodoCartao metodo) {
+    @Test
+    void enviaSomenteOsTiposDeExclusaoDefinidosParaOCheckoutDeCredito() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
         MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();
         servidor.expect(requestTo("https://api.mercadopago.com/v1/payment_methods"))
@@ -33,9 +29,9 @@ class MercadoPagoServiceTest {
                         [{"payment_type_id":"credit_card","status":"active"},
                          {"payment_type_id":"debit_card","status":"active"},
                          {"payment_type_id":"digital_wallet","status":"active"},
+                         {"payment_type_id":"prepaid_card","status":"active"},
                          {"id":"pix","payment_type_id":"bank_transfer","status":"active"}]
                         """, MediaType.APPLICATION_JSON));
-        String outro = metodo == MetodoCartao.CARTAO_CREDITO ? "debit_card" : "credit_card";
         servidor.expect(requestTo("https://api.mercadopago.com/v1/orders"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("X-Idempotency-Key", org.hamcrest.Matchers.matchesPattern("[0-9a-f-]{36}")))
@@ -43,15 +39,16 @@ class MercadoPagoServiceTest {
                         {"type":"online","processing_mode":"manual","total_amount":"15.00",
                          "external_reference":"locasport-pagamento-10",
                          "items":[{"title":"Taxa de reserva LocaSport","quantity":1,"unit_price":"15.00"}],
-                         "config":{"payment_method":{"not_allowed_types":["account_money","bank_transfer","%s","wallet"],
+                         "config":{"payment_method":{"not_allowed_types":["account_money","bank_transfer","debit_card","ticket","wallet"],
                                                     "max_installments":1}}}
-                        """.formatted(outro)))
+                        """))
+                .andExpect(jsonPath("$.config.payment_method.not_allowed_types.length()").value(5))
                 .andExpect(jsonPath("$.config.payment_method.not_allowed_ids").doesNotExist())
                 .andExpect(jsonPath("$.payer").doesNotExist())
                 .andRespond(withSuccess("{\"id\":\"ORD-CARTAO\"}", MediaType.APPLICATION_JSON));
 
         var resposta = new MercadoPagoService(builder.build()).criarOrderCartao(
-                10L, new BigDecimal("15.00"), metodo, Duration.ofMinutes(15));
+                10L, new BigDecimal("15.00"), Duration.ofMinutes(15));
 
         assertEquals("ORD-CARTAO", resposta.get("id"));
         servidor.verify();
@@ -74,8 +71,7 @@ class MercadoPagoServiceTest {
 
         var falha = assertThrows(MercadoPagoService.CheckoutCartaoException.class,
                 () -> new MercadoPagoService(builder.build()).criarOrderCartao(
-                        10L, new BigDecimal("15.00"), MetodoCartao.CARTAO_CREDITO,
-                        Duration.ofMinutes(15)));
+                        10L, new BigDecimal("15.00"), Duration.ofMinutes(15)));
 
         assertTrue(falha.getMessage().contains("MP 400, property_value, campo payer.email, ref. mp-ref-123"));
         assertFalse(falha.getMessage().contains("detalhe privado"));

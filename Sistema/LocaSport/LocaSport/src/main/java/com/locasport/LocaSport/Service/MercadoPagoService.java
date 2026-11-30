@@ -4,12 +4,9 @@ package com.locasport.LocaSport.Service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.util.TreeSet;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.nio.charset.StandardCharsets;
-import com.locasport.LocaSport.model.MetodoCartao;
 import java.util.List;
 import java.util.Map;
 
@@ -28,6 +25,8 @@ public class MercadoPagoService {
             LoggerFactory.getLogger(MercadoPagoService.class);
 
     private static final ObjectMapper ERROS_JSON = new ObjectMapper();
+    private static final List<String> TIPOS_EXCLUIDOS_CHECKOUT_CREDITO =
+            List.of("account_money", "bank_transfer", "debit_card", "ticket", "wallet");
     private static final Pattern CAMPO_CHECKOUT = Pattern.compile(
             "(?<![a-zA-Z0-9_])(expiration_time|not_allowed_types|not_allowed_ids|max_installments|"
                     + "capture_mode|processing_mode|external_reference|total_amount|unit_price|quantity|"
@@ -130,23 +129,17 @@ public class MercadoPagoService {
         }
     }
 
-    public Map<?, ?> criarOrderCartao(Long pagamentoId, BigDecimal taxa,
-            MetodoCartao metodo, Duration prazo) {
-        String tipo = metodo.getTipoMercadoPago();
-        Set<String> tiposExcluidos = new TreeSet<>(Set.of("wallet", "account_money", "bank_transfer"));
+    public Map<?, ?> criarOrderCartao(Long pagamentoId, BigDecimal taxa, Duration prazo) {
         String etapa = "meios de pagamento";
         boolean disponivel = false;
         try {
             List<?> meios = mercadoPagoRestClient.get().uri("/v1/payment_methods").retrieve().body(List.class);
             if (meios == null) throw new RestClientException("Lista de meios de pagamento indisponível.");
             for (Object item : meios) {
-                if (!(item instanceof Map<?, ?> meio) || !(meio.get("payment_type_id") instanceof String tipoMeio)) {
-                    continue;
-                }
-                if (tipo.equals(tipoMeio)) {
-                    disponivel |= "active".equals(meio.get("status"));
-                } else {
-                    tiposExcluidos.add("digital_wallet".equals(tipoMeio) ? "wallet" : tipoMeio);
+                if (item instanceof Map<?, ?> meio && "credit_card".equals(meio.get("payment_type_id"))
+                        && "active".equals(meio.get("status"))) {
+                    disponivel = true;
+                    break;
                 }
             }
             if (!disponivel) {
@@ -166,7 +159,7 @@ public class MercadoPagoService {
                     "expiration_time", prazo.toString(),
                     "items", List.of(Map.of("title", "Taxa de reserva LocaSport", "quantity", 1, "unit_price", valor)),
                     "config", Map.of("payment_method", Map.of(
-                            "not_allowed_types", tiposExcluidos,
+                            "not_allowed_types", TIPOS_EXCLUIDOS_CHECKOUT_CREDITO,
                             "max_installments", 1))
             );
             etapa = "criação da order";
