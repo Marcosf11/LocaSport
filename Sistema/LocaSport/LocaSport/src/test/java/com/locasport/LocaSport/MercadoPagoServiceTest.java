@@ -33,7 +33,7 @@ class MercadoPagoServiceTest {
                         [{"payment_type_id":"credit_card","status":"active"},
                          {"payment_type_id":"debit_card","status":"active"},
                          {"payment_type_id":"digital_wallet","status":"active"},
-                         {"payment_type_id":"bank_transfer","status":"active"}]
+                         {"id":"pix","payment_type_id":"bank_transfer","status":"active"}]
                         """, MediaType.APPLICATION_JSON));
         String outro = metodo == MetodoCartao.CARTAO_CREDITO ? "debit_card" : "credit_card";
         servidor.expect(requestTo("https://api.mercadopago.com/v1/orders"))
@@ -47,10 +47,11 @@ class MercadoPagoServiceTest {
                                                     "max_installments":1}}}
                         """.formatted(outro)))
                 .andExpect(jsonPath("$.config.payment_method.not_allowed_ids").doesNotExist())
+                .andExpect(jsonPath("$.payer").doesNotExist())
                 .andRespond(withSuccess("{\"id\":\"ORD-CARTAO\"}", MediaType.APPLICATION_JSON));
 
         var resposta = new MercadoPagoService(builder.build()).criarOrderCartao(
-                10L, new BigDecimal("15.00"), "cliente@example.com", metodo, Duration.ofMinutes(15));
+                10L, new BigDecimal("15.00"), metodo, Duration.ofMinutes(15));
 
         assertEquals("ORD-CARTAO", resposta.get("id"));
         servidor.verify();
@@ -73,7 +74,7 @@ class MercadoPagoServiceTest {
 
         var falha = assertThrows(MercadoPagoService.CheckoutCartaoException.class,
                 () -> new MercadoPagoService(builder.build()).criarOrderCartao(
-                        10L, new BigDecimal("15.00"), "cliente@example.com", MetodoCartao.CARTAO_CREDITO,
+                        10L, new BigDecimal("15.00"), MetodoCartao.CARTAO_CREDITO,
                         Duration.ofMinutes(15)));
 
         assertTrue(falha.getMessage().contains("MP 400, property_value, campo payer.email, ref. mp-ref-123"));

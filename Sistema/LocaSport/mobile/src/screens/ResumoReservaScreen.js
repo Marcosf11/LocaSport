@@ -307,7 +307,7 @@ export default function ResumoReservaScreen({
                 Forma de pagamento
               </Text>
 
-              {Object.entries({ PIX: 'Pix', ...nomesCartao }).map(([metodo, nome]) => (
+              {Object.entries({ PIX: 'Pix', CARTAO_CREDITO: nomesCartao.CARTAO_CREDITO }).map(([metodo, nome]) => (
                 <Pressable key={metodo} accessibilityRole="radio"
                   accessibilityState={{ checked: metodo === metodoPagamento }}
                   style={[styles.opcaoPagamento, metodo === metodoPagamento && styles.opcaoPagamentoSelecionada]}

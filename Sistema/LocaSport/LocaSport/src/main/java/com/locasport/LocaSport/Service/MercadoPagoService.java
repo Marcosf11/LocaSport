@@ -3,7 +3,6 @@ package com.locasport.LocaSport.Service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.time.Duration;
 import java.util.TreeSet;
 import java.util.Set;
@@ -131,11 +130,10 @@ public class MercadoPagoService {
         }
     }
 
-    public Map<?, ?> criarOrderCartao(Long pagamentoId, BigDecimal taxa, String email,
+    public Map<?, ?> criarOrderCartao(Long pagamentoId, BigDecimal taxa,
             MetodoCartao metodo, Duration prazo) {
         String tipo = metodo.getTipoMercadoPago();
         Set<String> tiposExcluidos = new TreeSet<>(Set.of("wallet", "account_money", "bank_transfer"));
-        boolean pixListado = false;
         String etapa = "meios de pagamento";
         boolean disponivel = false;
         try {
@@ -145,7 +143,6 @@ public class MercadoPagoService {
                 if (!(item instanceof Map<?, ?> meio) || !(meio.get("payment_type_id") instanceof String tipoMeio)) {
                     continue;
                 }
-                pixListado |= "pix".equals(meio.get("id"));
                 if (tipo.equals(tipoMeio)) {
                     disponivel |= "active".equals(meio.get("status"));
                 } else {
@@ -158,11 +155,8 @@ public class MercadoPagoService {
 
             String valor = taxa.setScale(2).toPlainString();
             String referencia = "locasport-pagamento-" + pagamentoId;
-            Map<String, Object> restricoes = new HashMap<>();
-            restricoes.put("not_allowed_types", tiposExcluidos);
-            restricoes.put("max_installments", 1);
-            if (pixListado) restricoes.put("not_allowed_ids", List.of("pix"));
-
+            // O checkout hospedado coleta o e-mail e os dados do cartão.
+            // A exclusão de bank_transfer já cobre o Pix.
             Map<String, Object> order = Map.of(
                     "type", "online",
                     "processing_mode", "manual",
@@ -170,9 +164,10 @@ public class MercadoPagoService {
                     "total_amount", valor,
                     "external_reference", referencia,
                     "expiration_time", prazo.toString(),
-                    "payer", Map.of("email", email),
                     "items", List.of(Map.of("title", "Taxa de reserva LocaSport", "quantity", 1, "unit_price", valor)),
-                    "config", Map.of("payment_method", restricoes)
+                    "config", Map.of("payment_method", Map.of(
+                            "not_allowed_types", tiposExcluidos,
+                            "max_installments", 1))
             );
             etapa = "criação da order";
             return mercadoPagoRestClient.post().uri("/v1/orders")

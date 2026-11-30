@@ -177,6 +177,9 @@ public class PagamentoService {
                 if (reservaId == null || metodo == null) {
                         throw new IllegalArgumentException("Informe a reserva e o tipo de cartão.");
                 }
+                if (metodo != MetodoCartao.CARTAO_CREDITO) {
+                        throw new IllegalArgumentException("O checkout aceita apenas cartão de crédito.");
+                }
 
                 LocalDateTime agoraUtc = HorarioLocaSport.agoraUtc();
                 Reserva reserva = buscarReservaPendente(reservaId, usuario, agoraUtc);
@@ -210,7 +213,7 @@ public class PagamentoService {
                         throw new IllegalArgumentException("O prazo para pagar esta reserva terminou.");
                 }
                 Map<?, ?> order = mercadoPagoService.criarOrderCartao(
-                        pagamento.getId(), pagamento.getValorTaxa(), reserva.getUsuario().getEmail(), metodo, duracao);
+                        pagamento.getId(), pagamento.getValorTaxa(), metodo, duracao);
                 String orderId = texto(order, "id");
                 String url = validarCheckoutCartao(texto(order, "checkout_url"));
                 if (orderId.isBlank() || !"created".equals(texto(order, "status"))) {
