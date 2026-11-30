@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
@@ -7,6 +7,7 @@ import { useSessao } from '../../App';
 import { consultarHorariosDisponiveis, listarQuadrasDisponiveis, requisicaoAutenticada } from '../auth';
 import { distanciaKm, filtrarQuadras, horaCurta, moeda, normalizar, useConsulta } from '../cliente';
 import { cores } from '../tema';
+import { NotificacoesContexto } from '../notificacoes';
 import { Acao, CabecalhoInterno, Estado } from './Cliente';
 import base from './Cliente.styles';
 import styles from './InicioScreen.styles';
@@ -37,6 +38,7 @@ function validar(filtros) {
 }
 
 export default function InicioScreen({ somenteFavoritos = false }) {
+  const naoLidas = useContext(NotificacoesContexto)?.naoLidas ?? 0;
   const catalogo = useConsulta(listarQuadrasDisponiveis);
   const favoritos = useConsulta(listarFavoritos);
   const { localizacao, setLocalizacao } = useSessao();
@@ -177,7 +179,16 @@ export default function InicioScreen({ somenteFavoritos = false }) {
 
   return (
     <View style={base.fundo}>
-      <CabecalhoInterno />
+      <CabecalhoInterno>
+        <Pressable style={base.voltarInterno} accessibilityRole="button"
+          accessibilityLabel={naoLidas ? `Notificações, ${naoLidas} não lidas` : 'Notificações'}
+          onPress={() => router.push('/notificacoes')}>
+          <Ionicons name="notifications-outline" size={24} color={cores.branco} />
+          {naoLidas > 0 && <View style={styles.badgeNotificacoes}>
+            <Text style={styles.textoBadgeNotificacoes}>{naoLidas > 99 ? '99+' : naoLidas}</Text>
+          </View>}
+        </Pressable>
+      </CabecalhoInterno>
       <FlatList
         data={erro ? [] : exibidos}
         keyExtractor={item => String(item.id)}

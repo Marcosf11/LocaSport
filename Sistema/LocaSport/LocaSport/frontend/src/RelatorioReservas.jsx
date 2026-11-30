@@ -88,7 +88,10 @@ export default function RelatorioReservas({ url }) {
   const [exportando, setExportando] = useState(false)
   const [erroExportacao, setErroExportacao] = useState('')
   const [versao, setVersao] = useState(0)
-  const consulta = new URLSearchParams({ ...filtros, crescente, pagina, versao }).toString()
+  const consulta = new URLSearchParams({ crescente, pagina, versao })
+  for (const [nome, valor] of Object.entries(filtros)) {
+    if (valor.trim()) consulta.set(nome, valor.trim())
+  }
   const endpoint = `/reservas/painel/relatorio?${consulta}`
   const atual = resposta?.endpoint === endpoint ? resposta : null
 
@@ -141,15 +144,25 @@ export default function RelatorioReservas({ url }) {
   const quadras = opcoes.filter(a => !rascunho.arena || String(a.id) === rascunho.arena)
     .flatMap(a => a.quadras.map(q => [q.id, rascunho.arena ? q.descricao : `${a.nome} · ${q.descricao}`]))
   const dados = atual?.dados
+  const arenaAplicada = opcoes.find(arena => String(arena.id) === filtros.arena)
+  const periodoAplicado = filtros.inicio && filtros.fim
+    ? `${dataReserva(filtros.inicio)} a ${dataReserva(filtros.fim)}`
+    : filtros.inicio ? `A partir de ${dataReserva(filtros.inicio)}`
+      : filtros.fim ? `Até ${dataReserva(filtros.fim)}` : 'Todas as datas'
 
   return <section className="painel-relatorio">
     <h2>Relatório de reservas</h2>
     <form onSubmit={event => { event.preventDefault(); aplicar(rascunho) }}>
-      <div className="filtros-relatorio-reservas">
+      <fieldset className="grupo-filtros-relatorio">
+        <legend>Filtrar por data e arena</legend>
+        <div className="filtros-relatorio-reservas">
         <label>Data inicial<input type="date" value={rascunho.inicio} max={rascunho.fim || undefined} onChange={e => campo('inicio', e.target.value)} /></label>
         <label>Data final<input type="date" value={rascunho.fim} min={rascunho.inicio || undefined} onChange={e => campo('fim', e.target.value)} /></label>
         {selecao('arena', 'Arena', opcoes.map(a => [a.id, a.nome]))}
         {selecao('quadra', 'Quadra', quadras)}
+        </div>
+      </fieldset>
+      <div className="filtros-relatorio-reservas">
         <label>Nome do cliente<input value={rascunho.cliente} onChange={e => campo('cliente', e.target.value)} /></label>
         {selecao('statusReserva', 'Status da reserva', ['Confirmada', 'Pendente', 'Cancelada', 'Expirada', 'Ativo'].map(v => [v, v]))}
         {selecao('statusPagamento', 'Status do pagamento', ['Aprovado', 'Pendente', 'Expirado', 'Recusado', 'Estornado', 'Simulado', 'Sem cobrança'].map(v => [v, v]))}
@@ -162,6 +175,9 @@ export default function RelatorioReservas({ url }) {
         <button className="botao-secundario-relatorio" type="button" disabled={!dados || exportando} onClick={() => exportar('excel')}>Exportar Excel</button>
       </div>
     </form>
+    <p className="filtros-aplicados-relatorio" aria-live="polite">
+      {periodoAplicado} · {arenaAplicada?.nome ?? (filtros.arena ? 'Arena selecionada' : 'Todas as arenas')}
+    </p>
     {(erroOpcoes || atual?.erro || erroExportacao) && <p role="alert">{erroOpcoes || atual?.erro || erroExportacao}</p>}
     {exportando && <p role="status">Preparando exportação…</p>}
     {!atual && <p role="status">Carregando reservas…</p>}

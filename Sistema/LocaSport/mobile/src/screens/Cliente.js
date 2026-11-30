@@ -26,7 +26,7 @@ export function Cabecalho({ titulo, descricao, children }) {
   );
 }
 
-export function CabecalhoInterno({ onVoltar }) {
+export function CabecalhoInterno({ onVoltar, children }) {
   return (
     <View style={styles.cabecalhoInterno}>
       <View style={styles.ladoCabecalho}>
@@ -41,7 +41,7 @@ export function CabecalhoInterno({ onVoltar }) {
       <Text accessibilityRole="header" style={styles.marcaInterna}>
         Loca<Text style={styles.marcaVerde}>Sport</Text>
       </Text>
-      <View style={styles.ladoCabecalho} />
+      <View style={styles.ladoCabecalho}>{children}</View>
     </View>
   );
 }

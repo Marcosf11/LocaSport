@@ -1,5 +1,7 @@
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.dto.NotificacaoClienteResponse;
+import com.locasport.LocaSport.repository.NotificacaoClienteRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 import java.time.LocalDate;
 import java.util.List;
@@ -20,9 +22,13 @@ public class AcompanhamentoReservaController {
     private final NamedParameterJdbcTemplate banco;
     private final UsuarioRepository usuarios;
 
-    public AcompanhamentoReservaController(NamedParameterJdbcTemplate banco, UsuarioRepository usuarios) {
+    private final NotificacaoClienteRepository notificacoes;
+
+    public AcompanhamentoReservaController(NamedParameterJdbcTemplate banco, UsuarioRepository usuarios,
+            NotificacaoClienteRepository notificacoes) {
         this.banco = banco;
         this.usuarios = usuarios;
+        this.notificacoes = notificacoes;
     }
 
     private static final String RESERVAS = """
@@ -48,7 +54,7 @@ public class AcompanhamentoReservaController {
               c.valor_retido AS valorRetido
             """;
     private static final String VINCULOS = """
-            FROM reserva r JOIN quadra q ON q.id=r.quadra_id JOIN arena a ON a.id=q.arena_id
+            FROM reserva r LEFT JOIN quadra q ON q.id=r.quadra_id LEFT JOIN arena a ON a.id=q.arena_id
             LEFT JOIN reserva_status rs ON rs.id=r.status_id
             LEFT JOIN usuario u ON u.id=r.usuario_id
             LEFT JOIN reserva_cancelamento c ON c.reserva_id=r.id
@@ -151,29 +157,27 @@ public class AcompanhamentoReservaController {
     }
 
     @GetMapping("/api/cliente/notificacoes")
-    public List<Map<String, Object>> notificacoes(@AuthenticationPrincipal Jwt jwt) {
-        return banco.queryForList("""
-                SELECT id, reserva_id AS reservaId, tipo, titulo, mensagem, DATE_FORMAT(data_criacao,'%Y-%m-%dT%H:%i:%sZ') AS dataCriacao, lida
-                FROM notificacao_cliente WHERE usuario_id=:usuario ORDER BY data_criacao DESC,id DESC
-                """, Map.of("usuario", usuario(jwt, "Cliente")));
+    @Transactional(readOnly = true)
+    public List<NotificacaoClienteResponse> notificacoes(@AuthenticationPrincipal Jwt jwt) {
+        return notificacoes.listar(usuario(jwt, "Cliente"));
     }
 
     @PutMapping("/api/cliente/notificacoes/{id}/lida")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     public void marcarLida(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        banco.update("UPDATE notificacao_cliente SET lida=TRUE WHERE usuario_id=:usuario AND id=:id",
-                Map.of("usuario", usuario(jwt, "Cliente"), "id", id));
+        notificacoes.marcarLidas(usuario(jwt, "Cliente"), id);
     }
 
     @PutMapping("/api/cliente/notificacoes/lidas")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     public void marcarTodas(@AuthenticationPrincipal Jwt jwt) {
-        banco.update("UPDATE notificacao_cliente SET lida=TRUE WHERE usuario_id=:usuario AND lida=FALSE",
-                Map.of("usuario", usuario(jwt, "Cliente")));
+        notificacoes.marcarLidas(usuario(jwt, "Cliente"), null);
     }
 
     private Long usuario(Jwt jwt, String perfil) {
-        if (jwt == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        if (jwt == null || jwt.getSubject() == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         try {
             return usuarios.findById(Long.valueOf(jwt.getSubject()))
                     .filter(u -> perfil.equalsIgnoreCase(u.getPerfil())).orElseThrow(

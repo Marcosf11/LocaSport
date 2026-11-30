@@ -44,14 +44,17 @@ public class CancelamentoService {
     }
 
     private Previa previa(Reserva reserva) {
+        if (!cancelavel(reserva) || reserva.getData() == null || reserva.getHora_Inicio() == null) {
+            return new Previa(false, false, BigDecimal.ZERO, List.of());
+        }
         Instant agora = relogio.instant();
         Instant inicio = reserva.getData().atTime(reserva.getHora_Inicio())
                 .atZone(HorarioLocaSport.FUSO_ARENAS).toInstant();
-        boolean permitido = inicio.isAfter(agora) && cancelavel(reserva);
+        boolean permitido = inicio.isAfter(agora);
         var pagas = pagamentos.findByReserva_IdOrderByIdDesc(reserva.getId()).stream()
                 .filter(CancelamentoService::aprovado).toList();
         return new Previa(permitido, permitido && !inicio.isBefore(agora.plus(Duration.ofHours(24))),
-                pagas.stream().map(Pagamento::getValorTaxa).reduce(BigDecimal.ZERO, BigDecimal::add),
+                pagas.stream().map(Pagamento::getValorTaxa).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add),
                 pagas.stream().map(Pagamento::getId).toList());
     }
 
@@ -153,8 +156,8 @@ public class CancelamentoService {
     private void notificar(Reserva reserva, Long evento, String tipo, String titulo, String mensagem) {
         if (reserva.getUsuario() == null) return;
         banco.update("""
-                INSERT INTO notificacao_cliente(usuario_id,reserva_id,chave_evento,tipo,titulo,mensagem,data_criacao)
-                VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())
+                INSERT INTO notificacao_cliente(usuario_id,reserva_id,chave_evento,tipo,titulo,mensagem,data_criacao,lida)
+                VALUES (?,?,?,?,?,?,UTC_TIMESTAMP(),FALSE)
                 ON DUPLICATE KEY UPDATE id = id
                 """, reserva.getUsuario().getId(), reserva.getId(), evento, tipo, titulo, mensagem);
     }
@@ -176,7 +179,7 @@ public class CancelamentoService {
 
     private static boolean aprovado(Pagamento pagamento) {
         return pagamento.getDataEstorno() == null && !pagamento.isAprovacaoSimulada()
-                && "Aprovado".equalsIgnoreCase(pagamento.getStatus().getDescricao());
+                && pagamento.getStatus() != null && "Aprovado".equalsIgnoreCase(pagamento.getStatus().getDescricao());
     }
 
     private static boolean cancelavel(Reserva reserva) {

@@ -2,6 +2,12 @@ import { StyleSheet } from 'react-native';
 import { cores } from '../tema';
 
 export default StyleSheet.create({
+  badgeNotificacoes: {
+    position: 'absolute', top: 3, right: 2, minWidth: 18, height: 18,
+    paddingHorizontal: 3, borderRadius: 9, backgroundColor: cores.erro,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  textoBadgeNotificacoes: { color: cores.branco, fontSize: 10, fontWeight: '800' },
   local: { alignSelf: 'flex-start', flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44 },
   localTexto: { color: cores.azulEscuro, fontSize: 13, flexShrink: 1 },
   busca: { flexDirection: 'row', alignItems: 'center', backgroundColor: cores.branco, borderRadius: 12, paddingHorizontal: 12, borderColor: '#dbe5e7', borderWidth: 1, gap: 8 },

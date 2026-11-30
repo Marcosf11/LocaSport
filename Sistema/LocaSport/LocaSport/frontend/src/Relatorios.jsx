@@ -238,7 +238,7 @@ function Relatorios() {
             {carregando ? 'Atualizando...' : 'Atualizar dados'}
           </button>
           <button type="button" className="botao-principal-relatorio" onClick={exportarCSV} disabled={carregando}>
-            Exportar CSV
+            Exportar resumo CSV
           </button>
         </div>
       </header>

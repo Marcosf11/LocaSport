@@ -45,3 +45,23 @@
 .filtros-relatorio-reservas input, .filtros-relatorio-reservas select { width: 100%; min-width: 0; padding: .45rem; }
 .paginacao-relatorio { margin-top: 1rem; }
 
+
+
+.grupo-filtros-relatorio {
+  margin: 1rem 0;
+  min-inline-size: 0;
+  padding: 0 .85rem;
+  border: 1px solid #d2dde4;
+  border-radius: .6rem;
+}
+
+.grupo-filtros-relatorio legend {
+  padding: 0 .35rem;
+  font-weight: 600;
+}
+
+.filtros-aplicados-relatorio {
+  color: #465469;
+  font-size: .875rem;
+}
+

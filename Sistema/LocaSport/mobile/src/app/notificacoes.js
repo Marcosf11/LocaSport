@@ -1,13 +1,13 @@
 import { useCallback, useContext, useRef, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { requisicaoAutenticada } from '../../auth';
-import { Acao, Cabecalho, Estado } from '../../screens/Cliente';
-import styles from '../../screens/Cliente.styles';
-import { NotificacoesContexto, dataHoraReserva } from '../../notificacoes';
+import { requisicaoAutenticada } from '../auth';
+import { Acao, Cabecalho, Estado } from '../screens/Cliente';
+import styles from '../screens/Cliente.styles';
+import { NotificacoesContexto, dataHoraReserva } from '../notificacoes';
 
 export default function Notificacoes() {
-  const { dados, carregando, erro, carregar, setDados } = useContext(NotificacoesContexto);
+  const { dados, carregando, erro, carregar, naoLidas } = useContext(NotificacoesContexto);
   const [ocupado, setOcupado] = useState(false);
   const [falha, setFalha] = useState('');
   const enviando = useRef(false);
@@ -21,7 +21,7 @@ export default function Notificacoes() {
     setFalha('');
     try {
       await requisicaoAutenticada(id ? `/api/cliente/notificacoes/${id}/lida` : '/api/cliente/notificacoes/lidas', 'PUT');
-      setDados(atuais => atuais.map(n => !id || n.id === id ? { ...n, lida: true } : n));
+      await carregar();
     } catch (erroEnvio) {
       setFalha(erroEnvio.message);
     } finally {
@@ -31,15 +31,17 @@ export default function Notificacoes() {
   }
 
   return <View style={styles.fundo}>
-    <Cabecalho titulo="Notificações" />
+    <Cabecalho titulo="Notificações">
+      <Acao titulo="Voltar" icone="arrow-back" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
+    </Cabecalho>
     <FlatList data={dados} keyExtractor={n => String(n.id)} onRefresh={carregar} refreshing={carregando}
       contentContainerStyle={styles.conteudo}
       ListHeaderComponent={<>
-        <Acao titulo="Marcar todas como lidas" disabled={ocupado || carregando || !dados.some(n => !n.lida)} onPress={() => marcar()} />
+        <Acao titulo="Marcar todas como lidas" disabled={ocupado || carregando || !naoLidas} onPress={() => marcar()} />
         {!!falha && <Text style={styles.erro}>{falha}</Text>}
         {!!erro && dados.length > 0 && <Estado erro={erro} carregar={carregar} />}
       </>}
-      ListEmptyComponent={<Estado carregando={carregando} erro={erro} carregar={carregar} vazio="Você ainda não tem notificações." />}
+      ListEmptyComponent={<Estado carregando={carregando} erro={erro} carregar={carregar} vazio="Você ainda não possui notificações" />}
       renderItem={({ item }) => <View style={[styles.painel, !item.lida && styles.notificacaoNaoLida]}>
         <Text style={styles.titulo}>{item.titulo}</Text>
         <Text style={styles.secundario}>{dataHoraReserva(item.dataCriacao)}{item.lida ? '' : ' · Não lida'}</Text>
@@ -50,4 +52,6 @@ export default function Notificacoes() {
       </View>} />
   </View>;
 }
+
+
 
