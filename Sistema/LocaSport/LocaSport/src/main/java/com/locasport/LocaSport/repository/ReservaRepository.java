@@ -136,13 +136,19 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
 
   @Query("""
       SELECT r FROM Reserva r
-      JOIN FETCH r.quadra q
-      JOIN FETCH q.arena
+      LEFT JOIN FETCH r.quadra q
+      LEFT JOIN FETCH q.arena
       LEFT JOIN FETCH r.status
       WHERE r.usuario.id = :usuarioId
       ORDER BY r.data DESC, r.Hora_Inicio DESC, r.id DESC
       """)
   List<Reserva> minhasReservas(@Param("usuarioId") Long usuarioId);
+
+  @Query(value = """
+      SELECT DISTINCT l.reserva_id FROM log_reserva l JOIN reserva r ON r.id=l.reserva_id
+      WHERE r.usuario_id=:usuarioId AND l.acao='ExpiracaoAutomatica'
+      """, nativeQuery = true)
+  java.util.Set<Long> minhasReservasExpiradas(@Param("usuarioId") Long usuarioId);
 
   @Query("""
       SELECT COUNT(r) > 0 FROM Reserva r

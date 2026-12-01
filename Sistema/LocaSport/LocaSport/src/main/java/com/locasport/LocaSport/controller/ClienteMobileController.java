@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.HashMap;
 
 import com.locasport.LocaSport.model.*;
 import com.locasport.LocaSport.repository.*;
@@ -75,15 +76,22 @@ public class ClienteMobileController {
         Long id = cliente(jwt).getId();
         Instant instante = Instant.now();
         LocalDateTime agora = HorarioLocaSport.emHorarioLocal(instante);
-        var reservasComPix = pagamentos.listarReservasComPixPendente(id, HorarioLocaSport.emUtc(instante));
-        var reservasComCartao = pagamentos.listarReservasComCartaoPendente(id, HorarioLocaSport.emUtc(instante));
+        var reservasComPix = pagamentos.listarReservasComPixPendente(id, HorarioLocaSport.emUtc(instante), null);
+        var reservasComCartao = pagamentos.listarReservasComCartaoPendente(id, HorarioLocaSport.emUtc(instante), null);
+        var formas = new HashMap<Long, String>();
+        pagamentos.listarFormasDasReservas(id).forEach(forma -> formas.put(forma.getReservaId(), forma.getFormaPagamento()));
+        var expiradas = reservas.minhasReservasExpiradas(id);
         return reservas.minhasReservas(id).stream().map(r -> new MinhaReserva(
-                r.getId(), r.getQuadra().getId(), r.getQuadra().getDescricao(),
-                r.getQuadra().getArena().getNome(), r.getData(), r.getHora_Inicio(), r.getHora_Fim(),
+                r.getId(), r.getQuadra() == null ? null : r.getQuadra().getId(),
+                r.getQuadra() == null ? null : r.getQuadra().getDescricao(),
+                r.getQuadra() == null || r.getQuadra().getArena() == null ? null : r.getQuadra().getArena().getNome(),
+                r.getData(), r.getHora_Inicio(), r.getHora_Fim(),
                 r.getStatus() == null ? null : r.getStatus().getDescricao(), r.isStatus_Pagamento(), podeAvaliar(r, agora), reservasComPix.contains(r.getId()),
-                reservasComCartao.contains(r.getId()), r.getData().atTime(r.getHora_Inicio()).isAfter(agora)
+                reservasComCartao.contains(r.getId()), r.getData() != null && r.getHora_Inicio() != null
+                        && r.getData().atTime(r.getHora_Inicio()).isAfter(agora)
                         && r.getStatus() != null && ("Pendente".equalsIgnoreCase(r.getStatus().getDescricao())
-                            || "Confirmada".equalsIgnoreCase(r.getStatus().getDescricao())))).toList();
+                            || "Confirmada".equalsIgnoreCase(r.getStatus().getDescricao())),
+                formas.get(r.getId()), expiradas.contains(r.getId()))).toList();
     }
 
     @GetMapping("/quadras/{quadraId}/avaliacoes")
@@ -122,7 +130,7 @@ public class ClienteMobileController {
         avaliacoes.save(avaliacao);
     }
 
-    private static boolean podeAvaliar(Reserva r, LocalDateTime agora) {
+    static boolean podeAvaliar(Reserva r, LocalDateTime agora) {
         return r.getStatus() != null && r.getData() != null && r.getHora_Fim() != null
                 && "confirmada".equalsIgnoreCase(r.getStatus().getDescricao())
                 && !LocalDateTime.of(r.getData(), r.getHora_Fim()).isAfter(agora);
@@ -151,7 +159,8 @@ public class ClienteMobileController {
     }
 
     public record MinhaReserva(Long id, Long quadraId, String quadra, String arena, LocalDate data,
-            LocalTime inicio, LocalTime fim, String status, boolean taxaPaga, boolean podeAvaliar, boolean pixDisponivel, boolean cartaoPendente, boolean podeCancelar) {}
+            LocalTime inicio, LocalTime fim, String status, boolean taxaPaga, boolean podeAvaliar, boolean pixDisponivel,
+            boolean cartaoPendente, boolean podeCancelar, String formaPagamento, boolean expiracaoAutomatica) {}
     public record AvaliacaoPublica(Long id, double nota, String comentario, LocalDate data) {}
     public record Avaliar(Integer nota, String comentario) {}
 }

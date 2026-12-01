@@ -19,6 +19,21 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
 
     List<Pagamento> findByReserva_IdOrderByIdDesc(Long reservaId);
 
+    interface FormaReserva {
+        Long getReservaId();
+        String getFormaPagamento();
+    }
+
+    @Query(value = """
+            SELECT r.id AS reservaId, p.metodo_pagamento AS formaPagamento
+            FROM reserva r JOIN pagamento p ON p.id = (
+                SELECT p2.id FROM pagamento p2 WHERE p2.reserva_id = r.id
+                ORDER BY (p2.data_confirmacao IS NOT NULL OR p2.data_estorno IS NOT NULL) DESC, p2.id DESC LIMIT 1
+            )
+            WHERE r.usuario_id = :usuarioId
+            """, nativeQuery = true)
+    List<FormaReserva> listarFormasDasReservas(@Param("usuarioId") Long usuarioId);
+
     boolean existsByReserva_Id(Long reservaId);
 
     boolean existsByReserva_IdAndStatus_DescricaoIgnoreCase(
@@ -46,12 +61,13 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     @Query("""
             SELECT p.reserva.id FROM Pagamento p
             WHERE p.reserva.usuario.id = :usuarioId AND p.metodoPagamento IN ('CARTAO_CREDITO', 'CARTAO_DEBITO')
+              AND (:reservaId IS NULL OR p.reserva.id = :reservaId)
               AND LOWER(p.status.descricao) = 'pendente'
               AND LOWER(p.reserva.status.descricao) = 'pendente'
               AND p.dataExpiracao > :agora
             """)
     java.util.Set<Long> listarReservasComCartaoPendente(@Param("usuarioId") Long usuarioId,
-            @Param("agora") LocalDateTime agora);
+            @Param("agora") LocalDateTime agora, @Param("reservaId") Long reservaId);
 
     Optional<Pagamento> findFirstByReserva_Id(Long reservaId);
 
@@ -66,6 +82,7 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     @Query("""
             SELECT p.reserva.id FROM Pagamento p
             WHERE p.reserva.usuario.id = :usuarioId
+              AND (:reservaId IS NULL OR p.reserva.id = :reservaId)
               AND LOWER(p.metodoPagamento) = 'pix'
               AND LOWER(p.status.descricao) = 'pendente'
               AND LOWER(p.reserva.status.descricao) = 'pendente'
@@ -79,7 +96,7 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
             """)
     java.util.Set<Long> listarReservasComPixPendente(
             @Param("usuarioId") Long usuarioId,
-            @Param("agora") LocalDateTime agora);
+            @Param("agora") LocalDateTime agora, @Param("reservaId") Long reservaId);
 
     @Query("""
             SELECT p

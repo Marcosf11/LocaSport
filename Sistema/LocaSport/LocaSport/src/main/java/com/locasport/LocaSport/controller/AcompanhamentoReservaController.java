@@ -1,9 +1,14 @@
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.config.HorarioLocaSport;
 import com.locasport.LocaSport.dto.NotificacaoClienteResponse;
 import com.locasport.LocaSport.repository.NotificacaoClienteRepository;
+import com.locasport.LocaSport.repository.PagamentoRepository;
+import com.locasport.LocaSport.repository.ReservaRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -23,12 +28,16 @@ public class AcompanhamentoReservaController {
     private final UsuarioRepository usuarios;
 
     private final NotificacaoClienteRepository notificacoes;
+    private final ReservaRepository reservas;
+    private final PagamentoRepository pagamentos;
 
     public AcompanhamentoReservaController(NamedParameterJdbcTemplate banco, UsuarioRepository usuarios,
-            NotificacaoClienteRepository notificacoes) {
+            NotificacaoClienteRepository notificacoes, ReservaRepository reservas, PagamentoRepository pagamentos) {
         this.banco = banco;
         this.usuarios = usuarios;
         this.notificacoes = notificacoes;
+        this.reservas = reservas;
+        this.pagamentos = pagamentos;
     }
 
     private static final String RESERVAS = """
@@ -80,6 +89,16 @@ public class AcompanhamentoReservaController {
             ) fin ON fin.reserva_id=r.id
             """;
     private static final String ADMIN = ", u.nome AS cliente, u.telefone, u.email, COALESCE(responsavel.nome, CASE WHEN expiracao.id IS NOT NULL THEN 'Sistema' END) AS responsavel ";
+    private static final String CLIENTE = """
+            , a.endereco AS enderecoArena, CASE WHEN expiracao.id IS NOT NULL THEN 1 ELSE 0 END AS expiracaoAutomatica,
+              CASE WHEN p.mercado_pago_checkout_pro AND NOT p.aprovacao_simulada
+                         AND p.data_confirmacao IS NOT NULL THEN 1 END AS parcelas,
+              (SELECT SUM(pg.valor_taxa) FROM pagamento pg WHERE pg.reserva_id=r.id
+                 AND pg.data_estorno IS NULL AND EXISTS (
+                   SELECT 1 FROM pagamento_operacao op WHERE op.pagamento_id=pg.id
+                     AND op.operacao='ESTORNAR' AND op.concluida=FALSE
+                 )) AS valorEstornoPendente
+            """;
     private static final String ESCOPO = " WHERE a.administrador_id=:usuario ";
 
     public record Filtros(@DateTimeFormat(iso = DATE) LocalDate inicio, @DateTimeFormat(iso = DATE) LocalDate fim, Long arena, Long quadra, String cliente,
@@ -145,12 +164,22 @@ public class AcompanhamentoReservaController {
     }
 
     @GetMapping("/api/cliente/reservas/{id}/detalhes")
+    @Transactional(readOnly = true)
     public Map<String, Object> detalhesCliente(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        return detalhes(id, usuario(jwt, "Cliente"), false);
+        Long cliente = usuario(jwt, "Cliente");
+        var resposta = new LinkedHashMap<>(detalhes(id, cliente, false));
+        Instant agora = Instant.now();
+        var agoraUtc = HorarioLocaSport.emUtc(agora);
+        resposta.put("pixDisponivel", pagamentos.listarReservasComPixPendente(cliente, agoraUtc, id).contains(id));
+        resposta.put("cartaoPendente", pagamentos.listarReservasComCartaoPendente(cliente, agoraUtc, id).contains(id));
+        resposta.put("podeAvaliar", reservas.findById(id)
+                .map(r -> r.getQuadra() != null && ClienteMobileController.podeAvaliar(r, HorarioLocaSport.emHorarioLocal(agora)))
+                .orElse(false));
+        return resposta;
     }
 
     private Map<String, Object> detalhes(Long id, Long usuario, boolean admin) {
-        return banco.queryForList(RESERVAS + (admin ? ADMIN : "") + VINCULOS
+        return banco.queryForList(RESERVAS + (admin ? ADMIN : CLIENTE) + VINCULOS
                 + (admin ? ESCOPO : " WHERE r.usuario_id=:usuario ") + " AND r.id=:id",
                 Map.of("id", id, "usuario", usuario)).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reserva não encontrada."));
