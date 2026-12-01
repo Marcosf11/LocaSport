@@ -32,6 +32,10 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     int expirarPagamentoPendente(@Param("id") Long id, @Param("pendenteId") Long pendenteId,
             @Param("expirado") PagamentoStatus expirado);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Pagamento p WHERE p.id = :id")
+    Optional<Pagamento> bloquearPorId(@Param("id") Long id);
+
     @Query("SELECT p.reserva.id FROM Pagamento p WHERE p.mercadoPagoOrderId = :orderId")
     Optional<Long> buscarReservaPorOrder(@Param("orderId") String orderId);
 

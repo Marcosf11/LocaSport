@@ -73,7 +73,7 @@ class MercadoPagoWebhookControllerTest {
                         .content(corpo("order", "order.processed")))
                 .andExpect(status().isOk());
 
-        verify(pagamentoService).processarOrderMercadoPago(ORDER_ID);
+        verify(pagamentoService).processarOrderMercadoPago(ORDER_ID, false);
     }
 
     @Test
@@ -89,7 +89,7 @@ class MercadoPagoWebhookControllerTest {
                         .content(corpo("order", "order.processed")))
                 .andExpect(status().isOk());
 
-        verify(pagamentoService).processarOrderMercadoPago(ORDER_ID);
+        verify(pagamentoService).processarOrderMercadoPago(ORDER_ID, false);
     }
 
     @Test
@@ -105,7 +105,7 @@ class MercadoPagoWebhookControllerTest {
                         .content(corpo("order", "order.processed")))
                 .andExpect(status().isUnauthorized());
 
-        verify(pagamentoService, never()).processarOrderMercadoPago(anyString());
+        verify(pagamentoService, never()).processarOrderMercadoPago(anyString(), eq(false));
     }
 
     @Test
@@ -117,6 +117,6 @@ class MercadoPagoWebhookControllerTest {
                         .content(corpo("payment", "payment.created")))
                 .andExpect(status().isOk());
 
-        verify(pagamentoService, never()).processarOrderMercadoPago(anyString());
+        verify(pagamentoService, never()).processarOrderMercadoPago(anyString(), eq(false));
     }
 }

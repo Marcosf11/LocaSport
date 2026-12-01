@@ -26,13 +26,31 @@ public class MercadoPagoService {
 
     private static final ObjectMapper ERROS_JSON = new ObjectMapper();
     private static final List<String> TIPOS_EXCLUIDOS_CHECKOUT_CREDITO =
-            List.of("account_money", "bank_transfer", "debit_card", "ticket", "wallet");
+            List.of("debit_card", "ticket", "atm", "bank_transfer", "account_money",
+                    "digital_currency", "prepaid_card");
     private static final Pattern CAMPO_CHECKOUT = Pattern.compile(
             "(?<![a-zA-Z0-9_])(expiration_time|not_allowed_types|not_allowed_ids|max_installments|"
                     + "capture_mode|processing_mode|external_reference|total_amount|unit_price|quantity|"
                     + "payer[./]email|email)(?![a-zA-Z0-9_])");
 
     private final RestClient mercadoPagoRestClient;
+
+    @org.springframework.beans.factory.annotation.Value("${mercadopago.cartao.access-token:}")
+    private String cartaoAccessToken;
+
+    public void validarConfiguracaoCartao() {
+        if (cartaoAccessToken == null || cartaoAccessToken.isBlank()) {
+            throw new CheckoutCartaoException("As credenciais do checkout de cartão não estão configuradas.");
+        }
+    }
+
+    private RestClient cliente(boolean checkoutPro) {
+        if (!checkoutPro) return mercadoPagoRestClient;
+        validarConfiguracaoCartao();
+        return mercadoPagoRestClient.mutate()
+                .defaultHeaders(headers -> headers.setBearerAuth(cartaoAccessToken.trim()))
+                .build();
+    }
 
     public MercadoPagoService(RestClient mercadoPagoRestClient) {
         this.mercadoPagoRestClient = mercadoPagoRestClient;
@@ -130,22 +148,7 @@ public class MercadoPagoService {
     }
 
     public Map<?, ?> criarOrderCartao(Long pagamentoId, BigDecimal taxa, Duration prazo) {
-        String etapa = "meios de pagamento";
-        boolean disponivel = false;
         try {
-            List<?> meios = mercadoPagoRestClient.get().uri("/v1/payment_methods").retrieve().body(List.class);
-            if (meios == null) throw new RestClientException("Lista de meios de pagamento indisponível.");
-            for (Object item : meios) {
-                if (item instanceof Map<?, ?> meio && "credit_card".equals(meio.get("payment_type_id"))
-                        && "active".equals(meio.get("status"))) {
-                    disponivel = true;
-                    break;
-                }
-            }
-            if (!disponivel) {
-                throw new IllegalArgumentException("Este tipo de cartão está indisponível para a conta do Mercado Pago.");
-            }
-
             String valor = taxa.setScale(2).toPlainString();
             String referencia = "locasport-pagamento-" + pagamentoId;
             // O checkout hospedado coleta o e-mail e os dados do cartão.
@@ -162,8 +165,7 @@ public class MercadoPagoService {
                             "not_allowed_types", TIPOS_EXCLUIDOS_CHECKOUT_CREDITO,
                             "max_installments", 1))
             );
-            etapa = "criação da order";
-            return mercadoPagoRestClient.post().uri("/v1/orders")
+            return cliente(true).post().uri("/v1/orders")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Idempotency-Key", chaveCartao(referencia))
                     .body(order).retrieve().body(Map.class);
@@ -172,8 +174,8 @@ public class MercadoPagoService {
             ErroCheckout detalhe = identificarErroCheckout(erro);
             String referencia = erro.getResponseHeaders() == null ? null : erro.getResponseHeaders().getFirst("x-request-id");
             if (referencia == null || !referencia.matches("[a-zA-Z0-9_-]{1,80}")) referencia = "indisponível";
-            log.warn("Falha ao iniciar cartão. Etapa: {}, pagamento: {}, Mercado Pago HTTP: {}, código: {}, campo: {}, referência: {}",
-                    etapa, pagamentoId, http, detalhe.codigo(), detalhe.campo(), referencia);
+            log.warn("Falha ao iniciar cartão. Pagamento: {}, Mercado Pago HTTP: {}, código: {}, campo: {}, referência: {}",
+                    pagamentoId, http, detalhe.codigo(), detalhe.campo(), referencia);
             String mensagem = http == 401 || http == 403
                     ? "O Mercado Pago não autorizou o checkout de cartão para a conta configurada."
                     : http >= 500 ? "O Mercado Pago está indisponível para iniciar o pagamento com cartão."
@@ -211,18 +213,31 @@ public class MercadoPagoService {
     }
 
     public Map<?, ?> estornarOrder(String orderId) {
-        return mercadoPagoRestClient.post().uri("/v1/orders/{id}/refund", orderId)
-                .header("X-Idempotency-Key", chaveCartao("estornar-" + orderId))
-                .retrieve().body(Map.class);
+        return estornarOrder(orderId, false);
+    }
+
+    public Map<?, ?> estornarOrder(String orderId, boolean checkoutPro) {
+        try {
+            return cliente(checkoutPro).post().uri("/v1/orders/{id}/refund", orderId)
+                    .header("X-Idempotency-Key", chaveCartao("estornar-" + orderId))
+                    .retrieve().body(Map.class);
+        } catch (RestClientResponseException erro) {
+            log.warn("Falha ao solicitar estorno. Mercado Pago HTTP: {}", erro.getStatusCode());
+            throw new RestClientException("Não foi possível solicitar o estorno.");
+        }
     }
 
     public Map<?, ?> cancelarOrderCartao(String orderId) {
+        return cancelarOrderCartao(orderId, false);
+    }
+
+    public Map<?, ?> cancelarOrderCartao(String orderId, boolean checkoutPro) {
         try {
-            return mercadoPagoRestClient.post().uri("/v1/orders/{id}/cancel", orderId)
+            return cliente(checkoutPro).post().uri("/v1/orders/{id}/cancel", orderId)
                     .header("X-Idempotency-Key", chaveCartao("cancelar-" + orderId))
                     .retrieve().body(Map.class);
         } catch (RestClientResponseException erro) {
-            if (erro.getStatusCode().value() == 409) return consultarOrder(orderId);
+            if (erro.getStatusCode().value() == 409) return consultarOrder(orderId, checkoutPro);
             throw new RestClientException("Não foi possível cancelar a cobrança de cartão.");
         }
     }
@@ -232,6 +247,10 @@ public class MercadoPagoService {
     }
 
     public Map<?, ?> consultarOrder(String orderId) {
+        return consultarOrder(orderId, false);
+    }
+
+    public Map<?, ?> consultarOrder(String orderId, boolean checkoutPro) {
 
         if (orderId == null || orderId.isBlank()) {
             throw new IllegalArgumentException(
@@ -240,7 +259,7 @@ public class MercadoPagoService {
         }
 
         try {
-            return mercadoPagoRestClient.get()
+            return cliente(checkoutPro).get()
                     .uri("/v1/orders/{id}", orderId)
                     .retrieve()
                     .body(Map.class);

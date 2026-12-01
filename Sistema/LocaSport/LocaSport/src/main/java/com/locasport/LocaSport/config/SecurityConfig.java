@@ -105,6 +105,15 @@ public class SecurityConfig {
         return origem;
     }
 
+    private static boolean rotaWebhookMercadoPago(jakarta.servlet.http.HttpServletRequest request) {
+        String caminho = request.getRequestURI().substring(request.getContextPath().length());
+        return switch (caminho) {
+            case "/api/webhooks/mercado-pago", "/api/webhooks/mercado-pago/",
+                    "/api/webhooks/mercado-pago/cartao" -> true;
+            default -> false;
+        };
+    }
+
     // Cadeia exclusiva do webhook Mercado Pago.
     // Não exige JWT. A assinatura HMAC é validada no controller.
     @Bean
@@ -113,12 +122,7 @@ public class SecurityConfig {
             HttpSecurity http) throws Exception {
 
         http
-                .securityMatcher(request -> {
-                    String uri = request.getRequestURI();
-
-                    return uri.endsWith("/api/webhooks/mercado-pago")
-                            || uri.endsWith("/api/webhooks/mercado-pago/");
-                })
+                .securityMatcher(SecurityConfig::rotaWebhookMercadoPago)
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -137,12 +141,7 @@ public class SecurityConfig {
             LoginRateLimitFilter loginRateLimitFilter) throws Exception {
 
         http
-                .securityMatcher(request -> {
-                    String uri = request.getRequestURI();
-
-                    return !uri.endsWith("/api/webhooks/mercado-pago")
-                            && !uri.endsWith("/api/webhooks/mercado-pago/");
-                })
+                .securityMatcher(request -> !rotaWebhookMercadoPago(request))
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session

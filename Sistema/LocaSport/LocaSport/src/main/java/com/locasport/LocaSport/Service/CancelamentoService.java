@@ -117,9 +117,13 @@ public class CancelamentoService {
                         pagamento.getValorTaxa(), reserva.getId());
                 logPagamento(pagamento, usuario, "TaxaRetidaCancelamentoCliente");
             } else if (pagamento.getMercadoPagoOrderId() != null && pagamento.getDataEstorno() == null) {
-                enfileirar(pagamento, "CANCELAR");
+                solicitarCancelamentoCobranca(pagamento);
             }
         }
+    }
+
+    public void solicitarCancelamentoCobranca(Pagamento pagamento) {
+        if (pagamento.getMercadoPagoOrderId() != null) enfileirar(pagamento, "CANCELAR");
     }
 
     public void solicitarEstorno(Pagamento pagamento) {

@@ -59,15 +59,19 @@ public class OperacaoPagamentoScheduler {
 
     private void executar(Long id) {
         var tarefa = banco.queryForMap("""
-                SELECT o.operacao, p.id AS pagamento_id, p.mercado_pago_order_id, p.valor_taxa
+                SELECT o.operacao, p.id AS pagamento_id, p.mercado_pago_order_id, p.valor_taxa,
+                       p.mercado_pago_checkout_pro, p.mercado_pago_payment_id
                 FROM pagamento_operacao o JOIN pagamento p ON p.id = o.pagamento_id WHERE o.id = ?
                 """, id);
         String orderId = (String) tarefa.get("mercado_pago_order_id");
         if (orderId == null) throw new IllegalStateException("Pagamento sem Order.");
         BigDecimal taxa = (BigDecimal) tarefa.get("valor_taxa");
-        Map<?, ?> order = mercadoPago.consultarOrder(orderId);
+        boolean checkoutPro = "1".equals(String.valueOf(tarefa.get("mercado_pago_checkout_pro")))
+                || Boolean.TRUE.equals(tarefa.get("mercado_pago_checkout_pro"));
+        Map<?, ?> order = checkoutPro ? mercadoPago.consultarOrder(orderId, true) : mercadoPago.consultarOrder(orderId);
+        Object moeda = order.get("currency") == null ? order.get("currency_id") : order.get("currency");
         if (!orderId.equals(String.valueOf(order.get("id")))
-                || "true".equalsIgnoreCase(String.valueOf(order.get("live_mode")))
+                || (checkoutPro ? !"BRL".equals(moeda) : "true".equalsIgnoreCase(String.valueOf(order.get("live_mode"))))
                 || !("locasport-pagamento-" + tarefa.get("pagamento_id")).equals(order.get("external_reference"))
                 || new BigDecimal(String.valueOf(order.get("total_amount"))).compareTo(taxa) != 0) {
             throw new IllegalStateException("Order divergente do pagamento original.");
@@ -75,7 +79,13 @@ public class OperacaoPagamentoScheduler {
         if ("ESTORNAR".equals(tarefa.get("operacao"))) {
             if (!estornoConfirmado(order, taxa) && !estornoEmProcessamento(order)
                     && "processed".equals(order.get("status")) && "accredited".equals(order.get("status_detail"))) {
-                order = mercadoPago.estornarOrder(orderId);
+                if (checkoutPro) {
+                    String paymentId = PagamentoService.validarTransacaoCartao(order, taxa, "credit_card", true);
+                    if (!paymentId.equals(tarefa.get("mercado_pago_payment_id"))) {
+                        throw new IllegalStateException("Transação divergente do pagamento original.");
+                    }
+                }
+                order = mercadoPago.estornarOrder(orderId, checkoutPro);
             }
             if (orderId.equals(String.valueOf(order.get("id"))) && estornoConfirmado(order, taxa)) {
                 finalizar(id, orderId, true);
@@ -88,7 +98,7 @@ public class OperacaoPagamentoScheduler {
                 finalizar(id, orderId, false);
                 return;
             }
-            if (!encerrada(order)) order = mercadoPago.cancelarOrderCartao(orderId);
+            if (!encerrada(order)) order = mercadoPago.cancelarOrderCartao(orderId, checkoutPro);
             if (orderId.equals(String.valueOf(order.get("id"))) && encerrada(order)) {
                 finalizar(id, orderId, false);
             }

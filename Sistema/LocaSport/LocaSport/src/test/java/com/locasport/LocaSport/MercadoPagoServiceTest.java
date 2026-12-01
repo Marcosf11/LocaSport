@@ -23,31 +23,23 @@ class MercadoPagoServiceTest {
     void enviaSomenteOsTiposDeExclusaoDefinidosParaOCheckoutDeCredito() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
         MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();
-        servidor.expect(requestTo("https://api.mercadopago.com/v1/payment_methods"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess("""
-                        [{"payment_type_id":"credit_card","status":"active"},
-                         {"payment_type_id":"debit_card","status":"active"},
-                         {"payment_type_id":"digital_wallet","status":"active"},
-                         {"payment_type_id":"prepaid_card","status":"active"},
-                         {"id":"pix","payment_type_id":"bank_transfer","status":"active"}]
-                        """, MediaType.APPLICATION_JSON));
         servidor.expect(requestTo("https://api.mercadopago.com/v1/orders"))
                 .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer token-checkout-pro"))
                 .andExpect(header("X-Idempotency-Key", org.hamcrest.Matchers.matchesPattern("[0-9a-f-]{36}")))
                 .andExpect(content().json("""
                         {"type":"online","processing_mode":"manual","total_amount":"15.00",
                          "external_reference":"locasport-pagamento-10",
                          "items":[{"title":"Taxa de reserva LocaSport","quantity":1,"unit_price":"15.00"}],
-                         "config":{"payment_method":{"not_allowed_types":["account_money","bank_transfer","debit_card","ticket","wallet"],
+                         "config":{"payment_method":{"not_allowed_types":["debit_card","ticket","atm","bank_transfer","account_money","digital_currency","prepaid_card"],
                                                     "max_installments":1}}}
                         """))
-                .andExpect(jsonPath("$.config.payment_method.not_allowed_types.length()").value(5))
+                .andExpect(jsonPath("$.config.payment_method.not_allowed_types.length()").value(7))
                 .andExpect(jsonPath("$.config.payment_method.not_allowed_ids").doesNotExist())
                 .andExpect(jsonPath("$.payer").doesNotExist())
                 .andRespond(withSuccess("{\"id\":\"ORD-CARTAO\"}", MediaType.APPLICATION_JSON));
 
-        var resposta = new MercadoPagoService(builder.build()).criarOrderCartao(
+        var resposta = servicoCheckoutPro(builder).criarOrderCartao(
                 10L, new BigDecimal("15.00"), Duration.ofMinutes(15));
 
         assertEquals("ORD-CARTAO", resposta.get("id"));
@@ -58,10 +50,6 @@ class MercadoPagoServiceTest {
     void informaCodigoSeguroEReferenciaQuandoCheckoutERecusado() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
         MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();
-        servidor.expect(requestTo("https://api.mercadopago.com/v1/payment_methods"))
-                .andRespond(withSuccess("""
-                        [{"id":"visa","payment_type_id":"credit_card","status":"active"}]
-                        """, MediaType.APPLICATION_JSON));
         servidor.expect(requestTo("https://api.mercadopago.com/v1/orders"))
                 .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON).header("x-request-id", "mp-ref-123")
                         .body("""
@@ -70,13 +58,19 @@ class MercadoPagoServiceTest {
                               """));
 
         var falha = assertThrows(MercadoPagoService.CheckoutCartaoException.class,
-                () -> new MercadoPagoService(builder.build()).criarOrderCartao(
+                () -> servicoCheckoutPro(builder).criarOrderCartao(
                         10L, new BigDecimal("15.00"), Duration.ofMinutes(15)));
 
         assertTrue(falha.getMessage().contains("MP 400, property_value, campo payer.email, ref. mp-ref-123"));
         assertFalse(falha.getMessage().contains("detalhe privado"));
         assertFalse(falha.getMessage().contains("cliente@example.com"));
         servidor.verify();
+    }
+
+    private MercadoPagoService servicoCheckoutPro(RestClient.Builder builder) {
+        var service = new MercadoPagoService(builder.defaultHeader("Authorization", "Bearer token-pix").build());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "cartaoAccessToken", "token-checkout-pro");
+        return service;
     }
 
     @Test

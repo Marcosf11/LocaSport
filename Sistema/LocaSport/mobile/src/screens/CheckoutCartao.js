@@ -13,6 +13,11 @@ export default function CheckoutCartao({ checkoutUrl, status, onTentarNovamente 
   async function abrir() {
     setErro('');
     try {
+      const enderecoValido = /^https:\/\/(?:(?:www|sandbox)\.)?mercadopago\.com\.br(?::443)?\/checkout\/[^\s\\]+$/i;
+      if (typeof checkoutUrl !== 'string' || !enderecoValido.test(checkoutUrl) || checkoutUrl !== checkoutUrl.trim()) {
+        setErro('Endereço de checkout inválido.');
+        return;
+      }
       await Linking.openURL(checkoutUrl);
     } catch {
       setErro('Não foi possível abrir o Mercado Pago. Tente novamente.');

@@ -45,6 +45,9 @@ public class MercadoPagoWebhookController {
     @Value("${MERCADO_PAGO_WEBHOOK_SECRET:}")
     private String webhookSecret;
 
+    @Value("${mercadopago.cartao.webhook-secret:}")
+    private String webhookSecretCartao;
+
     public MercadoPagoWebhookController(
             PagamentoService pagamentoService,
             NotificacaoMercadoPagoRepository notificacaoRepository) {
@@ -76,14 +79,23 @@ public class MercadoPagoWebhookController {
             @RequestHeader(name = "x-request-id", required = false)
             String requestId) {
 
-        log.info(
-                "Webhook Mercado Pago recebido. data.id={}, type={}, action={}",
-                orderIdParametro,
-                tipoParametro,
-                texto(body, "action"));
+        return receber(orderIdParametro, tipoParametro, body, assinatura, requestId, false);
+    }
 
-        if (webhookSecret == null || webhookSecret.isBlank()) {
-            log.error("Webhook recusado: MERCADO_PAGO_WEBHOOK_SECRET não está configurada no servidor.");
+    @PostMapping("/cartao")
+    public ResponseEntity<Void> receberNotificacaoCartao(
+            @RequestParam(name = "data.id") String orderId,
+            @RequestParam(name = "type", required = false) String tipo,
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestHeader(name = "x-signature", required = false) String assinatura,
+            @RequestHeader(name = "x-request-id", required = false) String requestId) {
+        return receber(orderId, tipo, body, assinatura, requestId, true);
+    }
+
+    private ResponseEntity<Void> receber(String orderIdParametro, String tipoParametro,
+            Map<String, Object> body, String assinatura, String requestId, boolean checkoutPro) {
+        String segredo = checkoutPro ? webhookSecretCartao : webhookSecret;
+        if (segredo == null || segredo.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "A chave secreta do webhook não está configurada.");
@@ -108,8 +120,9 @@ public class MercadoPagoWebhookController {
          * não interessam a este fluxo. Responder 200 evita que o Mercado Pago
          * fique reenviando a mesma notificação.
          */
-        if (!"order".equalsIgnoreCase(tipo)
-                || !action.toLowerCase(Locale.ROOT).startsWith("order.")) {
+        boolean eventoOrder = "order".equalsIgnoreCase(tipo)
+                && action.toLowerCase(Locale.ROOT).startsWith("order.");
+        if (!checkoutPro && !eventoOrder) {
             log.info("Webhook ignorado: tópico não é de Order. type={}, action={}", tipo, action);
             return ResponseEntity.ok().build();
         }
@@ -126,7 +139,8 @@ public class MercadoPagoWebhookController {
                 ? orderIdBody.trim()
                 : orderIdParametro.trim();
 
-        if (orderId.isBlank()) {
+        if (orderId.isBlank() || (checkoutPro && (orderIdParametro.isBlank()
+                || !orderId.matches("[A-Za-z0-9_-]{1,120}")))) {
             log.warn("Webhook recusado: ID da Order não informado.");
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -140,7 +154,7 @@ public class MercadoPagoWebhookController {
                     "O ID da Order da URL não corresponde ao ID do corpo.");
         }
 
-        String motivoAssinaturaInvalida = validarAssinatura(assinatura, requestId, orderId);
+        String motivoAssinaturaInvalida = validarAssinatura(assinatura, requestId, orderId, segredo);
 
         if (motivoAssinaturaInvalida != null) {
             log.warn("Webhook recusado para Order {}: {}", orderId, motivoAssinaturaInvalida);
@@ -153,7 +167,11 @@ public class MercadoPagoWebhookController {
          * Cada transição da Order é identificada separadamente.
          * Exemplo: ORDER_ID:order.action_required / ORDER_ID:order.processed
          */
-        String notificacaoId = orderId + ":" + action;
+        if (checkoutPro && !eventoOrder) return ResponseEntity.ok().build();
+
+        String notificacaoId = checkoutPro
+                ? "cartao:" + java.util.UUID.nameUUIDFromBytes((orderId + ":" + requestId).getBytes(StandardCharsets.UTF_8))
+                : orderId + ":" + action;
 
         if (notificacaoRepository.existsByNotificacaoId(notificacaoId)) {
             log.info("Webhook duplicado ignorado: {}", notificacaoId);
@@ -165,7 +183,7 @@ public class MercadoPagoWebhookController {
          * diretamente no Mercado Pago e confere o status real.
          */
         try {
-            pagamentoService.processarOrderMercadoPago(orderId);
+            pagamentoService.processarOrderMercadoPago(orderId, checkoutPro);
 
         } catch (ResponseStatusException e) {
             if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
@@ -223,7 +241,8 @@ public class MercadoPagoWebhookController {
     private String validarAssinatura(
             String assinatura,
             String requestId,
-            String orderId) {
+            String orderId,
+            String segredo) {
 
         if (assinatura == null || assinatura.isBlank()) {
             return "cabeçalho x-signature ausente";
@@ -245,7 +264,7 @@ public class MercadoPagoWebhookController {
         String timestamp = campos.get("ts");
         String assinaturaRecebida = campos.get("v1");
 
-        if (timestamp == null || !timestamp.matches("\\d+")) {
+        if (timestamp == null || !timestamp.matches("\\d{1,18}")) {
             return "campo ts ausente ou inválido no x-signature";
         }
 
@@ -271,7 +290,7 @@ public class MercadoPagoWebhookController {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(
-                    webhookSecret.trim().getBytes(StandardCharsets.UTF_8),
+                    segredo.trim().getBytes(StandardCharsets.UTF_8),
                     "HmacSHA256"));
 
             byte[] hash = mac.doFinal(manifesto.getBytes(StandardCharsets.UTF_8));
@@ -288,7 +307,7 @@ public class MercadoPagoWebhookController {
 
             return confere
                     ? null
-                    : "HMAC não confere (verifique se MERCADO_PAGO_WEBHOOK_SECRET é a chave do painel Webhooks)";
+                    : "HMAC não confere";
 
         } catch (Exception e) {
             return "erro ao calcular HMAC: " + e.getMessage();

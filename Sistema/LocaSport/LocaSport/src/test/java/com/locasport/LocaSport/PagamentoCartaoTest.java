@@ -16,6 +16,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.TransactionStatus;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -56,11 +60,16 @@ class PagamentoCartaoTest {
     @ParameterizedTest
     @EnumSource(value = MetodoCartao.class, names = "CARTAO_CREDITO")
     void criaCheckoutSomenteComATaxaEReaproveitaOTentativaPendente(MetodoCartao metodo) {
+        var transacao = mock(TransactionTemplate.class);
+        when(transacao.execute(any())).thenAnswer(chamada ->
+                chamada.<TransactionCallback<?>>getArgument(0).doInTransaction(mock(TransactionStatus.class)));
+        ReflectionTestUtils.setField(service, "transacao", transacao);
         when(reservas.buscarPorIdComBloqueio(5L)).thenReturn(Optional.of(reserva));
         when(statusPagamento.findByDescricaoIgnoreCase("Pendente")).thenReturn(Optional.of(status("Pendente")));
         when(pagamentos.saveAndFlush(any(Pagamento.class))).thenAnswer(chamada -> {
             Pagamento pagamento = chamada.getArgument(0);
             pagamento.setId(10L);
+            when(pagamentos.bloquearPorId(10L)).thenReturn(Optional.of(pagamento));
             return pagamento;
         });
         when(pagamentos.save(any(Pagamento.class))).thenAnswer(chamada -> chamada.getArgument(0));
@@ -73,7 +82,9 @@ class PagamentoCartaoTest {
         assertEquals(URL, resultado.checkoutUrl());
 
         Pagamento existente = pagamento(metodo);
+        existente.setMercadoPagoCheckoutPro(true);
         existente.setCheckoutCartaoUrl(URL);
+        when(pagamentos.bloquearPorId(10L)).thenReturn(Optional.of(existente));
         existente.setDataExpiracao(reserva.getDataExpiracao());
         when(pagamentos.findFirstByReserva_IdAndStatus_DescricaoIgnoreCaseOrderByIdDesc(5L, "Pendente"))
                 .thenReturn(Optional.of(existente));

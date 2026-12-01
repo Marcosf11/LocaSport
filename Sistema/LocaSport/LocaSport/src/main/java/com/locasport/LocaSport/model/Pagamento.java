@@ -49,6 +49,18 @@ public class Pagamento {
 
     private String metodoPagamento;
 
+    @Column(name = "mercado_pago_checkout_pro")
+    private Boolean mercadoPagoCheckoutPro;
+
+    @JsonIgnore
+    public boolean isMercadoPagoCheckoutPro() {
+        return Boolean.TRUE.equals(mercadoPagoCheckoutPro);
+    }
+
+    public void setMercadoPagoCheckoutPro(boolean checkoutPro) {
+        this.mercadoPagoCheckoutPro = checkoutPro;
+    }
+
     @JsonIgnore
     @Column(name = "checkout_cartao_url", length = 2048)
     private String checkoutCartaoUrl;
