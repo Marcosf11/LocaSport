@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import './Dashboard.css'
 import Arena from './Arena'
 import Relatorios from './Relatorios'
@@ -9,7 +9,17 @@ import ReservasPainel from './ReservasPainel'
 import AgendaPainel from './AgendaPainel'
 
 function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
-  const [paginaAtual, setPaginaAtual] = useState('dashboard')
+  const [paginaAtual, definirPagina] = useState('dashboard')
+  const edicaoContaRef = useRef({ pendente: false, salvando: false })
+
+  function podeSairDaConta() {
+    const { pendente, salvando } = edicaoContaRef.current
+    return !salvando && (!pendente || window.confirm('Descartar as alterações não salvas?'))
+  }
+
+  function setPaginaAtual(pagina) {
+    if (pagina !== paginaAtual && podeSairDaConta()) definirPagina(pagina)
+  }
   const [acaoArena, setAcaoArena] = useState('')
   const [reservasHoje, setReservasHoje] = useState('--')
   const [quadrasAtivas, setQuadrasAtivas] = useState('--')
@@ -309,9 +319,9 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
         </nav>
 
         <div className="perfil-admin">
-          <strong>{usuario?.nome || 'Administrador'}</strong>
-          <span>Minha Arena</span>
-          <button onClick={onSair}>Sair</button>
+          <strong>{usuario?.nome}</strong>
+          {usuario?.perfil && <span>{usuario.perfil}</span>}
+          <button onClick={() => podeSairDaConta() && onSair()}>Sair</button>
         </div>
 
       </aside>
@@ -340,6 +350,7 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
           <Configuracoes
             usuario={usuario}
             onUsuarioAtualizado={onUsuarioAtualizado}
+            edicaoContaRef={edicaoContaRef}
             onSenhaAlterada={() => onSair('senhaAlterada')}
           />
 

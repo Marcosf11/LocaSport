@@ -4,6 +4,11 @@ package com.locasport.LocaSport.Service;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 
 import com.locasport.LocaSport.dto.AlterarSenhaRequest;
+import com.locasport.LocaSport.dto.EnderecoConta;
+import com.locasport.LocaSport.dto.MinhaContaRequest;
+import com.locasport.LocaSport.dto.MinhaContaResponse;
+import com.locasport.LocaSport.model.EnderecoUsuario;
+import java.util.Locale;
 import com.locasport.LocaSport.model.LogUsuario;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.model.UsuarioStatus;
@@ -240,7 +245,7 @@ public class UsuarioService {
         String cpfValidado = validarCpf(usuario.getCpf());
         validarEmail(usuario.getEmail());
 
-        if (usuarioRepository.existsByEmail(usuario.getEmail())) {
+        if (usuarioRepository.existsByEmailIgnoreCase(usuario.getEmail())) {
             throw new IllegalArgumentException(
                     "Já existe um usuário cadastrado com esse e-mail.");
         }
@@ -315,7 +320,7 @@ public class UsuarioService {
         if (dados.getEmail() != null) {
             validarEmail(dados.getEmail());
 
-            if (usuarioRepository.existsByEmailAndIdNot(
+            if (usuarioRepository.existsByEmailIgnoreCaseAndIdNot(
                     dados.getEmail(), id)) {
                 throw new IllegalArgumentException(
                         "Esse e-mail já está cadastrado em outra conta.");
@@ -370,8 +375,79 @@ public class UsuarioService {
         return atualizado;
     }
 
-    @Transactional(noRollbackFor = ResponseStatusException.class)
-    public void alterarSenha(Jwt jwt, AlterarSenhaRequest dados) {
+    @Transactional
+    public MinhaContaResponse atualizarMinhaConta(Jwt jwt, MinhaContaRequest dados) {
+        Usuario usuario = buscarContaComBloqueio(jwt);
+
+        if (dados.nome() != null) {
+            String nome = dados.nome().strip();
+            if (nome.length() < 3 || nome.length() > 255) {
+                throw new IllegalArgumentException("Informe um nome de 3 a 255 caracteres.");
+            }
+            usuario.setNome(nome);
+        }
+
+        if (dados.email() != null) {
+            String email = dados.email().strip().toLowerCase(Locale.ROOT);
+            validarEmail(email);
+            if (email.length() > 254) {
+                throw new IllegalArgumentException("Informe um e-mail de até 254 caracteres.");
+            }
+            if (usuarioRepository.existsByEmailIgnoreCaseAndIdNot(email, usuario.getId())) {
+                throw new IllegalArgumentException("Esse e-mail já está em uso.");
+            }
+            usuario.setEmail(email);
+        }
+
+        if (dados.telefone() != null) {
+            String telefone = dados.telefone().strip();
+            String digitos = telefone.replaceAll("\\D", "");
+            if (!telefone.isEmpty() && (!telefone.matches("[0-9() -]+")
+                    || !digitos.matches("[1-9][0-9](?:[2-5][0-9]{7}|9[0-9]{8})"))) {
+                throw new IllegalArgumentException("Informe um telefone brasileiro válido com DDD.");
+            }
+            usuario.setTelefone(digitos.isEmpty() ? null : digitos);
+        }
+
+        if (dados.endereco() != null) {
+            usuario.setEnderecoConta(validarEndereco(dados.endereco()));
+        }
+
+        usuarioRepository.flush();
+        registrarLog(usuario, usuario, "Atualizacao");
+        return MinhaContaResponse.de(usuario);
+    }
+
+    private EnderecoUsuario validarEndereco(EnderecoConta endereco) {
+        String cep = campoEndereco(endereco.cep(), 9, "CEP");
+        String logradouro = campoEndereco(endereco.logradouro(), 150, "Logradouro");
+        String numero = campoEndereco(endereco.numero(), 20, "Número");
+        String complemento = campoEndereco(endereco.complemento(), 100, "Complemento");
+        String bairro = campoEndereco(endereco.bairro(), 100, "Bairro");
+        String cidade = campoEndereco(endereco.cidade(), 100, "Cidade");
+        String uf = campoEndereco(endereco.uf(), 2, "UF").toUpperCase(Locale.ROOT);
+
+        if (cep.isEmpty() && logradouro.isEmpty() && numero.isEmpty() && complemento.isEmpty()
+                && bairro.isEmpty() && cidade.isEmpty() && uf.isEmpty()) {
+            return null;
+        }
+        if (!cep.matches("[0-9]{5}-?[0-9]{3}") || logradouro.isEmpty() || numero.isEmpty()
+                || bairro.isEmpty() || cidade.isEmpty()
+                || !uf.matches("AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO")) {
+            throw new IllegalArgumentException("Preencha um endereço completo com CEP e UF válidos.");
+        }
+        return new EnderecoUsuario(cep.replace("-", ""), logradouro, numero, complemento, bairro, cidade, uf);
+    }
+
+    private String campoEndereco(String valor, int limite, String campo) {
+        String limpo = valor == null ? "" : valor.strip();
+        if (limpo.length() > limite || limpo.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Valor inválido para " + campo + ".");
+        }
+        return limpo;
+    }
+
+    private Usuario buscarContaComBloqueio(Jwt jwt) {
         if (jwt == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
@@ -390,6 +466,12 @@ public class UsuarioService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
 
+        return usuario;
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public void alterarSenha(Jwt jwt, AlterarSenhaRequest dados) {
+        Usuario usuario = buscarContaComBloqueio(jwt);
         if (dados == null || dados.senhaAtual() == null || dados.senhaAtual().isBlank()
                 || dados.novaSenha() == null || dados.novaSenha().isBlank()
                 || dados.confirmarSenha() == null || dados.confirmarSenha().isBlank()) {

@@ -183,14 +183,13 @@ async function requisicaoConta(caminho, opcoes = {}) {
   return dados
 }
 
-export function buscarMinhaConta(id) {
-  return requisicaoConta(`/api/usuarios/${id}`)
+export function buscarMinhaConta() {
+  return requisicaoConta('/api/usuarios/me')
 }
 
-// Envia só os campos alterados: { nome?, email? }
-export function atualizarMinhaConta(id, dados) {
-  return requisicaoConta(`/api/usuarios/${id}`, {
-    method: 'PUT',
+export function atualizarMinhaConta(dados) {
+  return requisicaoConta('/api/usuarios/me', {
+    method: 'PATCH',
     body: JSON.stringify(dados)
   })
 }

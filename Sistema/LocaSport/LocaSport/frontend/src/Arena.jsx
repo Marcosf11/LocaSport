@@ -1,3 +1,4 @@
+import { consultarCep } from './viaCep'
 
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -116,19 +117,7 @@ function Arena({ acaoInicial }) {
         try {
             setBuscandoCep(true)
 
-            const resposta = await fetch(
-                `https://viacep.com.br/ws/${cepLimpo}/json/`
-            )
-
-            if (!resposta.ok) {
-                throw new Error('Não foi possível consultar o CEP.')
-            }
-
-            const dados = await resposta.json()
-
-            if (dados.erro) {
-                throw new Error('CEP não encontrado. Verifique os números informados.')
-            }
+            const dados = await consultarCep(cepLimpo)
 
             setLogradouro(dados.logradouro || '')
             setBairro(dados.bairro || '')

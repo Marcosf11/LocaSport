@@ -1,264 +1,234 @@
-import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import {
-  atualizarMinhaConta,
-  alterarMinhaSenha,
-  atualizarUsuarioSalvo,
-  buscarMinhaConta,
-  emailValido,
-  validarNovaSenha,
-} from '../auth';
+import { useEffect, useRef, useState } from 'react';
+import { usePreventRemove } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { alterarMinhaSenha, atualizarMinhaConta, atualizarUsuarioSalvo, buscarMinhaConta, emailValido } from '../auth';
+import { alteracoesPessoais, dadosPessoais, formatarTelefone, requisitosSenha, telefoneValido } from '../dadosConta';
 import { cores } from '../tema';
-import { styles } from './ConfiguracoesScreen.styles';
 import { CabecalhoInterno } from './Cliente';
+import { styles } from './ConfiguracoesScreen.styles';
+
+const abas = [
+  ['dados', 'Dados pessoais', 'person-outline'],
+  ['seguranca', 'Segurança', 'shield-checkmark-outline'],
+];
+const camposDados = [
+  ['nome', 'Nome completo', 'name', 'default', 255],
+  ['email', 'E-mail', 'email', 'email-address', 254],
+  ['telefone', 'Telefone (opcional)', 'tel', 'phone-pad', 15],
+];
+const camposSenha = [
+  ['senhaAtual', 'Senha atual', 'current-password'],
+  ['novaSenha', 'Nova senha', 'new-password'],
+  ['confirmarSenha', 'Confirmar nova senha', 'new-password'],
+];
+const senhasVazias = { senhaAtual: '', novaSenha: '', confirmarSenha: '' };
 
 function Aviso({ aviso }) {
   if (!aviso) return null;
-  return (
-    <Text
-      style={aviso.tipo === 'erro' ? styles.avisoErro : styles.avisoSucesso}
-      accessibilityRole={aviso.tipo === 'erro' ? 'alert' : 'text'}
-    >
-      {aviso.texto}
-    </Text>
-  );
+  return <Text style={aviso.tipo === 'erro' ? styles.avisoErro : styles.avisoSucesso}
+    accessibilityRole={aviso.tipo === 'erro' ? 'alert' : 'text'} accessibilityLiveRegion="polite">{aviso.texto}</Text>;
 }
 
 function Botao({ titulo, carregando, desativado, onPress }) {
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.botao,
-        pressed && styles.botaoPressionado,
-        (desativado || carregando) && styles.botaoDesativado,
-      ]}
-      onPress={onPress}
-      disabled={desativado || carregando}
-      accessibilityRole="button"
-    >
-      {carregando ? (
-        <ActivityIndicator color={cores.branco} />
-      ) : (
-        <Text style={styles.textoBotao}>{titulo}</Text>
-      )}
-    </Pressable>
-  );
+  const bloqueado = desativado || carregando;
+  return <Pressable style={({ pressed }) => [
+    styles.botao, pressed && styles.botaoPressionado, bloqueado && styles.botaoDesativado,
+  ]} accessibilityRole="button" accessibilityState={{ busy: carregando, disabled: bloqueado }}
+  disabled={bloqueado} onPress={onPress}>
+    {carregando && <ActivityIndicator color={cores.branco} />}
+    <Text style={styles.textoBotao}>{carregando ? 'Salvando…' : titulo}</Text>
+  </Pressable>;
 }
 
-export default function ConfiguracoesScreen({ usuario, onVoltar, onUsuarioAtualizado, onSenhaAlterada }) {
-  const [nome, setNome] = useState(usuario?.nome || '');
-  const [email, setEmail] = useState('');
-  const [original, setOriginal] = useState({ nome: usuario?.nome || '', email: '' });
+export default function ConfiguracoesScreen({ usuario, abaInicial, onVoltar, onUsuarioAtualizado, onSenhaAlterada }) {
+  const [aba, setAba] = useState(abaInicial === 'seguranca' ? 'seguranca' : 'dados');
+  const [dados, setDados] = useState(() => dadosPessoais({}));
+  const [original, setOriginal] = useState(null);
+  const [senhas, setSenhas] = useState(senhasVazias);
+  const [visiveis, setVisiveis] = useState({});
   const [carregando, setCarregando] = useState(true);
-  const [salvandoDados, setSalvandoDados] = useState(false);
-  const [avisoDados, setAvisoDados] = useState(null);
-
-  const [senhaAtual, setSenhaAtual] = useState('');
-  const [novaSenha, setNovaSenha] = useState('');
-  const [confirmarSenha, setConfirmarSenha] = useState('');
-  const [mostrarSenha, setMostrarSenha] = useState(false);
-  const [salvandoSenha, setSalvandoSenha] = useState(false);
-  const [avisoSenha, setAvisoSenha] = useState(null);
+  const [tentativa, setTentativa] = useState(0);
+  const [salvando, setSalvando] = useState('');
+  const [avisos, setAvisos] = useState({});
+  const envio = useRef(false);
 
   useEffect(() => {
     let ativo = true;
+    buscarMinhaConta().then((conta) => {
+      if (!ativo) return;
+      const pessoais = dadosPessoais(conta);
+      setDados(pessoais);
+      setOriginal(pessoais);
+    }).catch((erro) => {
+      if (ativo) setAvisos({ conta: { tipo: 'erro', texto: erro.message } });
+    }).finally(() => { if (ativo) setCarregando(false); });
+    return () => { ativo = false; };
+  }, [usuario.id, tentativa]);
 
-    buscarMinhaConta(usuario.id)
-      .then((conta) => {
-        if (!ativo || !conta) return;
-        setNome(conta.nome || '');
-        setEmail(conta.email || '');
-        setOriginal({ nome: conta.nome || '', email: conta.email || '' });
-      })
-      .catch((falha) => ativo && setAvisoDados({ tipo: 'erro', texto: falha.message }))
-      .finally(() => ativo && setCarregando(false));
+  const alteracoes = original ? alteracoesPessoais(dados, original) : {};
+  const dadosAlterados = Object.keys(alteracoes).length > 0;
+  const nomeValido = dados.nome.trim().length >= 3 && dados.nome.trim().length <= 255;
+  const emailCorreto = emailValido(dados.email.trim()) && dados.email.trim().length <= 254;
+  const telefoneCorreto = alteracoes.telefone === undefined || telefoneValido(dados.telefone);
+  const dadosValidos = nomeValido && emailCorreto && telefoneCorreto;
+  const requisitos = requisitosSenha(senhas.novaSenha);
+  const senhaAlterada = Object.values(senhas).some(Boolean);
+  const senhaValida = senhas.senhaAtual.trim() && requisitos.every(([, valido]) => valido) &&
+    senhas.novaSenha === senhas.confirmarSenha && senhas.senhaAtual !== senhas.novaSenha;
 
-    return () => {
-      ativo = false;
-    };
-  }, [usuario.id]);
+  function confirmarDescarte(acao, mensagem) {
+    if (Platform.OS === 'web') {
+      if (window.confirm(mensagem)) acao();
+      return;
+    }
+    Alert.alert('Alterações não salvas', mensagem, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: acao },
+    ]);
+  }
 
-  const dadosAlterados =
-    nome.trim() !== original.nome || email.trim() !== original.email;
+  const desativarProtecao = usePreventRemove(dadosAlterados || senhaAlterada || !!salvando, ({ repeat }) => {
+    if (envio.current) return;
+    confirmarDescarte(() => {
+      if (original) setDados(original);
+      setSenhas(senhasVazias);
+      repeat();
+    }, 'Descartar as alterações e voltar ao perfil?');
+  });
+
+  function avisar(secao, tipo, texto) {
+    setAvisos((atuais) => ({ ...atuais, [secao]: texto ? { tipo, texto } : null }));
+  }
 
   async function salvarDados() {
-    setAvisoDados(null);
-
-    const nomeLimpo = nome.trim();
-    const emailLimpo = email.trim();
-
-    if (nomeLimpo.length < 3) {
-      setAvisoDados({ tipo: 'erro', texto: 'Informe seu nome completo.' });
-      return;
-    }
-    if (!emailValido(emailLimpo)) {
-      setAvisoDados({ tipo: 'erro', texto: 'Informe um e-mail válido.' });
-      return;
-    }
-
-    const alteracoes = {};
-    if (nomeLimpo !== original.nome) alteracoes.nome = nomeLimpo;
-    if (emailLimpo !== original.email) alteracoes.email = emailLimpo;
-
-    setSalvandoDados(true);
+    if (envio.current || !dadosAlterados || !dadosValidos) return;
+    envio.current = true;
+    setSalvando('dados');
+    avisar('dados', null, '');
     try {
-      const conta = await atualizarMinhaConta(usuario.id, alteracoes);
-      const novoNome = conta?.nome || nomeLimpo;
-      setOriginal({ nome: novoNome, email: conta?.email || emailLimpo });
-      onUsuarioAtualizado?.(await atualizarUsuarioSalvo({ nome: novoNome }));
-      setAvisoDados({ tipo: 'sucesso', texto: 'Dados atualizados com sucesso!' });
-    } catch (falha) {
-      setAvisoDados({ tipo: 'erro', texto: falha.message });
+      const conta = await atualizarMinhaConta(alteracoes);
+      const pessoais = dadosPessoais(conta);
+      setDados(pessoais);
+      setOriginal(pessoais);
+      onUsuarioAtualizado({ ...usuario, nome: conta.nome, email: conta.email });
+      await atualizarUsuarioSalvo({ nome: conta.nome });
+      avisar('dados', 'sucesso', 'Dados pessoais atualizados.');
+    } catch (erro) {
+      avisar('dados', 'erro', erro.message);
     } finally {
-      setSalvandoDados(false);
+      envio.current = false;
+      setSalvando('');
     }
   }
 
   async function salvarSenha() {
-    setAvisoSenha(null);
-
-    const problema = validarNovaSenha(novaSenha);
-    if (problema) {
-      setAvisoSenha({ tipo: 'erro', texto: problema });
-      return;
-    }
-    if (novaSenha !== confirmarSenha) {
-      setAvisoSenha({ tipo: 'erro', texto: 'A confirmação não é igual à nova senha.' });
-      return;
-    }
-
-    setSalvandoSenha(true);
+    if (envio.current || !senhaValida) return;
+    envio.current = true;
+    setSalvando('seguranca');
+    avisar('seguranca', null, '');
     try {
-      await alterarMinhaSenha({ senhaAtual, novaSenha, confirmarSenha });
+      await alterarMinhaSenha(senhas);
+      setSenhas(senhasVazias);
+      setVisiveis({});
+      if (dadosAlterados) setDados(original);
+      desativarProtecao();
       await onSenhaAlterada();
-    } catch (falha) {
-      setAvisoSenha({ tipo: 'erro', texto: falha.message });
+    } catch (erro) {
+      setSenhas(senhasVazias);
+      setVisiveis({});
+      avisar('seguranca', 'erro', erro.message);
     } finally {
-      setSalvandoSenha(false);
+      envio.current = false;
+      setSalvando('');
     }
   }
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.tela}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <CabecalhoInterno onVoltar={onVoltar} />
+  function pedirTrocaSenha() {
+    if (dadosAlterados) {
+      confirmarDescarte(salvarSenha, 'A troca de senha encerra a sessão. Descartar as alterações dos dados pessoais?');
+    } else {
+      salvarSenha();
+    }
+  }
 
-      <ScrollView
-        contentContainerStyle={styles.conteudo}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={styles.titulo} accessibilityRole="header">Configurações</Text>
-        <View style={styles.card}>
-          <Text style={styles.tituloCard}>Dados pessoais</Text>
-          <Text style={styles.descricaoCard}>Nome e e-mail da sua conta.</Text>
-
-          <Text style={styles.rotulo}>Nome completo</Text>
-          <TextInput
-            style={[styles.input, carregando && styles.inputDesativado]}
-            value={nome}
-            onChangeText={setNome}
-            editable={!carregando}
-            autoComplete="name"
-            accessibilityLabel="Nome completo"
-          />
-
-          <Text style={styles.rotulo}>E-mail</Text>
-          <TextInput
-            style={[styles.input, carregando && styles.inputDesativado]}
-            value={email}
-            onChangeText={setEmail}
-            editable={!carregando}
-            placeholder={carregando ? 'Carregando...' : ''}
-            placeholderTextColor={cores.placeholder}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            accessibilityLabel="E-mail"
-          />
-
-          <Aviso aviso={avisoDados} />
-
-          <Botao
-            titulo="Salvar alterações"
-            carregando={salvandoDados}
-            desativado={carregando || !dadosAlterados}
-            onPress={salvarDados}
-          />
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.tituloCard}>Alterar senha</Text>
-          <Text style={styles.descricaoCard}>
-            Mínimo de 8 caracteres, com letra maiúscula, minúscula, número e caractere especial.
-          </Text>
-
-          <Text style={styles.rotulo}>Senha atual</Text>
-          <TextInput
-            style={styles.input}
-            value={senhaAtual}
-            onChangeText={setSenhaAtual}
-            secureTextEntry={!mostrarSenha}
-            autoCapitalize="none"
-            autoComplete="current-password"
-            accessibilityLabel="Senha atual"
-          />
-
-          <Text style={styles.rotulo}>Nova senha</Text>
-          <TextInput
-            style={styles.input}
-            value={novaSenha}
-            onChangeText={setNovaSenha}
-            secureTextEntry={!mostrarSenha}
-            autoCapitalize="none"
-            autoComplete="new-password"
-            textContentType="newPassword"
-            accessibilityLabel="Nova senha"
-          />
-
-          <Text style={styles.rotulo}>Confirmar nova senha</Text>
-          <TextInput
-            style={styles.input}
-            value={confirmarSenha}
-            onChangeText={setConfirmarSenha}
-            secureTextEntry={!mostrarSenha}
-            autoCapitalize="none"
-            autoComplete="new-password"
-            textContentType="newPassword"
-            accessibilityLabel="Confirmar nova senha"
-          />
-
-          <Pressable
-            style={styles.linhaMostrar}
-            onPress={() => setMostrarSenha((atual) => !atual)}
-            accessibilityRole="button"
-            hitSlop={8}
-          >
-            <Text style={styles.textoMostrar}>
-              {mostrarSenha ? 'Ocultar senhas' : 'Mostrar senhas'}
-            </Text>
+  const editavel = !!original && !salvando;
+  return <KeyboardAvoidingView style={styles.tela} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <CabecalhoInterno onVoltar={onVoltar} />
+    <ScrollView contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
+      <Text style={styles.titulo} accessibilityRole="header">Configurações</Text>
+      <View style={styles.abas} accessibilityRole="tablist">
+        {abas.map(([id, titulo, icone]) => (
+          <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: aba === id }}
+            onPress={() => setAba(id)} style={[styles.aba, aba === id && styles.abaAtiva]}>
+            <Ionicons name={icone} size={17} color={aba === id ? cores.branco : cores.azulEscuro} />
+            <Text style={[styles.abaTexto, aba === id && styles.abaTextoAtiva]}>{titulo}</Text>
           </Pressable>
+        ))}
+      </View>
 
-          <Aviso aviso={avisoSenha} />
+      {carregando && <View style={styles.carregando}>
+        <ActivityIndicator color={cores.verdeEscuro} /><Text style={styles.descricao}>Carregando conta…</Text>
+      </View>}
+      {avisos.conta && <View style={styles.card}>
+        <Aviso aviso={avisos.conta} />
+        <Pressable style={styles.acaoSimples} accessibilityRole="button" onPress={() => {
+          setAvisos({}); setCarregando(true); setTentativa((valor) => valor + 1);
+        }}><Text style={styles.acaoTexto}>Tentar novamente</Text></Pressable>
+      </View>}
 
-          <Botao
-            titulo="Alterar senha"
-            carregando={salvandoSenha}
-            desativado={!senhaAtual || !novaSenha || !confirmarSenha}
-            onPress={salvarSenha}
-          />
+      {original && (aba === 'dados' ? <View style={styles.card}>
+        <Text style={styles.tituloCard} accessibilityRole="header">Seus dados de contato</Text>
+        {camposDados.map(([campo, titulo, complete, teclado, max]) => <View key={campo} style={styles.campo}>
+          <Text style={styles.rotulo}>{titulo}</Text>
+          <TextInput style={[styles.input, campo === 'telefone' && !telefoneCorreto && styles.inputInvalido]}
+            value={dados[campo]} onChangeText={(valor) => {
+              setDados({ ...dados, [campo]: campo === 'telefone' ? formatarTelefone(valor) : valor });
+              avisar('dados', null, '');
+            }} editable={editavel} autoComplete={complete} keyboardType={teclado} maxLength={max}
+            autoCapitalize={campo === 'nome' ? 'words' : 'none'} accessibilityLabel={titulo} />
+        </View>)}
+        {dadosAlterados && !dadosValidos && <Text style={styles.erroCampo}>
+          {!nomeValido ? 'Informe um nome de pelo menos 3 caracteres.' :
+            !emailCorreto ? 'Informe um e-mail válido.' : 'Informe um telefone brasileiro válido com DDD.'}
+        </Text>}
+        <Aviso aviso={avisos.dados} />
+        <Botao titulo="Salvar alterações" carregando={salvando === 'dados'}
+          desativado={!editavel || !dadosAlterados || !dadosValidos} onPress={salvarDados} />
+      </View> : <View style={styles.card}>
+        <Text style={styles.tituloCard} accessibilityRole="header">Alterar senha</Text>
+        <Text style={styles.descricao}>Ao trocar a senha, você precisará entrar novamente.</Text>
+        {camposSenha.map(([campo, titulo, complete]) => <View key={campo} style={styles.campo}>
+          <Text style={styles.rotulo}>{titulo}</Text>
+          <View style={styles.senhaLinha}>
+            <TextInput style={[styles.input, styles.inputSenha]} value={senhas[campo]} onChangeText={(valor) => {
+              setSenhas({ ...senhas, [campo]: valor }); avisar('seguranca', null, '');
+            }} editable={editavel} secureTextEntry={!visiveis[campo]} autoComplete={complete}
+              autoCapitalize="none" autoCorrect={false} maxLength={72} accessibilityLabel={titulo} />
+            <Pressable style={styles.olho} accessibilityRole="button" disabled={!editavel}
+              accessibilityLabel={(visiveis[campo] ? 'Ocultar ' : 'Mostrar ') + titulo.toLowerCase()}
+              onPress={() => setVisiveis({ ...visiveis, [campo]: !visiveis[campo] })}>
+              <Ionicons name={visiveis[campo] ? 'eye-off-outline' : 'eye-outline'} size={21} color={cores.azulEscuro} />
+            </Pressable>
+          </View>
+        </View>)}
+        <View style={styles.requisitos}>
+          <Text style={styles.rotulo}>Requisitos da nova senha</Text>
+          {requisitos.map(([titulo, valido]) => <View key={titulo} style={styles.requisito} accessible
+            accessibilityLabel={titulo + (valido ? ', atendido' : ', pendente')}>
+            <Ionicons name={valido ? 'checkmark-circle' : 'ellipse-outline'} size={16}
+              color={valido ? cores.verdeEscuro : cores.textoSecundario} />
+            <Text style={[styles.requisitoTexto, valido && styles.requisitoAtendido]}>{titulo}</Text>
+          </View>)}
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
+        {!!senhas.confirmarSenha && senhas.novaSenha !== senhas.confirmarSenha &&
+          <Text style={styles.erroCampo}>A confirmação deve ser igual à nova senha.</Text>}
+        {!!senhas.senhaAtual && senhas.senhaAtual === senhas.novaSenha &&
+          <Text style={styles.erroCampo}>A nova senha deve ser diferente da senha atual.</Text>}
+        <Aviso aviso={avisos.seguranca} />
+        <Botao titulo="Alterar senha" carregando={salvando === 'seguranca'}
+          desativado={!editavel || !senhaValida} onPress={pedirTrocaSenha} />
+      </View>)}
+    </ScrollView>
+  </KeyboardAvoidingView>;
 }

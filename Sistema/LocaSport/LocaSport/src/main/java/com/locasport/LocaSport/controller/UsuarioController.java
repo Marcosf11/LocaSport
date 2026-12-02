@@ -6,6 +6,10 @@ import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 import com.locasport.LocaSport.dto.CadastroRequest;
 import com.locasport.LocaSport.dto.UsuarioResponse;
+import com.locasport.LocaSport.dto.MinhaContaRequest;
+import com.locasport.LocaSport.dto.MinhaContaResponse;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.CacheControl;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -162,6 +166,29 @@ public class UsuarioController {
 
     // Administradores consultam qualquer usuário.
     // Clientes consultam apenas a própria conta.
+    @GetMapping("/me")
+    public ResponseEntity<?> minhaConta(@AuthenticationPrincipal Jwt jwt) {
+        Usuario usuario = obterUsuarioAutenticado(jwt);
+        if (usuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(MinhaContaResponse.de(usuario));
+    }
+
+    @PatchMapping("/me")
+    public ResponseEntity<?> atualizarMinhaConta(@AuthenticationPrincipal Jwt jwt,
+                                                  @RequestBody MinhaContaRequest dados) {
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(usuarioService.atualizarMinhaConta(jwt, dados));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (DataIntegrityViolationException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body("Não foi possível salvar. Verifique se o e-mail já está em uso.");
+        }
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<?> buscarPorId(
             @PathVariable Long id,

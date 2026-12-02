@@ -6,6 +6,7 @@ import org.hibernate.annotations.DynamicUpdate;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -27,6 +28,19 @@ public class Usuario {
     private String email;
 
     private String Telefone;
+
+    @Embedded
+    @JsonIgnore
+    private EnderecoUsuario enderecoConta;
+
+    @JsonIgnore
+    public EnderecoUsuario getEnderecoConta() {
+        return enderecoConta;
+    }
+
+    public void setEnderecoConta(EnderecoUsuario enderecoConta) {
+        this.enderecoConta = enderecoConta;
+    }
 
     @JsonIgnore 
     @Column(name = "tentativas_login", nullable = false)

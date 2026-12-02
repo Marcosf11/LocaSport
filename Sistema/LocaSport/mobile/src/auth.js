@@ -496,13 +496,12 @@ export function emailValido(email) {
   return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email);
 }
 
-export function buscarMinhaConta(id) {
-  return requisicaoAutenticada(`/api/usuarios/${id}`, 'GET');
+export function buscarMinhaConta() {
+  return requisicaoAutenticada('/api/usuarios/me', 'GET');
 }
 
-// Envia só os campos alterados: { nome?, email? }
-export function atualizarMinhaConta(id, dados) {
-  return requisicaoAutenticada(`/api/usuarios/${id}`, 'PUT', dados);
+export function atualizarMinhaConta(dados) {
+  return requisicaoAutenticada('/api/usuarios/me', 'PATCH', dados);
 }
 
 export function alterarMinhaSenha(dados) {

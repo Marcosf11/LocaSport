@@ -1,116 +1,108 @@
 .configuracoes {
-  max-width: 640px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  --conta-petroleo: #0f2c39;
+  --conta-verde: #047857;
+  --conta-texto: #172d38;
+  --conta-muted: #4b616d;
+  --conta-borda: #d8e4e9;
+  color: var(--conta-texto);
+  max-width: 1200px;
+  margin: 0 auto;
 }
-
-.config-topo h1 {
-  font-size: 1.8rem;
-  color: #0f172a;
-  margin-bottom: 4px;
-}
-
-.config-topo p {
-  color: #64748b;
-}
-
-.config-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 28px;
-}
-
-.config-card h2 {
-  font-size: 1.15rem;
-  color: #0f172a;
-  margin-bottom: 4px;
-}
-
-.config-descricao {
-  color: #64748b;
-  font-size: 0.85rem;
-  margin-bottom: 20px;
-}
-
-.config-campo {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-
-.config-campo label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #334155;
-}
-
-.config-campo input {
-  padding: 11px 14px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 0.95rem;
-  color: #1e293b;
-}
-
-.config-campo input:focus {
-  outline: none;
-  border-color: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
-}
-
-.config-campo input:disabled {
-  background: #f1f5f9;
-  color: #64748b;
-}
-
-.config-checkbox {
+.configuracoes h1 { margin: 0 0 18px; font-size: clamp(1.65rem, 3vw, 2.1rem); letter-spacing: -.035em; }
+.config-identidade {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.85rem;
-  color: #334155;
-  margin-bottom: 16px;
-  cursor: pointer;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 26px);
+  border-radius: 18px;
+  color: #fff;
+  background: linear-gradient(120deg, #0f2c39, #164b55);
+  margin-bottom: 18px;
 }
-
-.config-aviso {
-  font-size: 0.85rem;
-  padding: 10px 12px;
-  border-radius: 8px;
-  margin-bottom: 12px;
+.config-avatar {
+  flex: 0 0 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #d2f8e8;
+  color: #064e3b;
+  font-size: 1.3rem;
+  font-weight: 750;
 }
-
-.config-aviso.erro {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #b91c1c;
+.config-identidade-texto { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.config-identidade h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.config-identidade p { margin: 0; color: #d8ecee; }
+.config-perfil { border: 1px solid #78cbb2; color: #d2f8e8; border-radius: 30px; padding: 6px 12px; font-size: .82rem; }
+.config-grade { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.config-card {
+  background: #fff;
+  border: 1px solid var(--conta-borda);
+  border-radius: 16px;
+  padding: clamp(15px, 2.4vw, 23px);
+  box-shadow: 0 3px 9px rgb(15 44 57 / 5%);
+  min-width: 0;
 }
-
-.config-aviso.sucesso {
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #047857;
+#config-seguranca { grid-column: 1 / -1; }
+.config-card-topo { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.config-card-topo h2 { margin: 0 0 4px; font-size: 1.12rem; }
+.config-card-topo p { margin: 0; font-size: .875rem; color: var(--conta-muted); }
+.config-icone { display: grid; place-items: center; flex: 0 0 40px; height: 40px; border-radius: 11px; color: var(--conta-verde); background: #e6f7ef; }
+.configuracoes fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.config-campo { display: grid; gap: 5px; margin-bottom: 12px; font-size: .875rem; font-weight: 650; }
+.config-campo small { font-size: .8rem; font-weight: 400; color: var(--conta-muted); }
+.configuracoes input, .configuracoes select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid #aabdc7;
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: #f9fcfc;
+  color: var(--conta-texto);
+  font: inherit;
+  font-weight: 400;
 }
-
-.config-botao {
-  background: #10b981;
-  color: #ffffff;
-  border: none;
-  border-radius: 8px;
-  padding: 11px 20px;
-  font-weight: 600;
-  font-size: 0.95rem;
-  cursor: pointer;
+.configuracoes [aria-invalid="true"] { border-color: #b91c1c; }
+.configuracoes :is(input, select, button):focus-visible { outline: 2px solid var(--conta-verde); outline-offset: 2px; }
+.config-campos-endereco { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+.config-campo-endereco .config-campo { margin-bottom: 5px; }
+.campo-cep { grid-column: 1 / -1; }
+.campo-logradouro { grid-column: span 3; }
+.campo-complemento, .campo-bairro, .campo-cidade, .campo-uf { grid-column: span 2; }
+.config-consulta { display: flex; gap: 8px; }
+.config-campos-senha { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.config-senha-input { position: relative; }
+.config-senha-input input { padding-right: 44px; }
+.config-senha-input button {
+  position: absolute; right: 1px; top: 1px; bottom: 1px; width: 40px;
+  display: grid; place-items: center; color: var(--conta-petroleo); background: transparent;
+  border: 0; border-radius: 8px; cursor: pointer;
 }
-
-.config-botao:hover:not(:disabled) {
-  background: #059669;
+.config-requisitos { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 0; margin: 0; list-style: none; color: var(--conta-muted); font-size: .84rem; }
+.config-requisitos .atendido { color: var(--conta-verde); font-weight: 650; }
+.config-rodape { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 15px; }
+.config-rodape .config-aviso { margin-right: auto; }
+.configuracoes button:disabled { cursor: default; opacity: .62; }
+.config-botao, .config-secundario {
+  border-radius: 9px; padding: 9px 14px; min-height: 42px;
+  font: inherit; font-size: .875rem; font-weight: 700; cursor: pointer; white-space: nowrap;
 }
+.config-botao { color: #fff; background: var(--conta-verde); border: 1px solid var(--conta-verde); }
+.config-secundario { color: var(--conta-verde); background: #e6f7ef; border: 1px solid #b1dbcd; }
+.config-aviso, .config-ajuda, .config-carregando { margin: 8px 0; font-size: .875rem; }
+.config-aviso.erro, .config-ajuda { color: #a41b20; }
+.config-aviso.sucesso { color: var(--conta-verde); }
+.config-falha { margin-bottom: 12px; }
 
-.config-botao:disabled {
-  background: #a7f3d0;
-  cursor: not-allowed;
+@media (max-width: 1060px) {
+  .config-grade { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .config-campos-senha { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .campo-logradouro { grid-column: 1 / -1; }
+  .campo-numero { grid-column: span 2; }
 }
