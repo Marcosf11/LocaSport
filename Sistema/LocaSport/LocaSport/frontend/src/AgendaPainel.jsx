@@ -1,121 +1,159 @@
-import { useEffect, useState } from 'react'
-import './ReservasPainel.css'
+import { useCallback, useMemo, useState } from 'react'
+import { Aviso, Botao, Campo, Dialogo, Estados } from './GestaoUI'
+import DetalhesReserva from './DetalhesReserva'
+import AgendaGrade from './AgendaGrade'
+import {
+  consultarEscopoAgenda, estadosAgenda, horaAgenda,
+  identificarReservaAgenda, moverData, prepararEventos, rotuloData, segundaDaSemana, useAgendaSemanal
+} from './agendaDados'
+import { agoraLocal, normalizar, useConsultaAdministrativa, useRelogioReservas } from './reservasAdministrativo'
 import './AgendaPainel.css'
 
-const tipos = { livre: 'Livre', reservado: 'Reservado', bloqueado: 'Bloqueado' }
-const diaCurto = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })
+const modos = { quadras: 'Por quadras', semana: 'Semana', dia: 'Dia' }
+const dataLonga = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
+const semQuadras = []
 
-function inicioDaSemana(data) {
-  const inicio = new Date(data)
-  inicio.setDate(inicio.getDate() - (inicio.getDay() + 6) % 7)
-  return inicio
+function SeletorDeData({ dia, selecionar }) {
+  return <Campo rotulo="Ir para a data">
+    <input type="date" value={dia} max="9999-12-24" min="0001-01-08" onChange={evento => {
+      if (evento.target.value && evento.target.validity.valid) selecionar(evento.target.value)
+    }} />
+  </Campo>
 }
 
-function iso(data) {
-  return [data.getFullYear(), data.getMonth() + 1, data.getDate()]
-    .map(numero => String(numero).padStart(2, '0')).join('-')
+function ModalEvento({ url, selecao, fechar, abrirDetalhes }) {
+  const { evento, coluna } = selecao
+  const consulta = useCallback(signal => evento.tipo === 'reservado'
+    ? identificarReservaAgenda(url, evento, coluna, signal) : Promise.resolve(null), [url, evento, coluna])
+  const identificacao = useConsultaAdministrativa(coluna.chave, consulta)
+  const reservado = evento.tipo === 'reservado'
+
+  return <Dialogo titulo={reservado ? 'Horário reservado' : 'Horário bloqueado'} cancelar={fechar}>
+    <dl className="agenda-detalhes">
+      {reservado && <div><dt>Reserva</dt><dd>{identificacao.carregando ? 'Identificando…' :
+        identificacao.dados == null ? 'Número indisponível' : '#' + identificacao.dados}</dd></div>}
+      <div><dt>Quadra</dt><dd>{coluna.quadra.nome}</dd></div>
+      <div><dt>Arena</dt><dd>{coluna.quadra.arena}</dd></div>
+      <div><dt>Data</dt><dd>{rotuloData(coluna.dia)}</dd></div>
+      <div><dt>Horário</dt><dd>{horaAgenda(evento.inicio)}–{horaAgenda(evento.fim)}</dd></div>
+      <div><dt>Status</dt><dd>{evento.status || estadosAgenda[evento.tipo]}</dd></div>
+      <div><dt>{reservado ? 'Cliente' : 'Motivo'}</dt><dd>{evento.descricao || 'Não informado'}</dd></div>
+    </dl>
+    {identificacao.erro && <Aviso erro>Não foi possível consultar o número da reserva.</Aviso>}
+    <div className="gestao-acoes">
+      <Botao variante="secundario" autoFocus onClick={fechar}>Fechar</Botao>
+      {identificacao.erro && <Botao variante="secundario" onClick={identificacao.recarregar}>Tentar novamente</Botao>}
+      {identificacao.dados != null && <Botao onClick={() => abrirDetalhes(identificacao.dados)}>Ver detalhes</Botao>}
+    </div>
+  </Dialogo>
 }
 
 export default function AgendaPainel({ url }) {
-  const [inicio, setInicio] = useState(() => iso(inicioDaSemana(new Date())))
+  const hoje = useRelogioReservas().slice(0, 10)
+  const [dia, setDia] = useState(() => agoraLocal().slice(0, 10))
+  const [arena, setArena] = useState('')
   const [quadra, setQuadra] = useState('')
-  const [tentativa, setTentativa] = useState(0)
-  const [resultado, setResultado] = useState(null)
-  const chave = `${inicio}:${quadra}:${tentativa}`
+  const [modo, setModo] = useState('quadras')
+  const [evento, setEvento] = useState(null)
+  const [detalhes, setDetalhes] = useState(null)
+  const inicio = segundaDaSemana(dia)
+  const final = moverData(inicio, 6)
+  const consultarEscopo = useCallback(signal => consultarEscopoAgenda(url, signal), [url])
+  const escopo = useConsultaAdministrativa(url, consultarEscopo)
+  const opcoes = escopo.dados?.quadras ?? semQuadras
 
-  useEffect(() => {
-    const controle = new AbortController()
-    const parametros = new URLSearchParams({ inicio })
-    if (quadra) parametros.set('quadraId', quadra)
+  const quadrasFiltradas = useMemo(() => opcoes.filter(item => !arena || item.arenaId === arena), [opcoes, arena])
+  const selecionadas = useMemo(() => quadrasFiltradas.filter(item => !quadra || item.id === quadra), [quadrasFiltradas, quadra])
+  const ids = selecionadas.map(item => item.id).join(',')
+  const agenda = useAgendaSemanal(url, inicio, ids)
 
-    async function carregar() {
-      try {
-        const resposta = await fetch(`${url}/reservas/painel/agenda?${parametros}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-          signal: controle.signal
+  const colunas = []
+  if (agenda.dados && agenda.dados.length === selecionadas.length) {
+    selecionadas.forEach((item, indice) => {
+      for (const dadosDia of agenda.dados[indice].dias) {
+        if (modo !== 'semana' && dadosDia.data !== dia) continue
+        colunas.push({
+          chave: item.id + ':' + dadosDia.data, quadra: item, dia: dadosDia.data,
+          interditada: normalizar(item.status) === 'interditada',
+          eventos: prepararEventos(dadosDia.eventos)
         })
-        if (!resposta.ok) {
-          if (resposta.status === 401 || resposta.status === 403) {
-            throw new Error('Entre novamente como administrador para carregar a agenda.')
-          }
-          throw new Error('Não foi possível carregar a agenda.')
-        }
-        const dados = await resposta.json()
-        if (!controle.signal.aborted) setResultado({ chave, dados })
-      } catch (erro) {
-        if (!controle.signal.aborted) setResultado({ chave, erro: erro.message })
       }
-    }
-
-    carregar()
-    return () => controle.abort()
-  }, [url, chave, inicio, quadra])
-
-  const quadras = resultado?.dados?.quadras ?? []
-  const selecionada = quadra || String(resultado?.dados?.quadraId ?? '')
-  const carregando = resultado?.chave !== chave
-  const fim = new Date(`${inicio}T12:00:00`)
-  fim.setDate(fim.getDate() + 6)
-
-  function moverSemana(direcao) {
-    const semana = new Date(`${inicio}T12:00:00`)
-    semana.setDate(semana.getDate() + direcao * 7)
-    setInicio(iso(semana))
+    })
   }
 
-  return (
-    <section className="reservas-painel">
-      <header>
-        <h1>Agenda semanal</h1>
-        <p>{new Date(`${inicio}T12:00:00`).toLocaleDateString('pt-BR')} a {fim.toLocaleDateString('pt-BR')}</p>
-      </header>
-      <div className="filtros-reservas">
-        <button type="button" onClick={() => moverSemana(-1)}>‹ Semana anterior</button>
-        <button type="button" onClick={() => setInicio(iso(inicioDaSemana(new Date())))}>Semana atual</button>
-        <button type="button" onClick={() => moverSemana(1)}>Próxima semana ›</button>
-        <label>Quadra
-          <select value={selecionada} disabled={!quadras.length} onChange={evento => setQuadra(evento.target.value)}>
-            {!quadras.length && <option value="">Selecione uma quadra</option>}
-            {quadras.map(item => <option key={item.id} value={item.id}>{item.arena} · {item.nome}</option>)}
-          </select>
-        </label>
-      </div>
+  function selecionarArena(id) {
+    setArena(id)
+    if (quadra && id && !opcoes.some(item => item.id === quadra && item.arenaId === id)) {
+      setQuadra('')
+      setModo('quadras')
+    }
+  }
 
-      {carregando ? <p role="status">Carregando agenda…</p> : resultado.erro ? (
-        <div className="erro-reservas" role="alert">
-          <p>{resultado.erro}</p>
-          <button type="button" onClick={() => {
-            setQuadra('')
-            setTentativa(valor => valor + 1)
-          }}>Tentar novamente</button>
+  const periodo = modo === 'semana'
+    ? rotuloData(inicio) + ' a ' + rotuloData(final)
+    : rotuloData(dia, dataLonga)
+  const carregando = escopo.carregando || (selecionadas.length > 0 && agenda.carregando)
+  const erro = escopo.erro || agenda.erro
+  const quadraSelecionada = quadrasFiltradas.find(item => item.id === quadra)
+
+  return <section className="agenda-painel gestao">
+    {evento && <ModalEvento url={url} selecao={evento} fechar={() => setEvento(null)} abrirDetalhes={id => {
+      setEvento(null)
+      setDetalhes(id)
+    }} />}
+    {detalhes != null && <DetalhesReserva key={detalhes} url={url} id={detalhes} fechar={() => setDetalhes(null)} variante="gestao" />}
+    <header className="agenda-topo">
+      <div><h1>Agenda</h1><p>Acompanhe os horários, reservas e bloqueios das suas quadras.</p></div>
+      <div className="gestao-filtros agenda-filtros">
+        <Campo rotulo="Arena"><select value={arena} onChange={e => selecionarArena(e.target.value)} disabled={!escopo.dados}>
+          <option value="">Todas as arenas</option>
+          {escopo.dados?.arenas.map(item => <option key={item.id} value={item.id}>{item.nome}</option>)}
+        </select></Campo>
+        <Campo rotulo="Quadra"><select value={quadra} disabled={!escopo.dados || !quadrasFiltradas.length} onChange={e => {
+          setQuadra(e.target.value)
+          setModo(e.target.value ? 'semana' : 'quadras')
+        }}>
+          <option value="">Todas as quadras</option>
+          {quadrasFiltradas.map(item => <option key={item.id} value={item.id}>
+            {arena ? item.nome : item.nome + ' · ' + item.arena}
+          </option>)}
+        </select></Campo>
+      </div>
+    </header>
+
+    <div className="agenda-calendario">
+      <header className="agenda-toolbar">
+        <div className="agenda-navegacao">
+          <Botao variante="secundario" aria-label={modo === 'semana' ? 'Semana anterior' : 'Dia anterior'}
+            onClick={() => setDia(moverData(dia, modo === 'semana' ? -7 : -1))}>‹</Botao>
+          <Botao variante="secundario" onClick={() => setDia(hoje)}>Hoje</Botao>
+          <Botao variante="secundario" aria-label={modo === 'semana' ? 'Próxima semana' : 'Próximo dia'}
+            onClick={() => setDia(moverData(dia, modo === 'semana' ? 7 : 1))}>›</Botao>
+          <h2 aria-live="polite">{periodo}</h2>
         </div>
-      ) : !resultado.dados.dias.length ? (
-        <p className="reservas-vazias">Nenhuma quadra disponível para exibir na agenda.</p>
-      ) : (
-        <>
-          <ul className="legenda-agenda" aria-label="Legenda">
-            {Object.entries(tipos).map(([tipo, nome]) => <li key={tipo} className={`agenda-${tipo}`}>{nome}</li>)}
-          </ul>
-          <div className="grade-agenda">
-            {resultado.dados.dias.map(dia => (
-              <section key={dia.data} className="dia-agenda">
-                <h2>{diaCurto.format(new Date(`${dia.data}T12:00:00`))}</h2>
-                {dia.eventos.length === 0 ? <p>Sem horários nesta data.</p> : (
-                  <ul>
-                    {dia.eventos.map((evento, indice) => (
-                      <li key={indice} className={`agenda-${evento.tipo}`}>
-                        <strong>{evento.inicio?.slice(0, 5)}–{evento.fim?.slice(0, 5)}</strong>
-                        <span>{tipos[evento.tipo]}{evento.status && ` · ${evento.status}`}</span>
-                        {evento.descricao && <span>{evento.descricao}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
+        <div className="agenda-controles">
+          <SeletorDeData dia={dia} selecionar={setDia} />
+          <div className="agenda-modos" role="group" aria-label="Visualização">
+            {Object.entries(modos).map(([id, rotulo]) => <Botao key={id} variante="secundario"
+              disabled={!quadra && id !== 'quadras'} aria-pressed={modo === id}
+              title={!quadra && id !== 'quadras' ? 'Selecione uma quadra para usar este modo.' : undefined}
+              onClick={() => setModo(id)}>{rotulo}</Botao>)}
           </div>
-        </>
-      )}
-    </section>
-  )
+        </div>
+      </header>
+      <div className="agenda-contexto">
+        {modo !== 'quadras' && quadraSelecionada && <p>{quadraSelecionada.nome} <span>· {quadraSelecionada.arena}</span></p>}
+        <ul className="agenda-legenda" aria-label="Legenda">{Object.entries(estadosAgenda).map(([chave, rotulo]) =>
+          <li key={chave}><span className={'agenda-amostra agenda-' + chave} aria-hidden="true" />{rotulo}</li>)}</ul>
+      </div>
+      <div className="agenda-conteudo">
+        {erro ? <div className="agenda-retorno"><Aviso erro>{erro}</Aviso>
+          <Botao variante="secundario" onClick={escopo.erro ? escopo.recarregar : agenda.recarregar}>Tentar novamente</Botao>
+        </div> : <Estados carregando={carregando}
+          vazio={!selecionadas.length && 'Nenhuma quadra vinculada aos filtros selecionados.'}>
+          <AgendaGrade colunas={colunas} modo={modo} hoje={hoje} abrirEvento={setEvento} />
+        </Estados>}
+      </div>
+    </div>
+  </section>
 }
