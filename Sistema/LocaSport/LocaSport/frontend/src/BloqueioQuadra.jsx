@@ -1,10 +1,11 @@
+import { Aviso, Confirmacao, Estados } from './GestaoUI'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './Disponibilidade.css'
 
 const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
-function BloqueioQuadra({ quadra, voltar }) {
+function BloqueioQuadra({ quadra, voltar, embutido }) {
 
     const [bloqueios, setBloqueios] = useState([])
     const [data, setData] = useState('')
@@ -15,8 +16,10 @@ function BloqueioQuadra({ quadra, voltar }) {
     const [carregando, setCarregando] = useState(false)
     const [salvando, setSalvando] = useState(false)
     const [erro, setErro] = useState('')
+    const [sucesso, setSucesso] = useState('')
+    const [confirmacao, setConfirmacao] = useState(null)
 
-    async function carregarBloqueios() {
+    const carregarBloqueios = useCallback(async () => {
         try {
             setCarregando(true)
             setErro('')
@@ -44,13 +47,13 @@ function BloqueioQuadra({ quadra, voltar }) {
         } finally {
             setCarregando(false)
         }
-    }
+    }, [quadra.id])
 
     useEffect(() => {
-        if (quadra?.id) {
-            carregarBloqueios()
-        }
-    }, [quadra?.id])
+        let ativo = true
+        Promise.resolve().then(() => { if (ativo) carregarBloqueios() })
+        return () => { ativo = false }
+    }, [carregarBloqueios])
 
     async function salvarBloqueio(event) {
         event.preventDefault()
@@ -92,7 +95,7 @@ function BloqueioQuadra({ quadra, voltar }) {
 
             await carregarBloqueios()
 
-            alert('Bloqueio cadastrado com sucesso!')
+            setSucesso('Bloqueio cadastrado com sucesso!')
 
         } catch (error) {
             setErro(error.message)
@@ -102,9 +105,9 @@ function BloqueioQuadra({ quadra, voltar }) {
     }
 
     async function excluirBloqueio(id) {
-        if (!window.confirm('Deseja realmente excluir este bloqueio?')) {
-            return
-        }
+        if (salvando) return
+        setSalvando(true)
+        setSucesso('')
 
         try {
             setErro('')
@@ -127,22 +130,31 @@ function BloqueioQuadra({ quadra, voltar }) {
 
             await carregarBloqueios()
 
-            alert('Bloqueio excluído com sucesso!')
+            setSucesso('Bloqueio excluído com sucesso!')
 
         } catch (error) {
             setErro(error.message)
+        } finally {
+            setSalvando(false)
         }
     }
 
     return (
         <div className="pagina-disponibilidade">
-            <header className="cabecalho-disponibilidade">
+            {!embutido && <header className="cabecalho-disponibilidade">
                 <div>
                     <h2>Bloqueios da quadra</h2>
                     <p>{[quadra.arena?.nome, quadra.descricao].filter(Boolean).join(' · ')}</p>
                 </div>
                 <button className="disponibilidade-secundario" type="button" onClick={voltar}>‹ Voltar para quadras</button>
-            </header>
+            </header>}
+            <Aviso>{sucesso}</Aviso>
+            {confirmacao != null && <Confirmacao titulo="Excluir bloqueio?" mensagem="Deseja remover este bloqueio da agenda da quadra?" rotulo="Excluir bloqueio"
+                cancelar={() => setConfirmacao(null)} confirmar={() => {
+                    const alvo = confirmacao
+                    setConfirmacao(null)
+                    excluirBloqueio(alvo)
+                }} />}
 
             <div className="paineis-disponibilidade">
                 <form className="formulario-disponibilidade" onSubmit={salvarBloqueio}>
@@ -175,7 +187,7 @@ function BloqueioQuadra({ quadra, voltar }) {
 
                 <section className="lista-disponibilidade">
                     <h3>Bloqueios cadastrados</h3>
-                    {carregando ? <p role="status">Carregando bloqueios…</p> : bloqueios.length === 0 ? (
+                    {carregando ? <Estados carregando /> : bloqueios.length === 0 ? (
                         <p>Nenhum bloqueio cadastrado para esta quadra.</p>
                     ) : (
                         <ul className="tabela-disponibilidade">
@@ -187,7 +199,7 @@ function BloqueioQuadra({ quadra, voltar }) {
                                         <span>{bloqueio.motivo}</span>
                                     </div>
                                     <button className="disponibilidade-excluir" type="button"
-                                        onClick={() => excluirBloqueio(bloqueio.id)}>Excluir</button>
+                                        disabled={salvando} onClick={() => setConfirmacao(bloqueio.id)}>Excluir</button>
                                 </li>
                             ))}
                         </ul>

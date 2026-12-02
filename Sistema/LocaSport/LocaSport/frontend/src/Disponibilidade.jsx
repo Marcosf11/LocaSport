@@ -1,5 +1,6 @@
+import { Aviso, Confirmacao, Estados } from './GestaoUI'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './Disponibilidade.css'
 
 const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
@@ -31,7 +32,14 @@ function obterUsuarioId(token) {
     }
 }
 
-function Disponibilidade({ quadra, voltar, dadosQuadra }) {
+function cabecalho(token, json = false) {
+    return {
+        ...(json ? { 'Content-Type': 'application/json' } : {}),
+        Authorization: `Bearer ${token}`
+    }
+}
+
+function Disponibilidade({ quadra, voltar, embutido }) {
     const [disponibilidades, setDisponibilidades] = useState([])
     const [tarifas, setTarifas] = useState([])
 
@@ -46,15 +54,10 @@ function Disponibilidade({ quadra, voltar, dadosQuadra }) {
     const [carregando, setCarregando] = useState(false)
     const [salvando, setSalvando] = useState(false)
     const [erro, setErro] = useState('')
+    const [sucesso, setSucesso] = useState('')
+    const [confirmacao, setConfirmacao] = useState(null)
 
-    function cabecalho(token, json = false) {
-        return {
-            ...(json ? { 'Content-Type': 'application/json' } : {}),
-            Authorization: `Bearer ${token}`
-        }
-    }
-
-    async function carregarDisponibilidades() {
+    const carregarDisponibilidades = useCallback(async () => {
         try {
             setCarregando(true)
             setErro('')
@@ -94,13 +97,13 @@ function Disponibilidade({ quadra, voltar, dadosQuadra }) {
         } finally {
             setCarregando(false)
         }
-    }
+    }, [quadra.id])
 
     useEffect(() => {
-        if (quadra?.id) {
-            carregarDisponibilidades()
-        }
-    }, [quadra?.id])
+        let ativo = true
+        Promise.resolve().then(() => { if (ativo) carregarDisponibilidades() })
+        return () => { ativo = false }
+    }, [carregarDisponibilidades])
 
     function limparFormulario() {
         setDiaSemana('SEGUNDA_FEIRA')
@@ -224,7 +227,7 @@ function Disponibilidade({ quadra, voltar, dadosQuadra }) {
             limparFormulario()
             await carregarDisponibilidades()
 
-            alert(
+            setSucesso(
                 editando
                     ? 'Horário e preço atualizados com sucesso!'
                     : 'Horário e preço cadastrados com sucesso!'
@@ -239,14 +242,12 @@ function Disponibilidade({ quadra, voltar, dadosQuadra }) {
     }
 
     async function excluirDisponibilidade(id) {
+        if (salvando) return
+        setSalvando(true)
+        setSucesso('')
         const item = disponibilidades.find(disponibilidade => disponibilidade.id === id)
         const tarifa = item ? buscarTarifa(item) : null
 
-        const confirmar = window.confirm(
-            'Deseja realmente excluir este horário e o preço correspondente?'
-        )
-
-        if (!confirmar) return
 
         try {
             setErro('')
@@ -273,11 +274,13 @@ function Disponibilidade({ quadra, voltar, dadosQuadra }) {
             }
 
             await carregarDisponibilidades()
-            alert('Horário e preço excluídos com sucesso!')
+            setSucesso('Horário e preço excluídos com sucesso!')
 
         } catch (error) {
             setErro(error.message)
             await carregarDisponibilidades()
+        } finally {
+            setSalvando(false)
         }
     }
 
@@ -301,15 +304,21 @@ function Disponibilidade({ quadra, voltar, dadosQuadra }) {
 
     return (
         <div className="pagina-disponibilidade">
-            <header className="cabecalho-disponibilidade">
+            {!embutido && <header className="cabecalho-disponibilidade">
                 <div>
                     <h2>Gerenciar quadra</h2>
                     <p>{[quadra.arena?.nome, quadra.descricao].filter(Boolean).join(' · ')}</p>
                 </div>
                 <button className="disponibilidade-secundario" type="button" onClick={voltar}>‹ Voltar para quadras</button>
-            </header>
+            </header>}
+            <Aviso>{sucesso}</Aviso>
+            {confirmacao != null && <Confirmacao titulo="Excluir horário?" mensagem="O horário e a tarifa correspondente serão excluídos." rotulo="Excluir horário"
+                cancelar={() => setConfirmacao(null)} confirmar={() => {
+                    const alvo = confirmacao
+                    setConfirmacao(null)
+                    excluirDisponibilidade(alvo)
+                }} />}
 
-            {dadosQuadra}
             <div className="paineis-disponibilidade">
                 <form className="formulario-disponibilidade" onSubmit={salvarDisponibilidade}>
                     <h3>{editandoId !== null ? 'Editar horário e preço' : 'Cadastrar horário e preço'}</h3>
@@ -347,7 +356,7 @@ function Disponibilidade({ quadra, voltar, dadosQuadra }) {
 
                 <section className="lista-disponibilidade">
                     <h3>Horários e preços cadastrados</h3>
-                    {carregando ? <p role="status">Carregando horários…</p> : disponibilidades.length === 0 ? (
+                    {carregando ? <Estados carregando /> : disponibilidades.length === 0 ? (
                         <p>Nenhum horário cadastrado para esta quadra.</p>
                     ) : (
                         <ul className="tabela-disponibilidade">
@@ -360,7 +369,7 @@ function Disponibilidade({ quadra, voltar, dadosQuadra }) {
                                     </div>
                                     <div className="acoes-disponibilidade">
                                         <button className="disponibilidade-secundario" type="button" onClick={() => editarDisponibilidade(item)}>Editar</button>
-                                        <button className="disponibilidade-excluir" type="button" onClick={() => excluirDisponibilidade(item.id)}>Excluir</button>
+                                        <button className="disponibilidade-excluir" type="button" disabled={salvando} onClick={() => setConfirmacao(item.id)}>Excluir</button>
                                     </div>
                                 </li>
                             ))}

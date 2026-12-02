@@ -32,7 +32,7 @@
 }
 
 .cabecalho-arena button {
-  background: #20a875;
+  background: #047857;
   color: white;
   border: none;
   border-radius: 8px;
@@ -121,7 +121,7 @@
 .arena-vazia button {
   margin-top: 20px;
   padding: 12px 20px;
-  background: #20a875;
+  background: #047857;
   color: white;
   border: none;
   border-radius: 8px;
@@ -131,7 +131,7 @@
 
 /* Formulário */
 
-.pagina-arena form {
+.pagina-arena .formulario-arena {
   background: #fff;
   border: 1px solid #e1e7ef;
   border-radius: 12px;
@@ -164,7 +164,7 @@
 .pagina-arena select:focus,
 .pagina-arena textarea:focus {
   outline: none;
-  border-color: #20a875;
+  border-color: #047857;
   box-shadow: 0 0 0 2px rgba(32, 168, 117, 0.12);
 }
 
@@ -295,7 +295,7 @@
 /* Descrição */
 
 .campo-descricao-label,
-.pagina-arena form textarea {
+.pagina-arena .formulario-arena textarea {
   grid-column: 1 / -1;
 }
 
@@ -306,10 +306,10 @@
 
 /* Botão de cadastro */
 
-.pagina-arena form button[type="submit"] {
+.pagina-arena .formulario-arena button[type="submit"] {
   grid-column: 1 / -1;
   padding: 13px;
-  background: #20a875;
+  background: #047857;
   color: white;
   border: none;
   border-radius: 8px;
@@ -318,7 +318,7 @@
   margin-top: 12px;
 }
 
-.pagina-arena form button[type="submit"]:hover {
+.pagina-arena .formulario-arena button[type="submit"]:hover {
   background: #17885e;
 }
 
@@ -334,7 +334,7 @@
     flex-direction: column;
   }
 
-  .pagina-arena form {
+  .pagina-arena .formulario-arena {
     grid-template-columns: 1fr;
     padding: 20px;
   }
@@ -354,5 +354,148 @@
   .coordenadas-arena {
     flex-direction: column;
     gap: 5px;
+  }
+}
+
+.pagina-arena .formulario-arena {
+  display: block;
+  max-width: 780px;
+}
+.pagina-arena .gestao-form-grade {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0,1fr);
+}
+.pagina-arena .formulario-arena .gestao-acoes {
+  justify-content: flex-end;
+}
+.pagina-arena .cabecalho-arena .gestao-botao.secundario,.pagina-arena .card-arena .gestao-botao.secundario {
+  color: var(--ls-petroleo);
+  background: #fff;
+  border: 1px solid var(--ls-borda);
+}
+.pagina-arena .card-arena {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pagina-arena .lista-arenas {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr));
+}
+.pagina-arena .gestao-identidade,.pagina-quadras .gestao-identidade {
+  margin-top: 12px;
+}
+.pagina-arena .localizacao-arena,.pagina-arena .mapa-arena {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.pagina-arena .formulario-arena input,.pagina-arena .formulario-arena select,.pagina-arena .formulario-arena textarea {
+  min-width: 0;
+  box-sizing: border-box;
+}
+.pagina-arena .cabecalho-arena .gestao-botao.primario,.pagina-arena .formulario-arena .gestao-botao.primario {
+  background: var(--ls-acao);
+  color: white;
+}
+.pagina-arena .gestao-form-grade .campo-cep {
+  display: flex;
+  flex-wrap: wrap;
+}
+.pagina-arena .gestao-form-grade .campo-cep input {
+  flex: 1 1 160px;
+}
+
+.pagina-arena {
+  max-width: none;
+  padding: 0;
+}
+.pagina-arena .cabecalho-arena {
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.pagina-arena .card-arena {
+  padding: 15px;
+}
+.pagina-arena .card-arena p,
+.pagina-arena .card-arena h3 {
+  margin: 0;
+}
+.pagina-arena .card-arena .gestao-acoes {
+  margin: 3px 0 0;
+}
+.pagina-arena .formulario-arena {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+  max-width: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.pagina-arena .formulario-arena .gestao-form-grade {
+  padding: 12px 15px 15px;
+  border: 1px solid var(--ls-borda);
+  border-radius: 10px;
+  background: #fff;
+}
+.pagina-arena .formulario-arena legend {
+  padding: 0 5px;
+  font-weight: 750;
+  color: var(--ls-petroleo);
+}
+.arena-cadastro-local {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.pagina-arena .formulario-arena > .gestao-aviso,
+.pagina-arena .formulario-arena > button {
+  grid-column: 1 / -1;
+}
+.pagina-arena .formulario-arena > button {
+  justify-self: end;
+}
+.arena-detalhes {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 12px;
+}
+.arena-detalhes .gestao-resumo {
+  margin: 0;
+}
+.arena-detalhes .arena-detalhes-local {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.arena-detalhes h2 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+.arena-detalhes dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+}
+.arena-detalhes dt {
+  font-weight: 650;
+}
+.arena-detalhes dd {
+  margin: 0;
+}
+@media (max-width: 860px) {
+  .pagina-arena .formulario-arena,
+  .arena-detalhes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arena-cadastro-local,
+  .arena-detalhes .arena-detalhes-local {
+    grid-column: auto;
+    grid-row: auto;
   }
 }

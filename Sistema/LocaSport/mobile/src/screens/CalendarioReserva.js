@@ -6,7 +6,7 @@ import styles from './CalendarioReserva.styles';
 
 const diasDaSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-export default function CalendarioReserva({ selecionada, hoje, onSelecionar, onFechar }) {
+export default function CalendarioReserva({ selecionada, hoje, onSelecionar, onFechar, embutido = false, titulo = "Data da reserva" }) {
   const [mes, setMes] = useState(() => new Date(selecionada.getFullYear(), selecionada.getMonth(), 1));
   const ano = mes.getFullYear();
   const indiceMes = mes.getMonth();
@@ -19,12 +19,9 @@ export default function CalendarioReserva({ selecionada, hoje, onSelecionar, onF
     setMes(new Date(ano, indiceMes + direcao, 1));
   }
 
-  return (
-    <Modal transparent animationType="fade" onRequestClose={onFechar}>
-      <View style={styles.fundo}>
-        <View style={styles.cartao} accessibilityViewIsModal>
+  const conteudo = <View style={styles.cartao} accessibilityViewIsModal>
           <View style={styles.cabecalho}>
-            <Text style={styles.titulo}>Data da reserva</Text>
+            <Text style={styles.titulo}>{titulo}</Text>
             <Pressable style={styles.icone} accessibilityRole="button" accessibilityLabel="Fechar calendário" onPress={onFechar}>
               <Ionicons name="close" size={24} color={cores.azulEscuro} />
             </Pressable>
@@ -66,8 +63,9 @@ export default function CalendarioReserva({ selecionada, hoje, onSelecionar, onF
           <Pressable style={styles.icone} accessibilityRole="button" onPress={() => onSelecionar(hoje)}>
             <Text style={styles.hoje}>Selecionar hoje</Text>
           </Pressable>
-        </View>
-      </View>
-    </Modal>
-  );
+        </View>;
+  if (embutido) return conteudo;
+  return <Modal transparent animationType="fade" onRequestClose={onFechar}>
+    <View style={styles.fundo}>{conteudo}</View>
+  </Modal>;
 }

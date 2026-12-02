@@ -28,7 +28,7 @@ export function iniciais(nome) {
   return (primeira + ultima).toUpperCase();
 }
 
-export function requisitosSenha(senha) {
+export function senhaDentroDoLimite(senha) {
   let bytes = 0;
   for (const caractere of senha) {
     const codigo = caractere.codePointAt(0);
@@ -37,9 +37,12 @@ export function requisitosSenha(senha) {
     else if (codigo <= 0xffff) bytes += 3;
     else bytes += 4;
   }
+  return bytes <= 72;
+}
+
+export function requisitosSenha(senha) {
   return [
     ['Pelo menos 8 caracteres', senha.length >= 8],
-    ['Até 72 bytes', bytes <= 72],
     ['Uma letra maiúscula', /[A-Z]/.test(senha)],
     ['Uma letra minúscula', /[a-z]/.test(senha)],
     ['Um número', /[0-9]/.test(senha)],

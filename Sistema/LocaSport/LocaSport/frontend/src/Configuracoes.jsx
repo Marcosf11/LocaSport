@@ -1,7 +1,8 @@
+import { Confirmacao } from './GestaoUI'
 import { useEffect, useRef, useState } from 'react'
 import './Configuracoes.css'
 import { alterarMinhaSenha, atualizarMinhaConta, atualizarUsuarioSalvo, buscarMinhaConta, emailValido } from './auth'
-import { alteracoesPessoais, dadosPessoais, formatarTelefone, iniciais, requisitosSenha, telefoneValido } from './dadosConta'
+import { alteracoesPessoais, dadosPessoais, formatarTelefone, iniciais, requisitosSenha, senhaDentroDoLimite, telefoneValido } from './dadosConta'
 import { consultarCep } from './viaCep'
 
 const camposPessoais = [
@@ -80,6 +81,7 @@ export default function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlt
   const [visiveis, setVisiveis] = useState({})
   const [carregando, setCarregando] = useState(true)
   const [tentativa, setTentativa] = useState(0)
+  const [confirmarSenha, setConfirmarSenha] = useState(false)
   const [ocupado, setOcupado] = useState('')
   const [avisos, setAvisos] = useState({})
   const [buscandoCep, setBuscandoCep] = useState(false)
@@ -117,7 +119,8 @@ export default function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlt
         enderecoLimpo[campo].length <= max && (campo === 'complemento' || enderecoLimpo[campo])))
   const requisitos = requisitosSenha(senhas.novaSenha)
   const senhaAlterada = Object.values(senhas).some(Boolean)
-  const senhaValida = senhas.senhaAtual.trim() && requisitos.every(([, valido]) => valido) &&
+  const senhaNoLimite = senhaDentroDoLimite(senhas.novaSenha)
+  const senhaValida = senhas.senhaAtual.trim() && senhaNoLimite && requisitos.every(([, valido]) => valido) &&
     senhas.novaSenha === senhas.confirmarSenha && senhas.senhaAtual !== senhas.novaSenha
   const pendente = dadosAlterados || enderecoAlterado || senhaAlterada
 
@@ -173,13 +176,16 @@ export default function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlt
     }
   }
 
-  async function salvar(evento, secao) {
-    evento.preventDefault()
+  async function salvar(evento, secao, confirmado = false) {
+    evento?.preventDefault()
     if (envio.current || consultaCep.current || !conta) return
     if (secao === 'pessoal' && (!dadosAlterados || !dadosValidos)) return
     if (secao === 'endereco' && (!enderecoAlterado || !enderecoValido || consultaCep.current)) return
-    if (secao === 'senha' && (!senhaValida || ((dadosAlterados || enderecoAlterado) &&
-      !window.confirm('Trocar a senha encerrará a sessão. Descartar as outras alterações?')))) return
+    if (secao === 'senha' && !senhaValida) return
+    if (secao === 'senha' && !confirmado && (dadosAlterados || enderecoAlterado)) {
+      setConfirmarSenha(true)
+      return
+    }
 
     envio.current = true
     setOcupado(secao)
@@ -218,6 +224,9 @@ export default function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlt
   const bloqueado = !conta || !!ocupado || buscandoCep
   const nome = conta?.nome ?? usuario.nome
   return <div className="configuracoes">
+    {confirmarSenha && <Confirmacao titulo="Alterar senha?" rotulo="Alterar senha" destrutivo={false}
+      mensagem="A sessão será encerrada e as outras alterações não salvas serão descartadas."
+      cancelar={() => setConfirmarSenha(false)} confirmar={() => { setConfirmarSenha(false); salvar(null, 'senha', true) }} />}
     <h1>Minha conta</h1>
     <header className="config-identidade">
       <span className="config-avatar" aria-hidden="true">{iniciais(nome)}</span>
@@ -313,6 +322,7 @@ export default function Configuracoes({ usuario, onUsuarioAtualizado, onSenhaAlt
                 <span aria-label={valido ? 'Atendido' : 'Pendente'}>{valido ? '✓' : '○'}</span> {titulo}
               </li>)}
             </ul>
+            {!senhaNoLimite && <p className="config-ajuda">A nova senha é longa demais.</p>}
             {senhas.confirmarSenha && senhas.novaSenha !== senhas.confirmarSenha &&
               <p className="config-ajuda">A confirmação deve ser igual à nova senha.</p>}
             {senhas.senhaAtual && senhas.senhaAtual === senhas.novaSenha &&

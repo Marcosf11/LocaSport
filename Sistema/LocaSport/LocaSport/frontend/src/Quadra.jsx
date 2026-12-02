@@ -1,6 +1,7 @@
+import { consultarQuadrasArena } from './quadrasArena'
+import { Aviso, Botao, Campo, Confirmacao, Dialogo, Estados, Paginacao, Status } from './GestaoUI'
 
-import './AcompanhamentoReservas.css'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './Quadra.css'
 import Disponibilidade from './Disponibilidade'
 import BloqueioQuadra from './BloqueioQuadra'
@@ -50,53 +51,34 @@ function obterUsuarioId(token) {
     }
 }
 
-function normalizarCampo(valor) {
-    return String(valor ?? '')
-        .toLowerCase()
-        .replace(/_/g, '')
-}
-
-function obterCampo(objeto, ...nomes) {
-    if (!objeto) return undefined
-
-    const chave = Object.keys(objeto).find(chaveObjeto =>
-        nomes.some(nome => normalizarCampo(chaveObjeto) === normalizarCampo(nome))
-    )
-
-    return chave ? objeto[chave] : undefined
-}
-
-function nomeDia(valor) {
-    const dia = diasSemana.find(
-        item => normalizarCampo(item.valor) === normalizarCampo(valor)
-    )
-
-    return dia?.nome || valor || 'Dia não informado'
-}
-
-function formatarHorario(valor) {
-    if (!valor) return '--:--'
-    return String(valor).substring(0, 5)
-}
-
-function formatarPreco(valor) {
-    if (valor == null || valor === '') return 'Preço não informado'
-
-    return Number(valor).toLocaleString('pt-BR', {
-        style: 'currency',
-        currency: 'BRL'
-    })
-}
-
-function Quadra({ arena, voltar, acaoInicial }) {
+function Quadra({ arenaInicial, acaoInicial }) {
 
     const [quadras, setQuadras] = useState([])
     const [busca, setBusca] = useState('')
     const [statusQuadras, setStatusQuadras] = useState([])
-    const [detalhesQuadras, setDetalhesQuadras] = useState({})
+    const [filtroModalidade, setFiltroModalidade] = useState('')
+    const [filtroStatus, setFiltroStatus] = useState('')
+    const [pagina, setPagina] = useState(1)
+    const [arenas, setArenas] = useState([])
+    const [filtroArena, setFiltroArena] = useState(arenaInicial)
+    const [arenaCadastroId, setArenaCadastroId] = useState(arenaInicial)
+    const [editando, setEditando] = useState(false)
+    const [descricaoEdicao, setDescricaoEdicao] = useState('')
+    const [taxaEdicao, setTaxaEdicao] = useState('')
+    const [secaoInicial, setSecaoInicial] = useState('')
+    const horariosRef = useRef(null)
+    const bloqueiosRef = useRef(null)
+    const statusRef = useRef(null)
+    const descricaoRef = useRef(null)
+    const [confirmacao, setConfirmacao] = useState(null)
+    const [cadastroParcial, setCadastroParcial] = useState(false)
+    const [cadastroIncerto, setCadastroIncerto] = useState(false)
+    const [sairCadastroParcial, setSairCadastroParcial] = useState(false)
+    const envio = useRef(false)
+    const progressoCadastro = useRef(null)
 
-    const [carregando, setCarregando] = useState(false)
-    const [mostrarCadastro, setMostrarCadastro] = useState(false)
+    const [carregando, setCarregando] = useState(true)
+    const [mostrarCadastro, setMostrarCadastro] = useState(acaoInicial === 'cadastrar')
     const [salvando, setSalvando] = useState(false)
 
     const [descricao, setDescricao] = useState('')
@@ -108,7 +90,6 @@ function Quadra({ arena, voltar, acaoInicial }) {
     const [salvandoModalidade, setSalvandoModalidade] = useState(false)
     const [resultadoModalidade, setResultadoModalidade] = useState(null)
     const [statusId, setStatusId] = useState('')
-    const [gerenciarBloqueios, setGerenciarBloqueios] = useState(false)
 
     const [erro, setErro] = useState('')
 
@@ -123,113 +104,54 @@ function Quadra({ arena, voltar, acaoInicial }) {
         criarDiasIniciais
     )
 
-    async function carregarDetalhesQuadras(listaQuadras, token) {
-        try {
-            const respostaDisponibilidades = await fetch(
-                `${url}/disponiveis`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
-            )
-
-            let disponibilidades = []
-
-            if (respostaDisponibilidades.ok) {
-                disponibilidades = await respostaDisponibilidades.json()
-            }
-
-            const detalhes = {}
-
-            await Promise.all(
-                listaQuadras.map(async quadra => {
-                    let tarifas = []
-
-                    try {
-                        const respostaTarifas = await fetch(
-                            `${url}/tarifas/quadra/${quadra.id}`,
-                            {
-                                headers: {
-                                    Authorization: `Bearer ${token}`
-                                }
-                            }
-                        )
-
-                        if (respostaTarifas.ok) {
-                            tarifas = await respostaTarifas.json()
-                        }
-                    } catch {
-                        tarifas = []
-                    }
-
-                    const disponibilidadesDaQuadra = disponibilidades.filter(
-                        disponibilidade => {
-                            const idQuadra = obterCampo(
-                                disponibilidade.quadra,
-                                'id'
-                            )
-
-                            return Number(idQuadra) === Number(quadra.id)
-                        }
-                    )
-
-                    detalhes[quadra.id] = {
-                        disponibilidades: disponibilidadesDaQuadra,
-                        tarifas: Array.isArray(tarifas) ? tarifas : []
-                    }
-                })
-            )
-
-            setDetalhesQuadras(detalhes)
-
-        } catch (error) {
-            console.error('Erro ao carregar horários das quadras:', error)
-            setDetalhesQuadras({})
-        }
-    }
-
-    async function carregarQuadras() {
+    const carregarQuadras = useCallback(async () => {
         try {
             setCarregando(true)
             setErro('')
 
             const token = localStorage.getItem('token')
-
-            const resposta = await fetch(
-                `${url}/quadras/arena/${arena.id}`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
-            )
-
-            if (!resposta.ok) {
-                throw new Error('Não foi possível carregar as quadras.')
-            }
-
-            const dados = await resposta.json()
-
-            setQuadras(dados)
-            await carregarDetalhesQuadras(dados, token)
-
+            const resposta = await fetch(url + '/arenas', { headers: { Authorization: 'Bearer ' + token } })
+            if (!resposta.ok) throw new Error('Não foi possível carregar suas arenas.')
+            const vinculadas = await resposta.json()
+            setArenas(vinculadas)
+            const resultados = await Promise.allSettled(vinculadas.map(async arena => {
+                const itens = await consultarQuadrasArena(url, arena.id, token)
+                return itens.map(quadra => ({ ...quadra, arena }))
+            }))
+            setQuadras(resultados.flatMap(resultado => resultado.status === 'fulfilled' ? resultado.value : []))
+            const falhas = resultados.filter(resultado => resultado.status === 'rejected').length
+            if (falhas) setErro(falhas === vinculadas.length ? 'Não foi possível carregar as quadras.' :
+                'Algumas arenas ficaram fora da listagem. Tente novamente para carregar todas.')
         } catch (error) {
             setErro(error.message)
         } finally {
             setCarregando(false)
         }
+    }, [])
+
+
+    function abrirDetalhes(quadra, destino = '') {
+        setErro('')
+        setQuadraSelecionada(quadra)
+        setDescricaoEdicao(quadra.descricao ?? '')
+        setModalidadeEdicao(quadra.modalidade ?? '')
+        setStatusEdicao(String(quadra.status?.id ?? ''))
+        setTaxaEdicao(String(quadra.percentualTaxaReserva ?? ''))
+        setResultadoModalidade(null)
+        setInterdicao(null)
+        setEditando(destino === 'editar' || destino === 'status')
+        setSecaoInicial(destino)
     }
 
+    useEffect(() => {
+        if (secaoInicial === 'editar') descricaoRef.current?.focus()
+        if (secaoInicial === 'status') statusRef.current?.focus()
+        if (secaoInicial === 'horarios') horariosRef.current?.scrollIntoView()
+        if (secaoInicial === 'bloqueios') bloqueiosRef.current?.scrollIntoView()
+    }, [secaoInicial])
 
     async function excluirQuadra(quadra) {
         if (excluindoId != null) return
-        const confirmar = window.confirm(
-            `Excluir "${quadra.descricao}" da lista? O histórico será preservado.`
-        )
-
-        if (!confirmar) return
-
         setErro('')
         setAvisoExclusao('')
         setExcluindoId(quadra.id)
@@ -256,13 +178,8 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 atuais.filter(item => item.id !== quadra.id)
             )
 
-            setDetalhesQuadras(atuais => {
-                const novos = { ...atuais }
-                delete novos[quadra.id]
-                return novos
-            })
-
             setAvisoExclusao(`“${quadra.descricao}” foi removida da lista.`)
+            return true
 
         } catch (error) {
             setErro(error.message)
@@ -270,7 +187,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
             setExcluindoId(null)
         }
     }
-    async function carregarStatus() {
+    const carregarStatus = useCallback(async () => {
         try {
             const token = localStorage.getItem('token')
 
@@ -298,31 +215,28 @@ function Quadra({ arena, voltar, acaoInicial }) {
         } catch (error) {
             setErro(error.message)
         }
-    }
+    }, [])
 
     useEffect(() => {
-        if (arena?.id) {
-            setQuadras([])
-            setBusca('')
-            setDetalhesQuadras({})
-            setStatusQuadras([])
-            setStatusId('')
-            setDescricao('')
-            setModalidade('')
-            setMostrarCadastro(false)
-            setQuadraSelecionada(null)
-            setGerenciarBloqueios(false)
-            setTaxaPersonalizada('')
-            setDiasConfigurados(criarDiasIniciais())
+        let ativo = true
+        Promise.resolve().then(() => {
+            if (ativo) {
+                carregarQuadras()
+                carregarStatus()
+            }
+        })
+        return () => { ativo = false }
+    }, [carregarQuadras, carregarStatus])
 
-            carregarQuadras()
-            carregarStatus()
+    useEffect(() => {
+        if (!salvando && !cadastroParcial) return
+        function avisarSaida(evento) {
+            evento.preventDefault()
+            evento.returnValue = ''
         }
-    }, [arena?.id])
-
-    useEffect(() => {
-        setMostrarCadastro(acaoInicial === 'cadastrar')
-    }, [acaoInicial])
+        window.addEventListener('beforeunload', avisarSaida)
+        return () => window.removeEventListener('beforeunload', avisarSaida)
+    }, [salvando, cadastroParcial])
 
     function selecionarFoto(event) {
         const arquivo = event.target.files[0]
@@ -330,13 +244,13 @@ function Quadra({ arena, voltar, acaoInicial }) {
         if (!arquivo) return
 
         if (arquivo.size > 5 * 1024 * 1024) {
-            alert('A imagem não pode ultrapassar 5 MB.')
+            setErro('A imagem não pode ultrapassar 5 MB.')
             event.target.value = ''
             return
         }
 
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(arquivo.type)) {
-            alert('Utilize uma imagem JPG, PNG ou WebP.')
+            setErro('Utilize uma imagem JPG, PNG ou WebP.')
             event.target.value = ''
             return
         }
@@ -369,6 +283,9 @@ function Quadra({ arena, voltar, acaoInicial }) {
     }
 
     function validarFormulario() {
+        if (!arenas.some(arena => String(arena.id) === arenaCadastroId)) {
+            throw new Error('Selecione a arena da quadra.')
+        }
         if (!descricao.trim()) {
             throw new Error('Informe o nome ou a descrição da quadra.')
         }
@@ -387,6 +304,10 @@ function Quadra({ arena, voltar, acaoInicial }) {
             }
         }
 
+        validarDias()
+    }
+
+    function validarDias() {
         const diasAtivos = diasConfigurados.filter(dia => dia.ativo)
 
         if (diasAtivos.length === 0) {
@@ -424,8 +345,15 @@ function Quadra({ arena, voltar, acaoInicial }) {
                 Authorization: `Bearer ${token}`
             },
             body: JSON.stringify(dados)
+        }).catch(() => {
+            setCadastroIncerto(true)
+            throw new Error('A conexão caiu durante a gravação. Confira os horários e preços da quadra.')
         })
 
+        if (resposta.status >= 500) {
+            setCadastroIncerto(true)
+            throw new Error('O servidor não confirmou a gravação. Confira os horários e preços da quadra.')
+        }
         if (!resposta.ok) {
             const mensagem = await resposta.text()
 
@@ -434,7 +362,6 @@ function Quadra({ arena, voltar, acaoInicial }) {
             )
         }
 
-        return resposta.json()
     }
 
 
@@ -443,18 +370,21 @@ function Quadra({ arena, voltar, acaoInicial }) {
 
         for (const dia of diasAtivos) {
 
-            // Cadastro da disponibilidade
-            await enviarDados('/disponibilidades', token, {
-                Dia_semana: dia.valor,
-                Hora_Inicio: dia.horaInicio,
-                HoraFim: dia.horaFim,
-                disponivel: true,
-                quadra: {
-                    id: quadraId
-                }
-            })
+            if (!progressoCadastro.current.disponibilidades.has(dia.valor)) {
+                await enviarDados('/disponibilidades', token, {
+                    Dia_semana: dia.valor,
+                    Hora_Inicio: dia.horaInicio,
+                    HoraFim: dia.horaFim,
+                    disponivel: true,
+                    quadra: {
+                        id: quadraId
+                    }
+                })
 
-            // Cadastro da tarifa
+                progressoCadastro.current.disponibilidades.add(dia.valor)
+            }
+
+            if (progressoCadastro.current.tarifas.has(dia.valor)) continue
             await enviarDados(`/tarifas/usuario/${usuarioId}`, token, {
                 diaSemana: dia.valor,
                 Hora_Inicio: dia.horaInicio,
@@ -464,12 +394,15 @@ function Quadra({ arena, voltar, acaoInicial }) {
                     id: quadraId
                 }
             })
+            progressoCadastro.current.tarifas.add(dia.valor)
         }
     }
 
 
     async function cadastrarQuadra(event) {
         event.preventDefault()
+        if (envio.current || cadastroIncerto) return
+        envio.current = true
 
         try {
             setSalvando(true)
@@ -480,43 +413,59 @@ function Quadra({ arena, voltar, acaoInicial }) {
             const token = localStorage.getItem('token')
             const usuarioId = obterUsuarioId(token)
 
-            const resposta = await fetch(`${url}/quadras`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    descricao: descricao.trim(),
-                    modalidade: modalidade.trim() || null,
-                    arena: {
-                        id: arena.id
+            if (!progressoCadastro.current) {
+                const resposta = await fetch(`${url}/quadras`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`
                     },
-                    status: {
-                        id: Number(statusId)
-                    },
-                    percentualTaxaReserva:
-                        taxaPersonalizada === ''
-                            ? null
-                            : Number(taxaPersonalizada)
+                    body: JSON.stringify({
+                        descricao: descricao.trim(),
+                        modalidade: modalidade.trim() || null,
+                        arena: {
+                            id: Number(arenaCadastroId)
+                        },
+                        status: {
+                            id: Number(statusId)
+                        },
+                        percentualTaxaReserva:
+                            taxaPersonalizada === ''
+                                ? null
+                                : Number(taxaPersonalizada)
+                    })
+                }).catch(() => {
+                    setCadastroIncerto(true)
+                    throw new Error('A conexão caiu durante o cadastro. Confira a listagem antes de enviar novamente.')
                 })
-            })
 
-            if (!resposta.ok) {
-                const mensagem = await resposta.text()
-                throw new Error(
-                    mensagem || 'Não foi possível cadastrar a quadra.'
-                )
+                if (!resposta.ok) {
+                    if (resposta.status >= 500) {
+                        setCadastroIncerto(true)
+                        throw new Error('O servidor não confirmou o cadastro. Confira a listagem antes de enviar novamente.')
+                    }
+                    const mensagem = await resposta.text()
+                    throw new Error(
+                        mensagem || 'Não foi possível cadastrar a quadra.'
+                    )
+                }
+
+                const novaQuadra = await resposta.json().catch(() => null)
+                if (novaQuadra?.id == null) {
+                    setCadastroIncerto(true)
+                    throw new Error('A resposta não confirmou o cadastro. Confira a listagem antes de enviar novamente.')
+                }
+                progressoCadastro.current = { id: novaQuadra.id, foto: false, disponibilidades: new Set(), tarifas: new Set() }
+                setCadastroParcial(true)
             }
+            const cadastro = progressoCadastro.current
 
-            const novaQuadra = await resposta.json()
-
-            if (foto) {
+            if (foto && !cadastro.foto) {
                 const formularioFoto = new FormData()
                 formularioFoto.append('arquivo', foto)
 
                 const respostaFoto = await fetch(
-                    `${url}/quadras/${novaQuadra.id}/foto`,
+                    `${url}/quadras/${cadastro.id}/foto`,
                     {
                         method: 'POST',
                         headers: {
@@ -532,14 +481,17 @@ function Quadra({ arena, voltar, acaoInicial }) {
                         mensagem || 'A quadra foi cadastrada, mas houve erro ao enviar a foto.'
                     )
                 }
+                cadastro.foto = true
             }
 
             await salvarHorariosEPrecos(
-                novaQuadra.id,
+                cadastro.id,
                 token,
                 usuarioId
             )
 
+            progressoCadastro.current = null
+            setCadastroParcial(false)
             setDescricao('')
             setModalidade('')
             setTaxaPersonalizada('')
@@ -549,95 +501,14 @@ function Quadra({ arena, voltar, acaoInicial }) {
 
             await carregarQuadras()
 
-            alert('Quadra, horários e preços cadastrados com sucesso!')
+            setAvisoExclusao('Quadra, horários e preços cadastrados com sucesso.')
 
         } catch (error) {
-            setErro(error.message)
+            setErro(progressoCadastro.current ? 'A quadra foi criada. ' + error.message : error.message)
         } finally {
+            envio.current = false
             setSalvando(false)
         }
-    }
-
-    function renderizarHorarios(quadraId) {
-        const dados = detalhesQuadras[quadraId]
-        const disponibilidades = dados?.disponibilidades || []
-
-        if (!dados) {
-            return <span className="informacao-quadra-vazia">Carregando...</span>
-        }
-
-        if (disponibilidades.length === 0) {
-            return <span className="informacao-quadra-vazia">Não configurado</span>
-        }
-
-        return (
-            <ul className="lista-informacoes-quadra">
-                {disponibilidades.map((item, index) => {
-                    const dia = item.Dia_semana ?? item.dia_semana
-                    const inicio = item.Hora_Inicio ?? item.hora_Inicio ?? item.horaInicio
-                    const fim = item.HoraFim ?? item.horaFim ?? item.hora_fim
-
-                    return (
-                        <li key={item.id ?? index}>
-                            <strong>{nomeDia(dia)}</strong>
-                            <span>
-                                {formatarHorario(inicio)} às {formatarHorario(fim)}
-                            </span>
-                        </li>
-                    )
-                })}
-            </ul>
-        )
-    }
-
-    function renderizarPrecos(quadraId) {
-        const dados = detalhesQuadras[quadraId]
-        const tarifas = dados?.tarifas || []
-
-        if (!dados) {
-            return <span className="informacao-quadra-vazia">Carregando...</span>
-        }
-
-        if (tarifas.length === 0) {
-            return <span className="informacao-quadra-vazia">Não configurado</span>
-        }
-
-        return (
-            <ul className="lista-informacoes-quadra">
-                {tarifas.map((tarifa, index) => {
-                    const dia =
-                        tarifa.diaSemana ??
-                        tarifa.dia_semana ??
-                        tarifa.Dia_semana
-
-                    const inicio =
-                        tarifa.Hora_Inicio ??
-                        tarifa.hora_Inicio ??
-                        tarifa.horaInicio
-
-                    const fim =
-                        tarifa.HoraFim ??
-                        tarifa.horaFim ??
-                        tarifa.hora_fim
-
-                    const valor =
-                        tarifa.Valor ??
-                        tarifa.valor
-
-                    return (
-                        <li key={tarifa.id ?? index}>
-                            <strong>{nomeDia(dia)}</strong>
-                            <span>
-                                {formatarHorario(inicio)} às {formatarHorario(fim)}
-                            </span>
-                            <span className="preco-informacao-quadra">
-                                {formatarPreco(valor)}
-                            </span>
-                        </li>
-                    )
-                })}
-            </ul>
-        )
     }
 
     const [interdicao, setInterdicao] = useState(null)
@@ -646,9 +517,26 @@ function Quadra({ arena, voltar, acaoInicial }) {
     async function salvarDadosQuadra(event, confirmar = false) {
         event.preventDefault()
         if (salvandoModalidade) return
-        const dados = { modalidade: modalidadeEdicao.trim() }
+        const dados = {}
+        const descricaoNova = descricaoEdicao.trim()
+        const modalidadeNova = modalidadeEdicao.trim()
+        if (descricaoNova !== quadraSelecionada.descricao) dados.descricao = descricaoNova
+        if (modalidadeNova !== (quadraSelecionada.modalidade ?? '')) dados.modalidade = modalidadeNova
+        if (taxaEdicao !== String(quadraSelecionada.percentualTaxaReserva ?? '')) {
+            const taxa = Number(taxaEdicao)
+            if (!taxaEdicao.trim() || !Number.isFinite(taxa) || taxa < 0 || taxa > 100) {
+                setResultadoModalidade({ erro: true, texto: 'Informe um percentual entre 0 e 100.' })
+                return
+            }
+            dados.percentualTaxaReserva = taxa
+        }
         if (statusEdicao && statusEdicao !== String(quadraSelecionada.status?.id ?? '')) {
             dados.status = { id: Number(statusEdicao) }
+        }
+        if (!Object.keys(dados).length) {
+            setEditando(false)
+            setSecaoInicial('')
+            return
         }
         setSalvandoModalidade(true)
         setResultadoModalidade(null)
@@ -656,7 +544,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
             const token = localStorage.getItem('token')
             const endpoint = `${url}/quadras/${quadraSelecionada.id}`
             const vaiInterditar = dados.status && statusQuadras.some(status =>
-                status.id === dados.status.id && status.descricao?.trim().toLowerCase() === 'interditada')
+                Number(status.id) === dados.status.id && status.descricao?.trim().toLowerCase() === 'interditada')
             if (vaiInterditar && !confirmar) {
                 const impacto = await fetch(`${endpoint}/impacto-interdicao`, { headers: { Authorization: `Bearer ${token}` } })
                 if (!impacto.ok) throw new Error('Não foi possível consultar as reservas afetadas.')
@@ -682,10 +570,13 @@ function Quadra({ arena, voltar, acaoInicial }) {
             }
             if (!resposta.ok) throw new Error('Não foi possível salvar os dados da quadra.')
             setInterdicao(null)
-            const atualizada = await resposta.json()
+            const respostaQuadra = await resposta.json()
+            const atualizada = { ...respostaQuadra, arena: quadraSelecionada.arena }
             setQuadras(anteriores => anteriores.map(q => q.id === atualizada.id ? atualizada : q))
             setQuadraSelecionada(atualizada)
             setResultadoModalidade({ texto: 'Dados da quadra salvos.' })
+            setEditando(false)
+            setSecaoInicial('')
         } catch (falha) {
             setResultadoModalidade({ texto: falha.message, erro: true })
         } finally {
@@ -693,28 +584,60 @@ function Quadra({ arena, voltar, acaoInicial }) {
         }
     }
 
-    if (quadraSelecionada && gerenciarBloqueios) {
-        return (
-            <BloqueioQuadra
-                quadra={quadraSelecionada}
-                voltar={() => {
-                    setGerenciarBloqueios(false)
-                    setQuadraSelecionada(null)
-                }}
-            />
-        )
-    }
-
     if (quadraSelecionada) {
-        return (
-            <Disponibilidade
-                quadra={quadraSelecionada}
-                voltar={() => setQuadraSelecionada(null)}
-                dadosQuadra={
-                    <>
-                    <form className="formulario-disponibilidade dados-disponibilidade" onSubmit={salvarDadosQuadra}>
-                        <h3>Dados da quadra</h3>
+        const taxa = quadraSelecionada.percentualTaxaReserva
+        const taxaArena = quadraSelecionada.arena.percentualTaxaReserva
+        return <div className="pagina-quadras gestao">
+            <header className="cabecalho-quadras">
+                <div className="identificacao-quadra">
+                    {quadraSelecionada.fotoUrl && <img className="gestao-foto" src={quadraSelecionada.fotoUrl} alt="" />}
+                    <div>
+                        <h1>{quadraSelecionada.descricao}</h1>
+                        <p>{quadraSelecionada.arena.nome} · {quadraSelecionada.modalidade || 'Modalidade não informada'}</p>
+                        <Status valor={quadraSelecionada.status?.descricao} />
+                    </div>
+                </div>
+                <div className="gestao-acoes">
+                    <Botao variante="secundario" disabled={salvandoModalidade || excluindoId != null} onClick={() => {
+                        setQuadraSelecionada(null); setSecaoInicial('')
+                    }}>‹ Voltar para quadras</Botao>
+                    {!editando && <Botao onClick={() => abrirDetalhes(quadraSelecionada, 'editar')}>Editar quadra</Botao>}
+                </div>
+            </header>
+
+            <nav className="quadra-atalhos" aria-label="Seções da quadra">
+                <a href="#horarios-quadra" onClick={evento => {
+                    evento.preventDefault(); horariosRef.current?.scrollIntoView()
+                }}>Horários e preços</a>
+                <a href="#bloqueios-quadra" onClick={evento => {
+                    evento.preventDefault(); bloqueiosRef.current?.scrollIntoView()
+                }}>Bloqueios e interdições</a>
+            </nav>
+            <section className="gestao-resumo">
+                <h2>Configurações</h2>
+                <p>Taxa de reserva · {taxa == null ? 'Herdada da arena' : 'Personalizada'}
+                    {(taxa ?? taxaArena) != null && ' · ' + (taxa ?? taxaArena) + '%'}</p>
+                <Botao variante="perigo" disabled={excluindoId != null || salvandoModalidade}
+                    onClick={() => setConfirmacao(quadraSelecionada)}>Excluir quadra</Botao>
+            </section>
+            <Aviso erro>{erro}</Aviso>
+            <Aviso erro={resultadoModalidade?.erro}>{resultadoModalidade?.texto}</Aviso>
+            {confirmacao && <Confirmacao titulo="Excluir quadra?" rotulo="Excluir quadra"
+                mensagem={confirmacao.descricao + ' será removida da lista. O histórico será preservado.'}
+                cancelar={() => setConfirmacao(null)} confirmar={async () => {
+                    const alvo = confirmacao
+                    setConfirmacao(null)
+                    if (await excluirQuadra(alvo)) setQuadraSelecionada(null)
+                }} />}
+            {editando && <div>
+                    <form className="quadra-edicao" onSubmit={salvarDadosQuadra}>
+                        <h2>Editar dados e configurações</h2>
                         <div className="campos-dados-disponibilidade">
+                            <label className="campo-disponibilidade">
+                                Nome ou descrição
+                                <input ref={descricaoRef} value={descricaoEdicao} required disabled={salvandoModalidade}
+                                    onChange={e => setDescricaoEdicao(e.target.value)} />
+                            </label>
                             <label className="campo-disponibilidade">
                                 Modalidade
                                 <input value={modalidadeEdicao} maxLength={80} disabled={salvandoModalidade}
@@ -722,7 +645,7 @@ function Quadra({ arena, voltar, acaoInicial }) {
                             </label>
                             <label className="campo-disponibilidade">
                                 Status da quadra
-                                <select value={statusEdicao} disabled={salvandoModalidade || !statusQuadras.length}
+                                <select ref={statusRef} value={statusEdicao} disabled={salvandoModalidade || !statusQuadras.length}
                                     onChange={e => setStatusEdicao(e.target.value)}>
                                     <option value="" disabled>Selecione o status</option>
                                     {statusQuadras.filter(status => ['ativa', 'inativa', 'interditada']
@@ -731,18 +654,24 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                     ))}
                                 </select>
                             </label>
+                            <label className="campo-disponibilidade">
+                                Taxa personalizada (%)
+                                <input type="number" min="0" max="100" step="0.01" value={taxaEdicao}
+                                    required={taxa != null} disabled={salvandoModalidade} onChange={e => setTaxaEdicao(e.target.value)} />
+                            </label>
                         </div>
-                        {resultadoModalidade && <p className="retorno-disponibilidade" role={resultadoModalidade.erro ? 'alert' : 'status'}>
-                            {resultadoModalidade.texto}
-                        </p>}
-                        <button className="disponibilidade-primario" type="submit" disabled={salvandoModalidade}>
-                            {salvandoModalidade ? 'Salvando…' : 'Salvar dados da quadra'}
-                        </button>
+                        <p className="gestao-contagem">{taxa == null
+                            ? 'Deixe a taxa em branco para manter a herança da arena.'
+                            : 'A API permite alterar o percentual personalizado. Restaurar a herança ainda não está disponível.'}</p>
+                        <div className="gestao-acoes">
+                            <Botao variante="secundario" disabled={salvandoModalidade} onClick={() => {
+                                setEditando(false); setSecaoInicial(''); setResultadoModalidade(null)
+                            }}>Cancelar edição</Botao>
+                            <Botao type="submit" disabled={salvandoModalidade}>{salvandoModalidade ? 'Salvando…' : 'Salvar quadra'}</Botao>
+                        </div>
                     </form>
-                    {interdicao && <div className="fundo-dialogo-reserva" role="presentation">
-                        <form className="dialogo-reserva" role="dialog" aria-modal="true" aria-label="Interditar quadra"
-                            onSubmit={event => salvarDadosQuadra(event, true)}>
-                            <h3>Interditar quadra?</h3>
+                    {interdicao && <Dialogo titulo="Interditar quadra?" cancelar={() => { if (!salvandoModalidade) setInterdicao(null) }}>
+                        <form onSubmit={event => salvarDadosQuadra(event, true)}>
                             <p>Reservas futuras afetadas: <strong>{interdicao.reservasAfetadas}</strong>.</p>
                             <p>As reservas afetadas serão canceladas, os clientes serão notificados e as taxas pagas serão encaminhadas para estorno.</p>
                             <label>Motivo da interdição
@@ -750,66 +679,82 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                     onChange={event => setMotivoInterdicao(event.target.value)} />
                             </label>
                             {resultadoModalidade?.erro && <p role="alert">{resultadoModalidade.texto}</p>}
-                            <div className="acoes-relatorios">
-                                <button type="button" disabled={salvandoModalidade} onClick={() => setInterdicao(null)}>Voltar</button>
-                                <button type="submit" disabled={salvandoModalidade || !motivoInterdicao.trim()}>
+                            <div className="gestao-acoes">
+                                <Botao variante="secundario" disabled={salvandoModalidade} onClick={() => setInterdicao(null)}>Voltar</Botao>
+                                <Botao variante="perigo" type="submit" disabled={salvandoModalidade || !motivoInterdicao.trim()}>
                                     {salvandoModalidade ? 'Interditando…' : 'Confirmar interdição'}
-                                </button>
+                                </Botao>
                             </div>
                         </form>
-                    </div>}
-                    </>
-                }
-            />
-        )
+                    </Dialogo>}
+            </div>}
+            <section id="horarios-quadra" ref={horariosRef} className="quadra-secao">
+                <h2>Horários e preços</h2>
+                <Disponibilidade quadra={quadraSelecionada} embutido />
+            </section>
+            <section id="bloqueios-quadra" ref={bloqueiosRef} className="quadra-secao">
+                <header className="quadra-secao-topo">
+                    <h2>Bloqueios e interdições</h2>
+                    <Botao variante="secundario" disabled={salvandoModalidade} onClick={() => {
+                        if (editando) statusRef.current?.focus()
+                        else abrirDetalhes(quadraSelecionada, 'status')
+                    }}>Editar status</Botao>
+                </header>
+                <BloqueioQuadra quadra={quadraSelecionada} embutido />
+            </section>
+        </div>
     }
 
     const normalizarNome = valor => (valor || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     const termo = normalizarNome(busca.trim())
-    const quadrasFiltradas = termo ? quadras.filter(quadra => normalizarNome(quadra.descricao).includes(termo)) : quadras
+    const arenaCadastro = arenas.find(item => String(item.id) === arenaCadastroId)
+    const modalidades = [...new Set(quadras.map(q => q.modalidade).filter(Boolean))].sort()
+    const filtradas = quadras.filter(q => normalizarNome(q.descricao).includes(termo) &&
+        (!filtroArena || String(q.arena.id) === filtroArena) &&
+        (!filtroModalidade || q.modalidade === filtroModalidade) &&
+        (!filtroStatus || String(q.status?.id) === filtroStatus))
+    const porPagina = 8
+    const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(filtradas.length / porPagina)))
 
-    return (
-        <div className="pagina-quadras">
-
-            <header className="cabecalho-quadras">
-                <div>
-                    <h1>Quadras</h1>
-                    <p>{[arena?.nome, !carregando && `${quadras.length} ${quadras.length === 1 ? 'quadra cadastrada' : 'quadras cadastradas'}`].filter(Boolean).join(' · ')}</p>
-                </div>
-                <div className="comandos-quadras">
-                    <button type="button" className="botao-voltar-quadras" onClick={voltar}>
-                        ‹ Minhas Arenas
-                    </button>
-                    <button type="button" aria-expanded={mostrarCadastro} onClick={() => {
-                        setErro('')
-                        setAvisoExclusao('')
-                        setMostrarCadastro(valor => !valor)
-                    }}>
-                        {mostrarCadastro ? 'Cancelar cadastro' : '+ Nova quadra'}
-                    </button>
-                </div>
-            </header>
-
-            {quadras.length > 0 && (
-                <label className="busca-quadras">
-                    <span>Buscar por nome</span>
-                    <input type="search" placeholder="Nome da quadra" value={busca}
-                        onChange={evento => setBusca(evento.target.value)} />
-                </label>
-            )}
-
-            {mostrarCadastro && (
+    return <div className="pagina-quadras gestao">
+        {sairCadastroParcial && <Confirmacao titulo="Voltar para a listagem?" rotulo="Conferir quadras" destrutivo={false}
+            mensagem="Confira o registro e os horários na listagem antes de repetir o cadastro. As etapas já gravadas permanecem registradas."
+            cancelar={() => setSairCadastroParcial(false)} confirmar={() => {
+                setSairCadastroParcial(false)
+                progressoCadastro.current = null
+                setCadastroParcial(false)
+                setCadastroIncerto(false)
+                setMostrarCadastro(false)
+                carregarQuadras()
+            }} />}
+        <header className="cabecalho-quadras">
+            <div><h1>{mostrarCadastro ? 'Cadastrar quadra' : 'Quadras'}</h1>
+                <p>Gerencie as quadras das suas arenas.</p></div>
+            <div className="gestao-acoes">
+                <Botao disabled={salvando || cadastroParcial || (!mostrarCadastro && (carregando || !arenas.length))} aria-expanded={mostrarCadastro} onClick={() => {
+                    setErro(''); setAvisoExclusao(''); setCadastroIncerto(false); setArenaCadastroId(filtroArena); setMostrarCadastro(!mostrarCadastro)
+                }}>{mostrarCadastro ? 'Cancelar cadastro' : '+ Cadastrar quadra'}</Botao>
+            </div>
+        </header>
+        {mostrarCadastro && !carregando && !arenas.length && <Aviso erro>{erro || 'Cadastre uma arena antes de cadastrar quadras.'}</Aviso>}
+        {mostrarCadastro && arenas.length > 0 ? (
                 <form
                     className="formulario-quadra"
                     onSubmit={cadastrarQuadra}
                 >
-                    <h3>Nova Quadra</h3>
-
+                    <fieldset className="quadra-form-secao quadra-form-dados" disabled={salvando || cadastroParcial}>
+                        <legend>Dados da quadra</legend>
+                        <Campo rotulo="Arena vinculada">
+                            <select value={arenaCadastroId} onChange={e => setArenaCadastroId(e.target.value)} required>
+                                <option value="">Selecione uma arena</option>
+                                {arenas.map(arena => <option key={arena.id} value={String(arena.id)}>{arena.nome}</option>)}
+                            </select>
+                        </Campo>
                     <div className="campo-quadra">
-                        <label>Nome ou descrição da quadra</label>
+                        <label htmlFor="descricao-nova-quadra">Nome ou descrição da quadra</label>
 
                         <input
-                            type="text"
+                            id="descricao-nova-quadra" type="text"
                             value={descricao}
                             onChange={e => setDescricao(e.target.value)}
                             placeholder="Ex.: Quadra Society 1"
@@ -824,55 +769,35 @@ function Quadra({ arena, voltar, acaoInicial }) {
                     </div>
 
                     <div className="campo-quadra">
-                        <label>Status da quadra</label>
+                        <label htmlFor="foto-nova-quadra">Foto da quadra</label>
 
-                        <select
-                            value={statusId}
-                            onChange={e => setStatusId(e.target.value)}
-                            required
-                        >
-                            <option value="">Selecione o status</option>
+                        <input
+                            id="foto-nova-quadra" type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={selecionarFoto}
+                        />
 
-                            {statusQuadras.map(status => (
-                                <option key={status.id} value={status.id}>
-                                    {status.descricao}
-                                </option>
-                            ))}
-                        </select>
+                        {previewFoto && (
+                            <div className="preview-foto-quadra">
+                                <img
+                                    src={previewFoto}
+                                    alt="Prévia da quadra"
+                                />
+
+                                <button
+                                    type="button"
+                                    onClick={removerFoto}
+                                >
+                                    Remover foto
+                                </button>
+                            </div>
+                        )}
                     </div>
 
-                    <div className="configuracao-taxa-quadra">
-                        <h3>Taxa de reserva</h3>
-
-                        <p>
-                            Taxa padrão da arena:{' '}
-                            <strong>
-                                {Number(arena?.percentualTaxaReserva || 0)
-                                    .toLocaleString('pt-BR')}%
-                            </strong>
-                        </p>
-
-                        <div className="campo-quadra">
-                            <label>Taxa personalizada desta quadra (%)</label>
-
-                            <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="0.01"
-                                value={taxaPersonalizada}
-                                onChange={e => setTaxaPersonalizada(e.target.value)}
-                                placeholder="Deixe vazio para usar a taxa da arena"
-                            />
-
-                            <small>
-                                Se não preencher, será utilizada a taxa padrão da arena.
-                            </small>
-                        </div>
-                    </div>
-
-                    <div className="configuracao-horarios-quadra">
-                        <h3>Preços e horários de funcionamento</h3>
+                    </fieldset>
+                    <fieldset className="quadra-form-secao quadra-form-horarios" disabled={salvando || cadastroParcial}>
+                    <legend>Horários e preços</legend>
+                        <div className="configuracao-horarios-quadra">
 
                         <p>
                             Selecione os dias de funcionamento e informe
@@ -900,11 +825,11 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                 {dia.ativo && (
                                     <div className="campos-dia-quadra">
                                         <div className="campo-quadra">
-                                            <label>Horário de abertura</label>
+                                            <label htmlFor={'horaInicio-' + dia.valor}>Horário de abertura</label>
 
                                             <input
                                                 type="time"
-                                                value={dia.horaInicio}
+                                                id={'horaInicio-' + dia.valor} value={dia.horaInicio}
                                                 onChange={e =>
                                                     atualizarDia(
                                                         index,
@@ -917,11 +842,11 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                         </div>
 
                                         <div className="campo-quadra">
-                                            <label>Horário de fechamento</label>
+                                            <label htmlFor={'horaFim-' + dia.valor}>Horário de fechamento</label>
 
                                             <input
                                                 type="time"
-                                                value={dia.horaFim}
+                                                id={'horaFim-' + dia.valor} value={dia.horaFim}
                                                 onChange={e =>
                                                     atualizarDia(
                                                         index,
@@ -934,13 +859,13 @@ function Quadra({ arena, voltar, acaoInicial }) {
                                         </div>
 
                                         <div className="campo-quadra">
-                                            <label>Preço do período (R$)</label>
+                                            <label htmlFor={'preco-' + dia.valor}>Preço do período (R$)</label>
 
                                             <input
                                                 type="number"
                                                 min="0.01"
                                                 step="0.01"
-                                                value={dia.preco}
+                                                id={'preco-' + dia.valor} value={dia.preco}
                                                 onChange={e =>
                                                     atualizarDia(
                                                         index,
@@ -958,166 +883,109 @@ function Quadra({ arena, voltar, acaoInicial }) {
                         ))}
                     </div>
 
+                    </fieldset>
+                    <fieldset className="quadra-form-secao quadra-form-config" disabled={salvando || cadastroParcial}>
+                    <legend>Configurações</legend>
                     <div className="campo-quadra">
-                        <label>Foto da quadra</label>
+                        <label htmlFor="status-nova-quadra">Status da quadra</label>
 
-                        <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            onChange={selecionarFoto}
-                        />
+                        <select
+                            id="status-nova-quadra" value={statusId}
+                            onChange={e => setStatusId(e.target.value)}
+                            required
+                        >
+                            <option value="">Selecione o status</option>
 
-                        {previewFoto && (
-                            <div className="preview-foto-quadra">
-                                <img
-                                    src={previewFoto}
-                                    alt="Prévia da quadra"
-                                />
-
-                                <button
-                                    type="button"
-                                    onClick={removerFoto}
-                                >
-                                    Remover foto
-                                </button>
-                            </div>
-                        )}
+                            {statusQuadras.map(status => (
+                                <option key={status.id} value={status.id}>
+                                    {status.descricao}
+                                </option>
+                            ))}
+                        </select>
                     </div>
 
-                    {erro && (
-                        <p className="erro-quadras">{erro}</p>
-                    )}
+                    <div className="configuracao-taxa-quadra">
+                        <h3>Taxa de reserva</h3>
 
-                    <button
-                        type="submit"
-                        disabled={salvando || !statusId}
-                    >
-                        {salvando
-                            ? 'Salvando quadra, horários e preços...'
-                            : 'Salvar Quadra'}
-                    </button>
-                </form>
-            )}
-
-            {erro && !mostrarCadastro && (
-                <p className="erro-quadras" role="alert">{erro}</p>
-            )}
-            {!!avisoExclusao && <p className="aviso-exclusao-quadra" role="status">{avisoExclusao}</p>}
-
-            {carregando ? (
-                <p>Carregando quadras...</p>
-            ) : quadras.length === 0 ? (
-                <div className="quadras-vazias">
-                    <h3>Nenhuma quadra cadastrada</h3>
-                    <p>Cadastre a primeira quadra desta arena.</p>
-                </div>
-            ) : quadrasFiltradas.length === 0 ? (
-                <p className="quadras-vazias" role="status">Nenhuma quadra encontrada para “{busca.trim()}”.</p>
-            ) : (
-                <>
-                    {(acaoInicial === 'horarios' || acaoInicial === 'bloqueios') && (
-                        <p className="aviso-acao-rapida">
-                            {acaoInicial === 'horarios'
-                                ? 'Selecione uma quadra para gerenciar os horários.'
-                                : 'Selecione uma quadra para bloquear horários.'}
+                        <p>
+                            Taxa padrão da arena:{' '}
+                            <strong>
+                                {arenaCadastro?.percentualTaxaReserva != null
+                                    ? arenaCadastro.percentualTaxaReserva + '%' : '—'}
+                            </strong>
                         </p>
-                    )}
 
-                    <div className="tabela-quadras-container">
-                        <table className="tabela-quadras">
-                            <thead>
-                                <tr>
-                                    <th>Quadra</th>
-                                    <th>Horários</th>
-                                    <th>Preços</th>
-                                    <th>Taxa de reserva</th>
-                                    <th>Status</th>
-                                    <th>Ações</th>
-                                </tr>
-                            </thead>
+                        <div className="campo-quadra">
+                            <label htmlFor="taxa-nova-quadra">Taxa personalizada desta quadra (%)</label>
 
-                            <tbody>
-                                {quadrasFiltradas.map(quadra => (
-                                    <tr key={quadra.id}>
-                                        <td className="celula-identificacao-quadra">
-                                            <div className="identificacao-quadra">
-                                                {quadra.fotoUrl && (
-                                                    <img src={quadra.fotoUrl} alt="" className="foto-tabela-quadra" />
-                                                )}
-                                                <div>
-                                                    <strong>{quadra.descricao}</strong>
-                                                    {quadra.modalidade && <div className="modalidade-tabela-quadra">{quadra.modalidade}</div>}
-                                                </div>
-                                            </div>
-                                        </td>
+                            <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                id="taxa-nova-quadra" value={taxaPersonalizada}
+                                onChange={e => setTaxaPersonalizada(e.target.value)}
+                                placeholder="Deixe vazio para usar a taxa da arena"
+                            />
 
-                                        <td data-rotulo="Horários">
-                                            {renderizarHorarios(quadra.id)}
-                                        </td>
-
-                                        <td data-rotulo="Preços">
-                                            {renderizarPrecos(quadra.id)}
-                                        </td>
-
-                                        <td data-rotulo="Taxa de reserva">
-                                            {quadra.percentualTaxaReserva != null
-                                                ? `${quadra.percentualTaxaReserva}% (personalizada)`
-                                                : `${arena?.percentualTaxaReserva ?? 0}% (arena)`}
-                                        </td>
-
-                                        <td data-rotulo="Status">
-                                            <span className={`status-quadra ${quadra.status?.descricao?.toLowerCase() === 'ativa' ? 'status-quadra-ativa' : ''}`}>
-                                                {quadra.status?.descricao || 'Não informado'}
-                                            </span>
-                                        </td>
-
-                                        <td className="celula-acoes-quadra">
-                                            <div className="acoes-tabela-quadra">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setQuadraSelecionada(quadra)
-                                                        setGerenciarBloqueios(false)
-                                                        setModalidadeEdicao(quadra.modalidade || '')
-                                                        setStatusEdicao(String(quadra.status?.id ?? ''))
-                                                        setResultadoModalidade(null)
-                                                    }}
-                                                >
-                                                    Gerenciar quadra
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setQuadraSelecionada(quadra)
-                                                        setGerenciarBloqueios(true)
-                                                    }}
-                                                >
-                                                    Gerenciar bloqueios
-                                                </button>
-
-
-                                                <button
-                                                    type="button"
-                                                    className="botao-excluir-quadra"
-                                                    disabled={excluindoId != null}
-                                                    onClick={() => excluirQuadra(quadra)}
-                                                >
-                                                    {excluindoId === quadra.id ? 'Excluindo…' : 'Excluir quadra'}
-                                                </button>
-
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                            <small>
+                                Se não preencher, será utilizada a taxa padrão da arena.
+                            </small>
+                        </div>
                     </div>
-                </>
-            )}
 
-        </div>
-    )
+                    </fieldset>
+                    <Aviso erro>{erro}</Aviso>
+                    <div className="gestao-acoes">
+                        {(cadastroIncerto || cadastroParcial) && <Botao variante="secundario" disabled={salvando}
+                            onClick={() => setSairCadastroParcial(true)}>Conferir listagem</Botao>}
+                        <Botao type="submit" disabled={salvando || cadastroIncerto || !statusId || !arenaCadastroId}>
+                            {salvando ? 'Salvando…' : cadastroParcial ? 'Concluir cadastro' : 'Cadastrar quadra'}
+                        </Botao>
+                    </div>
+                </form>
+        ) : <>
+            <Aviso erro>{erro}</Aviso><Aviso>{avisoExclusao}</Aviso>
+            {erro && !carregando && <Botao variante="secundario" onClick={() => { carregarQuadras(); carregarStatus() }}>Tentar novamente</Botao>}
+            <div className="gestao-filtros">
+                <Campo rotulo="Pesquisar quadra"><input type="search" value={busca} placeholder="Nome ou descrição"
+                    onChange={e => { setBusca(e.target.value); setPagina(1) }} /></Campo>
+                <Campo rotulo="Arena"><select value={filtroArena} onChange={e => { setFiltroArena(e.target.value); setPagina(1) }}><option value="">Todas as arenas</option>{arenas.map(item => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}</select></Campo>
+                <Campo rotulo="Modalidade"><select value={filtroModalidade} onChange={e => { setFiltroModalidade(e.target.value); setPagina(1) }}>
+                    <option value="">Todas</option>{modalidades.map(item => <option key={item}>{item}</option>)}
+                </select></Campo>
+                <Campo rotulo="Status"><select value={filtroStatus} onChange={e => { setFiltroStatus(e.target.value); setPagina(1) }}>
+                    <option value="">Todos</option>{statusQuadras.map(item => <option key={item.id} value={item.id}>{item.descricao}</option>)}
+                </select></Campo>
+            </div>
+            {!carregando && <p className="gestao-contagem" role="status">{filtradas.length} {filtradas.length === 1 ? 'quadra' : 'quadras'}</p>}
+            <Estados carregando={carregando} vazio={!filtradas.length && (erro ? 'Não foi possível carregar a listagem.' : 'Nenhuma quadra encontrada.')}>
+                <div className="tabela-quadras-container">
+                    <table className="tabela-quadras">
+                        <thead><tr><th>Quadra</th><th>Arena</th><th>Modalidade</th><th>Status</th><th>Ações</th></tr></thead>
+                        <tbody>{filtradas.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina).map(quadra => <tr key={quadra.id}>
+                            <td data-rotulo="Quadra"><div className="identificacao-quadra">
+                                {quadra.fotoUrl ? <img className="gestao-foto" src={quadra.fotoUrl} alt="" loading="lazy" /> :
+                                    <span className="gestao-foto" aria-hidden="true">▦</span>}
+                                <strong>{quadra.descricao}</strong>
+                            </div></td>
+                            <td data-rotulo="Arena">{quadra.arena.nome}</td>
+                            <td data-rotulo="Modalidade">{quadra.modalidade || 'Não informada'}</td>
+                            <td data-rotulo="Status"><Status valor={quadra.status?.descricao} /></td>
+                            <td data-rotulo="Ações"><div className="quadra-acoes-lista">
+                                <Botao variante="secundario" onClick={() => abrirDetalhes(quadra, acaoInicial === 'horarios' ||
+                                    acaoInicial === 'bloqueios' ? acaoInicial : '')}>Visualizar</Botao>
+                                <Botao variante="secundario" onClick={() => abrirDetalhes(quadra, 'editar')}>Editar</Botao>
+                                <button type="button" className="quadra-link" onClick={() => abrirDetalhes(quadra, 'horarios')}>Horários</button>
+                                <button type="button" className="quadra-link" onClick={() => abrirDetalhes(quadra, 'bloqueios')}>Bloqueios</button>
+                            </div></td>
+                        </tr>)}</tbody>
+                    </table>
+                </div>
+                <Paginacao pagina={paginaAtual} total={filtradas.length} porPagina={porPagina} navegar={setPagina} />
+            </Estados>
+        </>}
+    </div>
 }
 
 export default Quadra

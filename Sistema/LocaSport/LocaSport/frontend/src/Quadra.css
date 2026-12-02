@@ -186,12 +186,12 @@
     font-size: 14px;
 }
 
-.pagina-quadras button:not(.botao-voltar-quadras):not(.acoes-tabela-quadra button) {
+.pagina-quadras button:not(.gestao-botao):not(.botao-voltar-quadras):not(.acoes-tabela-quadra button) {
     font-family: inherit;
 }
 
-.pagina-quadras .cabecalho-quadras button:not(.botao-voltar-quadras) {
-    background: #16a36a;
+.pagina-quadras .cabecalho-quadras button:not(.gestao-botao):not(.botao-voltar-quadras) {
+    background: #047857;
     color: white;
     border: none;
     border-radius: 9px;
@@ -201,7 +201,7 @@
     cursor: pointer;
 }
 
-.pagina-quadras .cabecalho-quadras button:not(.botao-voltar-quadras):hover {
+.pagina-quadras .cabecalho-quadras button:not(.gestao-botao):not(.botao-voltar-quadras):hover {
     background: #128557;
 }
 
@@ -392,11 +392,11 @@
     color: #15803d;
 }
 
-.tabela-quadras th:nth-child(1) { width: 23%; }
-.tabela-quadras th:nth-child(2) { width: 19%; }
-.tabela-quadras th:nth-child(3) { width: 19%; }
+.tabela-quadras th:nth-child(1) { width: 27%; }
+.tabela-quadras th:nth-child(2) { width: 17%; }
+.tabela-quadras th:nth-child(3) { width: 14%; }
 .tabela-quadras th:nth-child(4) { width: 12%; }
-.tabela-quadras th:nth-child(5) { width: 11%; }
+.tabela-quadras th:nth-child(5) { width: 30%; }
 
 .acoes-tabela-quadra button {
     min-height: 36px;
@@ -425,7 +425,7 @@
     padding: 10px 14px;
 }
 
-@container (max-width: 850px) {
+@container (max-width: 690px) {
     .tabela-quadras,
     .tabela-quadras tbody {
         display: block;
@@ -469,4 +469,175 @@
     .celula-acoes-quadra {
         grid-column: 1 / -1;
     }
+}
+
+.pagina-quadras .gestao-acoes {
+  margin-block: 10px;
+}
+.pagina-quadras .tabela-quadras td {
+  overflow-wrap: anywhere;
+}
+.pagina-quadras .gestao-foto {
+  width: 62px;
+  height: 48px;
+}
+.pagina-quadras .configuracao-horarios-quadra {
+  margin-block: 0;
+}
+.pagina-quadras .formulario-quadra input:not([type="checkbox"]) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.pagina-quadras {
+  max-width: none;
+  padding: 0;
+}
+.pagina-quadras .cabecalho-quadras {
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.pagina-quadras .cabecalho-quadras .identificacao-quadra {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pagina-quadras .cabecalho-quadras .gestao-foto {
+  width: 78px;
+  height: 58px;
+}
+.pagina-quadras .tabela-quadras th,
+.pagina-quadras .tabela-quadras td {
+  padding: 8px 10px;
+}
+.quadra-acoes-lista,
+.quadra-atalhos,
+.quadra-secao-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.quadra-acoes-lista .gestao-botao,
+.quadra-acoes-lista .quadra-link {
+  min-height: 34px;
+  font-size: .84rem;
+  padding: 5px 8px;
+}
+.quadra-link {
+  border: 0;
+  background: transparent;
+  color: var(--ls-acao);
+  cursor: pointer;
+  font-weight: 650;
+  text-decoration: underline;
+}
+.quadra-atalhos a {
+  color: var(--ls-acao);
+  font-weight: 650;
+  padding: 5px 0;
+  margin-right: 12px;
+}
+.quadra-secao {
+  margin-top: 18px;
+  scroll-margin-top: 16px;
+}
+.quadra-secao .pagina-disponibilidade {
+  max-width: none;
+}
+.quadra-secao h2,
+.quadra-edicao h2 {
+  margin: 0 0 9px;
+  font-size: 1.15rem;
+}
+.quadra-secao-topo {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.quadra-secao-topo h2 {
+  margin: 0;
+}
+.formulario-quadra {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  align-items: start;
+}
+.pagina-quadras .quadra-form-secao,
+.quadra-edicao {
+  background: #fff;
+  border: 1px solid var(--ls-borda);
+  border-radius: 10px;
+  padding: 12px 15px;
+}
+.quadra-form-secao legend {
+  color: var(--ls-petroleo);
+  font-weight: 750;
+  padding: 0 5px;
+}
+.quadra-form-horarios {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.pagina-quadras .configuracao-horarios-quadra,
+.pagina-quadras .configuracao-taxa-quadra {
+  border: 0;
+  padding: 0;
+  margin: 12px 0 0;
+}
+.pagina-quadras .dia-configuracao-quadra {
+  padding: 8px 10px;
+  margin-top: 7px;
+}
+.formulario-quadra > .gestao-acoes,
+.formulario-quadra > .gestao-aviso {
+  grid-column: 1 / -1;
+}
+.formulario-quadra > .gestao-acoes {
+  justify-content: flex-end;
+}
+.quadra-edicao .campo-disponibilidade,
+.quadra-form-secao .campo-quadra,
+.quadra-form-secao .gestao-campo {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  margin-bottom: 8px;
+  font-size: .875rem;
+  color: #334155;
+  font-weight: 650;
+}
+.quadra-edicao :is(input, select),
+.quadra-form-secao :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 8px;
+  border: 1px solid var(--ls-borda);
+  border-radius: 8px;
+  color: var(--ls-texto);
+  background: #fff;
+  font: inherit;
+  font-weight: 400;
+}
+.quadra-form-secao .preview-foto-quadra img {
+  display: block;
+  max-width: 100%;
+  max-height: 170px;
+  border-radius: 8px;
+}
+@media (max-width: 950px) {
+  .formulario-quadra {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quadra-form-horarios {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+@media (max-width: 550px) {
+  .quadra-edicao .campos-dados-disponibilidade {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

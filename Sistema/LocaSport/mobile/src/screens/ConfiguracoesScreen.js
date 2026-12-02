@@ -3,7 +3,7 @@ import { usePreventRemove } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { alterarMinhaSenha, atualizarMinhaConta, atualizarUsuarioSalvo, buscarMinhaConta, emailValido } from '../auth';
-import { alteracoesPessoais, dadosPessoais, formatarTelefone, requisitosSenha, telefoneValido } from '../dadosConta';
+import { alteracoesPessoais, dadosPessoais, formatarTelefone, requisitosSenha, senhaDentroDoLimite, telefoneValido } from '../dadosConta';
 import { cores } from '../tema';
 import { CabecalhoInterno } from './Cliente';
 import { styles } from './ConfiguracoesScreen.styles';
@@ -74,7 +74,8 @@ export default function ConfiguracoesScreen({ usuario, abaInicial, onVoltar, onU
   const dadosValidos = nomeValido && emailCorreto && telefoneCorreto;
   const requisitos = requisitosSenha(senhas.novaSenha);
   const senhaAlterada = Object.values(senhas).some(Boolean);
-  const senhaValida = senhas.senhaAtual.trim() && requisitos.every(([, valido]) => valido) &&
+  const senhaNoLimite = senhaDentroDoLimite(senhas.novaSenha);
+  const senhaValida = senhas.senhaAtual.trim() && senhaNoLimite && requisitos.every(([, valido]) => valido) &&
     senhas.novaSenha === senhas.confirmarSenha && senhas.senhaAtual !== senhas.novaSenha;
 
   function confirmarDescarte(acao, mensagem) {
@@ -221,6 +222,7 @@ export default function ConfiguracoesScreen({ usuario, abaInicial, onVoltar, onU
             <Text style={[styles.requisitoTexto, valido && styles.requisitoAtendido]}>{titulo}</Text>
           </View>)}
         </View>
+        {!senhaNoLimite && <Text style={styles.erroCampo}>A nova senha é longa demais.</Text>}
         {!!senhas.confirmarSenha && senhas.novaSenha !== senhas.confirmarSenha &&
           <Text style={styles.erroCampo}>A confirmação deve ser igual à nova senha.</Text>}
         {!!senhas.senhaAtual && senhas.senhaAtual === senhas.novaSenha &&

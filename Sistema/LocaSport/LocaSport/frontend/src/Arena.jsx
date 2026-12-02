@@ -1,6 +1,8 @@
+import { consultarQuadrasArena } from './quadrasArena'
+import { Aviso, Botao, Campo, Estados, Paginacao, Status } from './GestaoUI'
 import { consultarCep } from './viaCep'
 
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useMemo, useState, useEffect, useRef } from 'react'
 import {
     MapContainer,
     TileLayer,
@@ -10,7 +12,6 @@ import L from 'leaflet'
 
 import 'leaflet/dist/leaflet.css'
 import './Arena.css'
-import Quadra from './Quadra'
 
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
@@ -24,11 +25,21 @@ const iconeMarcador = L.icon({
     shadowSize: [41, 41]
 })
 
-function Arena({ acaoInicial }) {
-    const [tela, setTela] = useState('lista')
+const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+
+function Arena({ abrirQuadras, cadastroInicial = false }) {
+    const [tela, setTela] = useState(cadastroInicial ? 'cadastro' : 'lista')
+    const [busca, setBusca] = useState('')
+    const [localFiltro, setLocalFiltro] = useState('')
+    const [statusFiltro, setStatusFiltro] = useState('')
+    const [pagina, setPagina] = useState(1)
+    const [sucesso, setSucesso] = useState('')
+    const [salvando, setSalvando] = useState(false)
+    const envio = useRef(false)
     const [arenaSelecionada, setArenaSelecionada] = useState(null)
 
     const [arenas, setArenas] = useState([])
+    const [contagemQuadras, setContagemQuadras] = useState({})
     const [statusDisponiveis, setStatusDisponiveis] = useState([])
 
     const [nome, setNome] = useState('')
@@ -57,13 +68,10 @@ function Arena({ acaoInicial }) {
     const [erroLocalizacao, setErroLocalizacao] = useState('')
 
     const [erro, setErro] = useState('')
-    const [erroQuadras, setErroQuadras] = useState('')
     const [carregando, setCarregando] = useState(true)
-    const [carregandoQuadras, setCarregandoQuadras] = useState(false)
 
     const ultimaBuscaRef = useRef(0)
 
-    const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
     // FORMATAR CEP
 
@@ -104,8 +112,8 @@ function Arena({ acaoInicial }) {
     // BUSCAR CEP NO VIACEP
 
     async function buscarCep() {
+        if (buscandoCep || localizandoEndereco) return
         setErroCep('')
-        setCepConsultado(false)
 
         const cepLimpo = cep.replace(/\D/g, '')
 
@@ -189,7 +197,7 @@ function Arena({ acaoInicial }) {
 
     // CARREGAR ARENAS
 
-    async function carregarArenas(abrirQuadras = false) {
+    const carregarArenas = useCallback(async () => {
         try {
             setCarregando(true)
             const token = localStorage.getItem('token')
@@ -207,24 +215,17 @@ function Arena({ acaoInicial }) {
             const dados = await resposta.json()
             setArenas(dados)
 
-            if (abrirQuadras && dados.length > 0) {
-                setArenaSelecionada(dados[0])
-                setTela('quadras')
-                await carregarQuadras(dados[0].id)
-            } else if (abrirQuadras && dados.length === 0) {
-                setTela('lista')
-            }
 
         } catch (erro) {
             setErro(erro.message)
         } finally {
             setCarregando(false)
         }
-    }
+    }, [])
 
     // CARREGAR STATUS
 
-    async function carregarStatus() {
+    const carregarStatus = useCallback(async () => {
         try {
             const token = localStorage.getItem('token')
 
@@ -244,52 +245,25 @@ function Arena({ acaoInicial }) {
         } catch (erro) {
             setErro(erro.message)
         }
-    }
-
-    // CARREGAR QUADRAS
-
-    async function carregarQuadras(arenaId) {
-        setCarregandoQuadras(true)
-        setErroQuadras('')
-
-        try {
-            const token = localStorage.getItem('token')
-
-            const resposta = await fetch(
-                `${url}/quadras/arena/${arenaId}`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
-            )
-
-            if (!resposta.ok) {
-                throw new Error('Não foi possível carregar as quadras desta arena.')
-            }
-
-            await resposta.json()
-
-        } catch (erro) {
-            setErroQuadras(erro.message)
-        } finally {
-            setCarregandoQuadras(false)
-        }
-    }
+    }, [])
 
     // CARREGAMENTO INICIAL
 
     useEffect(() => {
-        setTela('lista')
-        setArenaSelecionada(null)
-
-        carregarArenas(acaoInicial === 'quadras')
-        carregarStatus()
-    }, [acaoInicial])
+        let ativo = true
+        Promise.resolve().then(() => {
+            if (ativo) {
+                carregarArenas()
+                carregarStatus()
+            }
+        })
+        return () => { ativo = false }
+    }, [carregarArenas, carregarStatus])
 
     // LOCALIZAR ENDEREÇO NO OPENSTREETMAP
 
     async function localizarEndereco() {
+        if (localizandoEndereco || buscandoCep) return
         setErroLocalizacao('')
 
         if (!cepConsultado) {
@@ -352,8 +326,9 @@ function Arena({ acaoInicial }) {
             const novaLongitude = Number(resultado.lon)
 
             if (
-                !Number.isFinite(novaLatitude) ||
-                !Number.isFinite(novaLongitude)
+                resultado.lat == null || resultado.lon == null || resultado.lat === '' || resultado.lon === '' ||
+                !Number.isFinite(novaLatitude) || Math.abs(novaLatitude) > 90 ||
+                !Number.isFinite(novaLongitude) || Math.abs(novaLongitude) > 180
             ) {
                 throw new Error('O serviço retornou coordenadas inválidas.')
             }
@@ -383,6 +358,7 @@ function Arena({ acaoInicial }) {
 
     async function cadastrarArena(e) {
         e.preventDefault()
+        if (envio.current || buscandoCep || localizandoEndereco) return
         setErro('')
 
         if (!cepConsultado) {
@@ -400,6 +376,8 @@ function Arena({ acaoInicial }) {
             return
         }
 
+        envio.current = true
+        setSalvando(true)
         try {
             const token = localStorage.getItem('token')
 
@@ -430,8 +408,6 @@ function Arena({ acaoInicial }) {
                 throw new Error('Não foi possível cadastrar a arena.')
             }
 
-            await resposta.json()
-
             setNome('')
             setCnpj('')
             setCep('')
@@ -452,10 +428,14 @@ function Arena({ acaoInicial }) {
             await carregarArenas()
 
             setTela('lista')
-            alert('Arena cadastrada com sucesso!')
+
+            setSucesso('Arena cadastrada com sucesso.')
 
         } catch (erro) {
             setErro(erro.message)
+        } finally {
+            envio.current = false
+            setSalvando(false)
         }
     }
 
@@ -463,96 +443,83 @@ function Arena({ acaoInicial }) {
 
     function visualizarArena(arena) {
         setArenaSelecionada(arena)
-        setTela('quadras')
-        carregarQuadras(arena.id)
+        setTela('detalhes')
     }
 
-    return (
-        <div className="pagina-arena">
+    const normalizar = valor => (valor || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    const filtradas = useMemo(() => arenas.filter(arena => normalizar(arena.nome).includes(normalizar(busca.trim())) &&
+        normalizar(arena.endereco).includes(normalizar(localFiltro.trim())) &&
+        (!statusFiltro || String(arena.status?.id) === statusFiltro)), [arenas, busca, localFiltro, statusFiltro])
+    const porPagina = 8
+    const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(filtradas.length / porPagina)))
 
-            {/* TELA 1: LISTA DE ARENAS */}
+    const paginaVisivel = useMemo(() => filtradas.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina),
+        [filtradas, paginaAtual, porPagina])
 
-            {tela === 'lista' && (
-                <>
-                    <div className="cabecalho-arena">
-                        <div>
-                            <h1>Minhas Arenas</h1>
-                            <p>Gerencie suas arenas esportivas.</p>
-                        </div>
+    useEffect(() => {
+        if (tela !== 'lista' || !paginaVisivel.length) return
+        const consulta = new AbortController()
+        const token = localStorage.getItem('token')
+        Promise.allSettled(paginaVisivel.map(async arena => {
+            const quadras = await consultarQuadrasArena(url, arena.id, token, consulta.signal)
+            return [arena.id, quadras.length]
+        })).then(resultados => {
+            if (!consulta.signal.aborted) {
+                setContagemQuadras(Object.fromEntries(resultados
+                    .filter(resultado => resultado.status === 'fulfilled').map(resultado => resultado.value)))
+            }
+        })
+        return () => consulta.abort()
+    }, [tela, paginaVisivel])
 
-                        <button onClick={() => {
-                            setErro('')
-                            setTela('cadastro')
-                        }}>
-                            + Cadastrar nova arena
-                        </button>
-                    </div>
-
-                    {erro && <p className="erro-arena">{erro}</p>}
-
-                    {carregando ? (
-                        <p>Carregando arenas...</p>
-                    ) : arenas.length === 0 ? (
-                        <div className="arena-vazia">
-                            <h3>Nenhuma arena cadastrada</h3>
-                            <p>Comece cadastrando sua primeira arena.</p>
-
-                            <button onClick={() => setTela('cadastro')}>
-                                Cadastrar arena
-                            </button>
-                        </div>
-                    ) : (
-                        <div className="lista-arenas">
-                            {arenas.map((arena) => (
-                                <div className="card-arena" key={arena.id}>
-                                    <h3>{arena.nome}</h3>
-
-                                    <p>{arena.endereco}</p>
-                                    <p>Telefone: {arena.telefone}</p>
-
-                                    <p>
-                                        Taxa de reserva:{' '}
-                                        {Number(arena.percentualTaxaReserva).toFixed(2)}%
-                                    </p>
-
-                                    <span className="status-arena">
-                                        {arena.status?.descricao}
-                                    </span>
-
-                                    <button onClick={() => visualizarArena(arena)}>
-                                        Visualizar
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </>
-            )}
-
-            {/* TELA 2: CADASTRO DE ARENA */}
-
-            {tela === 'cadastro' && (
-                <>
-                    <div className="cabecalho-arena">
-                        <div>
-                            <h1>Cadastrar Arena</h1>
-                            <p>Cadastre uma nova arena esportiva.</p>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setErro('')
-                                setTela('lista')
-                            }}
-                        >
-                            Voltar
-                        </button>
-                    </div>
-
-                    {erro && <p className="erro-arena">{erro}</p>}
-
-                    <form onSubmit={cadastrarArena}>
+    return <div className="pagina-arena gestao">
+        {tela === 'lista' && <>
+            <header className="cabecalho-arena">
+                <div><h1>Minhas arenas</h1><p>Consulte suas unidades e gerencie as quadras vinculadas.</p></div>
+                <Botao onClick={() => { setErro(''); setSucesso(''); setTela('cadastro') }}>+ Cadastrar arena</Botao>
+            </header>
+            <Aviso erro>{erro}</Aviso><Aviso>{sucesso}</Aviso>
+            {erro && !carregando && <Botao variante="secundario" onClick={() => { setErro(''); carregarArenas(); carregarStatus() }}>Tentar novamente</Botao>}
+            <p id="edicao-arena-indisponivel" className="gestao-contagem">A edição de arenas existentes ainda está indisponível na API.</p>
+            <div className="gestao-filtros">
+                <Campo rotulo="Pesquisar arena"><input type="search" value={busca} placeholder="Nome da arena"
+                    onChange={e => { setBusca(e.target.value); setPagina(1) }} /></Campo>
+                <Campo rotulo="Localização"><input type="search" value={localFiltro} placeholder="Cidade, bairro ou endereço"
+                    onChange={e => { setLocalFiltro(e.target.value); setPagina(1) }} /></Campo>
+                <Campo rotulo="Status"><select value={statusFiltro} onChange={e => { setStatusFiltro(e.target.value); setPagina(1) }}>
+                    <option value="">Todos</option>{statusDisponiveis.map(status => <option key={status.id} value={status.id}>{status.descricao}</option>)}
+                </select></Campo>
+            </div>
+            {!carregando && <p className="gestao-contagem" role="status">{filtradas.length} {filtradas.length === 1 ? 'arena' : 'arenas'}</p>}
+            <Estados carregando={carregando} vazio={!filtradas.length && (erro ? 'Não foi possível carregar as arenas.' : 'Nenhuma arena encontrada.')}>
+                <div className="lista-arenas">
+                    {paginaVisivel.map(arena => (
+                        <article className="card-arena" key={arena.id}>
+                            <h3>{arena.nome}</h3>
+                            <p>{arena.endereco}</p>
+                            <Status valor={arena.status?.descricao} />
+                            {contagemQuadras[arena.id] != null && <p>{contagemQuadras[arena.id]} {contagemQuadras[arena.id] === 1 ? 'quadra' : 'quadras'}</p>}
+                            <div className="gestao-acoes">
+                                <Botao variante="secundario" onClick={() => visualizarArena(arena)}>Visualizar</Botao>
+                                <EditarArena />
+                                <Botao onClick={() => abrirQuadras(arena.id)}>Ver quadras</Botao>
+                            </div>
+                        </article>
+                    ))}
+                </div>
+                <Paginacao pagina={paginaAtual} total={filtradas.length} porPagina={porPagina} navegar={setPagina} />
+            </Estados>
+        </>}
+        {tela === 'cadastro' && <>
+            <header className="cabecalho-arena">
+                <div><h1>Cadastrar arena</h1><p>Registre os dados e confirme a localização da unidade.</p></div>
+                <Botao variante="secundario" disabled={salvando || buscandoCep || localizandoEndereco} onClick={() => {
+                    setErro(''); setTela('lista')
+                }}>‹ Voltar para arenas</Botao>
+            </header>
+                    <form className="formulario-arena" onSubmit={cadastrarArena}>
+                        <fieldset className="gestao-form-grade arena-cadastro-dados" disabled={salvando}>
+                            <legend>Dados cadastrais</legend>
                         <label htmlFor="nome-arena">Nome da arena</label>
                         <input
                             id="nome-arena"
@@ -571,6 +538,27 @@ function Arena({ acaoInicial }) {
                             placeholder="Digite o CNPJ"
                         />
 
+                        <label htmlFor="telefone-arena">Telefone</label>
+                        <input
+                            id="telefone-arena"
+                            value={telefone}
+                            onChange={(e) => setTelefone(e.target.value)}
+                            placeholder="Telefone de contato"
+                        />
+
+                        <label htmlFor="descricao-arena" className="campo-descricao-label">
+                            Descrição
+                        </label>
+                        <textarea
+                            id="descricao-arena"
+                            value={descricao}
+                            onChange={(e) => setDescricao(e.target.value)}
+                            placeholder="Conte um pouco sobre sua arena"
+                        />
+
+                        </fieldset>
+                        <fieldset className="gestao-form-grade arena-cadastro-local" disabled={salvando || buscandoCep || localizandoEndereco}>
+                            <legend>Endereço e localização</legend>
                         <label htmlFor="cep-arena" className="campo-cep-label">
                             CEP
                         </label>
@@ -597,7 +585,7 @@ function Arena({ acaoInicial }) {
                         </div>
 
                         {erroCep && (
-                            <p className="erro-cep">{erroCep}</p>
+                            <p className="erro-cep" role="alert">{erroCep}</p>
                         )}
 
                         {cepConsultado && (
@@ -693,7 +681,7 @@ function Arena({ acaoInicial }) {
                                 </div>
 
                                 {erroLocalizacao && (
-                                    <p className="erro-localizacao">
+                                    <p className="erro-localizacao" role="alert">
                                         {erroLocalizacao}
                                     </p>
                                 )}
@@ -720,7 +708,7 @@ function Arena({ acaoInicial }) {
                                             <Marker
                                                 position={[latitude, longitude]}
                                                 icon={iconeMarcador}
-                                                draggable
+                                                draggable={!localizandoEndereco}
                                                 eventHandlers={{
                                                     dragend: atualizarPosicaoMarcador
                                                 }}
@@ -740,24 +728,9 @@ function Arena({ acaoInicial }) {
                             </>
                         )}
 
-                        <label htmlFor="telefone-arena">Telefone</label>
-                        <input
-                            id="telefone-arena"
-                            value={telefone}
-                            onChange={(e) => setTelefone(e.target.value)}
-                            placeholder="Telefone de contato"
-                        />
-
-                        <label htmlFor="descricao-arena" className="campo-descricao-label">
-                            Descrição
-                        </label>
-                        <textarea
-                            id="descricao-arena"
-                            value={descricao}
-                            onChange={(e) => setDescricao(e.target.value)}
-                            placeholder="Conte um pouco sobre sua arena"
-                        />
-
+                        </fieldset>
+                        <fieldset className="gestao-form-grade arena-cadastro-config" disabled={salvando}>
+                            <legend>Configurações</legend>
                         <label htmlFor="taxa-arena">Taxa de reserva (%)</label>
                         <input
                             id="taxa-arena"
@@ -785,36 +758,59 @@ function Arena({ acaoInicial }) {
                             ))}
                         </select>
 
-                        <button type="submit">
-                            Cadastrar Arena
-                        </button>
+                        </fieldset>
+                        <Aviso erro>{erro}</Aviso>
+                        <Botao type="submit" disabled={salvando || buscandoCep || localizandoEndereco}>
+                            {salvando ? 'Salvando…' : 'Cadastrar arena'}
+                        </Botao>
                     </form>
-                </>
-            )}
+        </>}
+        {tela === 'detalhes' && arenaSelecionada && <>
+            <header className="cabecalho-arena">
+                <div>
+                    <h1>{arenaSelecionada.nome}</h1>
+                    <Status valor={arenaSelecionada.status?.descricao} />
+                </div>
+                <div className="gestao-acoes">
+                    <Botao variante="secundario" onClick={() => setTela('lista')}>‹ Minhas arenas</Botao>
+                    <EditarArena />
+                    <Botao onClick={() => abrirQuadras(arenaSelecionada.id)}>Ver quadras</Botao>
+                </div>
+            </header>
+            <p id="edicao-arena-indisponivel" className="gestao-contagem">A edição de arenas existentes ainda está indisponível na API.</p>
+            <div className="arena-detalhes">
+                <section className="gestao-resumo">
+                    <h2>Dados cadastrais</h2>
+                    <dl>
+                        <dt>CNPJ</dt><dd>{arenaSelecionada.cnpj || 'Não informado'}</dd>
+                        <dt>Telefone</dt><dd>{arenaSelecionada.telefone || 'Não informado'}</dd>
+                        <dt>Descrição</dt><dd>{arenaSelecionada.descricao || 'Não informada'}</dd>
+                    </dl>
+                </section>
+                <section className="gestao-resumo">
+                    <h2>Configurações e taxa de reserva</h2>
+                    <p>{arenaSelecionada.percentualTaxaReserva == null ? 'Taxa não informada' :
+                        arenaSelecionada.percentualTaxaReserva + '% · Taxa padrão das quadras vinculadas'}</p>
+                </section>
+                <section className="gestao-resumo arena-detalhes-local">
+                    <h2>Endereço e localização</h2>
+                    <p>{arenaSelecionada.endereco || 'Endereço não informado'}</p>
+                    {arenaSelecionada.latitude != null && arenaSelecionada.longitude != null && <MapContainer
+                        key={arenaSelecionada.id} center={[arenaSelecionada.latitude, arenaSelecionada.longitude]}
+                        zoom={17} className="mapa-arena">
+                        <TileLayer attribution="&copy; OpenStreetMap contributors"
+                            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                        <Marker icon={iconeMarcador} position={[arenaSelecionada.latitude, arenaSelecionada.longitude]} />
+                    </MapContainer>}
+                </section>
+            </div>
+        </>}
+    </div>
+}
 
-            {/* TELA 3: QUADRAS DA ARENA */}
-
-            {tela === 'quadras' && arenaSelecionada && (
-                <>
-                    {erroQuadras && <p>{erroQuadras}</p>}
-
-                    {carregandoQuadras ? (
-                        <p>Carregando quadras...</p>
-                    ) : (
-                        <Quadra
-                            arena={arenaSelecionada}
-                            acaoInicial={acaoInicial}
-                            voltar={() => {
-                                setErroQuadras('')
-                                setTela('lista')
-                            }}
-                        />
-                    )}
-                </>
-            )}
-
-        </div>
-    )
+function EditarArena() {
+    return <Botao variante="secundario" disabled title="A API ainda não permite atualizar arenas existentes."
+        aria-describedby="edicao-arena-indisponivel">Editar arena</Botao>
 }
 
 export default Arena

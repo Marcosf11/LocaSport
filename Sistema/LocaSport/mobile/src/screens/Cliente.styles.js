@@ -10,6 +10,8 @@ export default StyleSheet.create({
   shell: { flex: 1, backgroundColor: cores.azulEscuro },
   fundo: { flex: 1, backgroundColor: cores.fundo },
   central: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  tabIcone: { width: 44, minHeight: 25, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tabIconeAtivo: { backgroundColor: '#204d4b' },
   tabBar: { backgroundColor: cores.azulEscuro, borderTopColor: cores.azulEscuro },
   cabecalho: { backgroundColor: cores.azulEscuro, paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   cabecalhoInterno: {
