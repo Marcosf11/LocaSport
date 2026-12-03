@@ -20,7 +20,7 @@ jobs:
           erro=0
 
           while IFS= read -r arquivo; do
-            classe=$(grep -E '^[[:space:]]*public[[:space:]]+(class|interface|enum|record)[[:space:]]+' "$arquivo" | sed -nE 's/.*public[[:space:]]+(class|interface|enum|record)[[:space:]]+([A-Za-z0-9_]+).*/\2/p' | head -n 1 || true)
+            classe=$(sed -nE 's/^[[:space:]]*public[[:space:]]+((abstract|final|sealed|non-sealed|strictfp)[[:space:]]+)*(class|interface|enum|record)[[:space:]]+([A-Za-z0-9_]+).*/\4/p' "$arquivo" | head -n 1)
 
             if [ -n "$classe" ]; then
               nome_arquivo=$(basename "$arquivo" .java)
