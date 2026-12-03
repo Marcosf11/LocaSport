@@ -191,12 +191,10 @@ public class MercadoPagoWebhookController {
                 log.warn("Webhook: Order não corresponde a um pagamento conhecido.");
                 return ResponseEntity.ok().build();
             }
-            pagamentoService.registrarFalhaReconciliacao(orderId, null, true, e);
             log.error("Webhook: erro ao processar Order. HTTP={}", e.getStatusCode().value());
             throw e;
 
         } catch (RestClientException e) {
-            pagamentoService.registrarFalhaReconciliacao(orderId, null, true, e);
             log.error("Webhook: falha de comunicação ao consultar a Order no Mercado Pago.");
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
@@ -204,7 +202,6 @@ public class MercadoPagoWebhookController {
                     e);
 
         } catch (RuntimeException e) {
-            pagamentoService.registrarFalhaReconciliacao(orderId, null, true, e);
             log.error("Webhook: falha de processamento da Order no Mercado Pago.");
             throw e;
         }

@@ -14,6 +14,8 @@ import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.PagamentoRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RestController
 @RequestMapping("/api/pagamentos")
 public class PagamentoController {
+    private static final Logger log = LoggerFactory.getLogger(PagamentoController.class);
 
     private final PagamentoService pagamentoService;
     private final OrcamentoPagamentoService orcamentoPagamentoService;
@@ -203,10 +206,10 @@ public class PagamentoController {
                     e.getMessage());
 
         } catch (IllegalStateException e) {
-            pagamentoService.registrarFalhaReconciliacao(orderId, usuario, false, e);
+            log.warn("Falha ao reconciliar o pagamento com o Mercado Pago.");
             throw e;
         } catch (RestClientException e) {
-            pagamentoService.registrarFalhaReconciliacao(orderId, usuario, false, e);
+            log.warn("Falha de comunicação ao reconciliar o pagamento com o Mercado Pago.");
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
                     "Não foi possível consultar o Mercado Pago.",

@@ -52,13 +52,6 @@ public class OperacaoPagamentoScheduler {
             } catch (RuntimeException erro) {
                 banco.update("UPDATE pagamento_operacao SET ultimo_erro = ? WHERE id = ?",
                         erro.getClass().getSimpleName(), id);
-                try {
-                    registrarTentativa(id, "Falha", erro instanceof org.springframework.web.client.RestClientException
-                            ? "FALHA_COMUNICACAO_PROVEDOR" : "FALHA_RECONCILIACAO");
-                } catch (RuntimeException falhaNoLog) {
-                    org.slf4j.LoggerFactory.getLogger(OperacaoPagamentoScheduler.class)
-                            .warn("Não foi possível persistir a falha da operação de pagamento {}.", id);
-                }
             }
         }
     }
@@ -97,8 +90,6 @@ public class OperacaoPagamentoScheduler {
                 finalizar(id, orderId, true, order);
             } else if (!estornoEmProcessamento(order)) {
                 throw new IllegalStateException("Estorno integral ainda não confirmado.");
-            } else {
-                registrarTentativa(id, "Em processamento", null);
             }
         } else {
             if ("processed".equals(order.get("status")) && "accredited".equals(order.get("status_detail"))) {
@@ -155,6 +146,7 @@ public class OperacaoPagamentoScheduler {
             }
             String statusExterno = String.valueOf(order.get("status"));
             boolean cancelada = "canceled".equals(statusExterno);
+            if (!estorno && !cancelada && java.util.Objects.equals(anterior, RegistroLog.status(pagamento))) return;
             Integer tentativa = banco.queryForObject("SELECT tentativas FROM pagamento_operacao WHERE id = ?",
                     Integer.class, id);
             var detalhes = RegistroLog.dados("operacaoId", id, "statusExterno", statusExterno,
@@ -173,26 +165,6 @@ public class OperacaoPagamentoScheduler {
             logs.save(RegistroLog.logPagamento(pagamento, null, RegistroLog.sistema(RegistroLog.SISTEMA),
                     estorno ? "EstornoConfirmadoMercadoPago" : "CobrancaCanceladaReconciliada",
                     descricao, anterior, "Sucesso", detalhes));
-        });
-    }
-
-    private void registrarTentativa(Long id, String resultado, String codigoErro) {
-        transacao.executeWithoutResult(ignorado -> {
-            var tarefa = banco.queryForMap("""
-                    SELECT pagamento_id, operacao, tentativas FROM pagamento_operacao WHERE id = ?
-                    """, id);
-            var pagamento = repository.findById(((Number) tarefa.get("pagamento_id")).longValue()).orElseThrow();
-            boolean estorno = "ESTORNAR".equals(tarefa.get("operacao"));
-            boolean falhou = codigoErro != null;
-            int tentativa = ((Number) tarefa.get("tentativas")).intValue();
-            var detalhes = RegistroLog.dados("operacaoId", id, "tentativa", tentativa,
-                    "novaTentativa", tentativa > 1, "codigoErro", codigoErro);
-            if (estorno) detalhes.put("valorSolicitadoEstorno", pagamento.getValorTaxa());
-            logs.save(RegistroLog.logPagamento(pagamento, null, RegistroLog.sistema(RegistroLog.SISTEMA),
-                    estorno ? (falhou ? "EstornoFalhou" : "EstornoEmProcessamento") : "CancelamentoCobrancaFalhou",
-                    estorno ? (falhou ? "Tentativa de estorno malsucedida." : "Estorno em processamento no Mercado Pago.")
-                            : "Tentativa de cancelar a cobrança malsucedida.",
-                    RegistroLog.status(pagamento), resultado, detalhes));
         });
     }
 }

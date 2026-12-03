@@ -22,9 +22,6 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
@@ -106,27 +103,9 @@ public class PagamentoService {
 
                 String chaveIdempotencia = "locasport-pagamento-" + salvo.getId();
 
-                Map<?, ?> resposta;
-                try {
-                        resposta = mercadoPagoService.criarOrderPix(
-                                salvo.getId(), valorTaxa, pagador.getEmail(), chaveIdempotencia);
-                        return concluirPix(salvo, usuario, resposta);
-                } catch (RestClientException | IllegalStateException erro) {
-                        var detalhes = RegistroLog.pagamento(salvo);
-                        detalhes.remove("pagamentoId");
-                        detalhes.put("tentativaPagamentoId", salvo.getId());
-                        var autor = RegistroLog.autor(usuario);
-                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                                @Override
-                                public void afterCompletion(int status) {
-                                        if (status == STATUS_ROLLED_BACK) {
-                                                registrarFalhaIntegracao("PixGeracaoFalhou", "Falha ao gerar Pix.",
-                                                        usuario, autor, null, null, erro, detalhes);
-                                        }
-                                }
-                        });
-                        throw erro;
-                }
+                Map<?, ?> resposta = mercadoPagoService.criarOrderPix(
+                        salvo.getId(), valorTaxa, pagador.getEmail(), chaveIdempotencia);
+                return concluirPix(salvo, usuario, resposta);
         }
 
         private Pagamento concluirPix(Pagamento salvo, Usuario usuario, Map<?, ?> resposta) {
@@ -211,13 +190,7 @@ public class PagamentoService {
                 }
 
                 Long pagamentoId = transacao.execute(status -> prepararCheckoutCartao(reservaId, metodo, usuario));
-                try {
-                        return transacao.execute(status -> criarCheckoutCartao(reservaId, pagamentoId, usuario));
-                } catch (RestClientException erro) {
-                        registrarFalhaIntegracao("CheckoutCartaoFalhou", "Falha ao disponibilizar o checkout de cartão.",
-                                usuario, RegistroLog.autor(usuario), pagamentoId, null, erro, RegistroLog.dados());
-                        throw erro;
-                }
+                return transacao.execute(status -> criarCheckoutCartao(reservaId, pagamentoId, usuario));
         }
 
         private Long prepararCheckoutCartao(Long reservaId, MetodoCartao metodo, Usuario usuario) {
@@ -884,44 +857,6 @@ public class PagamentoService {
                         throw new ResponseStatusException(
                                 HttpStatus.FORBIDDEN,
                                 "Você não tem permissão para acessar esta reserva.");
-                }
-        }
-
-        public void registrarFalhaReconciliacao(String orderId, Usuario responsavel, boolean webhook,
-                        RuntimeException erro) {
-                var autor = webhook ? RegistroLog.sistema(RegistroLog.WEBHOOK) : RegistroLog.autor(responsavel);
-                registrarFalhaIntegracao("ReconciliacaoPagamentoFalhou", "Falha ao reconciliar a cobrança com o Mercado Pago.",
-                        responsavel, autor, null, orderId, erro, RegistroLog.dados());
-        }
-
-        private void registrarFalhaIntegracao(String acao, String descricao, Usuario responsavel,
-                        RegistroLog.Autor autor, Long pagamentoId, String orderId, RuntimeException erro,
-                        Map<String, Object> contexto) {
-                var independente = new TransactionTemplate(transacao.getTransactionManager());
-                independente.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                try {
-                        independente.executeWithoutResult(status -> {
-                                Pagamento pagamento = pagamentoId != null
-                                        ? pagamentoRepository.findById(pagamentoId).orElse(null)
-                                        : orderId == null ? null : pagamentoRepository.bloquearPorOrder(orderId).orElse(null);
-                                if (orderId != null && pagamento == null) return;
-                                String codigo = erro instanceof RestClientException ? "FALHA_COMUNICACAO_PROVEDOR"
-                                        : "RESPOSTA_INVALIDA_OU_DIVERGENTE";
-                                var detalhes = pagamento == null ? RegistroLog.dados() : RegistroLog.pagamento(pagamento);
-                                detalhes.putAll(contexto);
-                                detalhes.put("codigoErro", codigo);
-                                LogPagamento log = new LogPagamento();
-                                log.setAcao(acao);
-                                log.setData_hora(HorarioLocaSport.agoraUtc());
-                                log.setUsuario(responsavel);
-                                log.setPagamento(pagamento);
-                                String anterior = pagamento == null ? null : RegistroLog.status(pagamento);
-                                RegistroLog.preencher(log, autor, descricao, anterior, anterior, "Falha", detalhes);
-                                logPagamentoRepository.save(log);
-                        });
-                } catch (RuntimeException falhaAoRegistrar) {
-                        org.slf4j.LoggerFactory.getLogger(PagamentoService.class)
-                                .warn("Não foi possível persistir a falha de integração. Ação: {}", acao);
                 }
         }
 
