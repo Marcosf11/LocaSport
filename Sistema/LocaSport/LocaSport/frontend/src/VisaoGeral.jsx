@@ -4,7 +4,7 @@ import DetalhesReserva from './DetalhesReserva'
 import { consultarReserva, horaReserva } from './dadosReserva'
 import { consultarQuadrasArena } from './quadrasArena'
 import {
-  apresentarReserva, compararReservas, consultarRelatorioReservas, normalizar,
+  apresentarReserva, normalizar,
   useConsultaAdministrativa, useRelogioReservas
 } from './reservasAdministrativo'
 
@@ -135,34 +135,10 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
   const locais = useConsultaAdministrativa(url, consultarArenas)
   const arenas = locais.dados ?? semArenas
 
-  const consultarSemana = useCallback(async signal => {
-    const resposta = await consultarReserva(url, '/reservas/painel?' + new URLSearchParams({ inicio, fim }), signal)
-    if (!Array.isArray(resposta)) throw new Error('A API retornou um calendário inválido.')
-    const dias = Array.from({ length: 7 }, (_, i) => ({ data: somarDias(inicio, i), total: 0 }))
-    const porDia = new Map(dias.map(dia => [dia.data, dia]))
-    for (const reserva of resposta) {
-      if ((!arenaId || String(reserva.arenaId) === arenaId) && reserva.status && normalizar(reserva.status) !== 'cancelada') {
-        const dia = porDia.get(reserva.data)
-        if (dia) dia.total += 1
-      }
-    }
-    return dias
-  }, [url, arenaId, inicio, fim])
-  const consultarPendentes = useCallback(async signal => {
-    const resposta = await consultarRelatorioReservas(url, { arena: arenaId, statusReserva: 'Pendente' }, signal)
-    const total = resposta.indicadores?.total
-    if (total == null || !Number.isInteger(Number(total))) throw new Error('A API não retornou o total de pendências.')
-    return Number(total)
+  const consultarResumo = useCallback(signal => {
+    const parametros = arenaId ? '?' + new URLSearchParams({ arena: arenaId }) : ''
+    return consultarReserva(url, '/reservas/painel/resumo' + parametros, signal)
   }, [url, arenaId])
-  const consultarProximas = useCallback(async signal => {
-    const resposta = await consultarRelatorioReservas(url, { arena: arenaId, inicio: hoje, statusReserva: 'Confirmada',
-      crescente: true, exportar: true }, signal)
-    if (!Array.isArray(resposta.registros) || resposta.registros.length !== Number(resposta.indicadores?.total)) {
-      throw new Error('A API não retornou todas as próximas reservas.')
-    }
-    return resposta.registros.map(({ id, data, inicio, fim, quadra, arena, cliente, statusReserva }) =>
-      ({ id, data, inicio, fim, quadra, arena, cliente, statusReserva }))
-  }, [url, arenaId, hoje])
   const consultarQuadras = useCallback(async signal => {
     if (!locais.dados) return null
     const escopo = arenas.filter(arena => !arenaId || String(arena.id) === arenaId)
@@ -180,14 +156,16 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
     }
     return { total: quadras.length, porStatus }
   }, [url, arenaId, arenas, locais.dados])
-  const semana = useConsultaAdministrativa(JSON.stringify([arenaId, inicio]), consultarSemana)
-  const pendentes = useConsultaAdministrativa(arenaId, consultarPendentes)
-  const proximas = useConsultaAdministrativa(JSON.stringify([arenaId, hoje]), consultarProximas)
+  const resumo = useConsultaAdministrativa(JSON.stringify([arenaId, hoje]), consultarResumo, 30000)
+  const totaisPorDia = new Map(resumo.dados?.semana.map(dia => [dia.data, Number(dia.total)]))
+  const dias = Array.from({ length: 7 }, (_, i) => {
+    const data = somarDias(inicio, i)
+    return { data, total: totaisPorDia.get(data) ?? 0 }
+  })
   const situacao = useConsultaAdministrativa(JSON.stringify([arenaId, arenas.map(arena => arena.id), locais.carregando, locais.erro]), consultarQuadras)
   const consultaQuadras = locais.carregando || locais.erro ? locais : situacao
-  const listaProximas = (proximas.dados ?? []).filter(reserva => apresentarReserva(reserva, agora).aba === 'Próximas')
-    .sort(compararReservas)
-  const falhou = [semana, pendentes, proximas, consultaQuadras].some(consulta => consulta.erro)
+  const listaProximas = (resumo.dados?.proximas ?? []).filter(reserva => apresentarReserva(reserva, agora).aba === 'Próximas')
+  const falhou = resumo.erro || consultaQuadras.erro
   const outrosStatus = situacao.dados && situacao.dados.total - secoes.reduce((total, chave) => total + situacao.dados.porStatus[chave], 0)
 
   return <section className="visao-geral gestao">
@@ -209,16 +187,16 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
     {falhou && <div className="visao-erro">
       <Aviso erro>Alguns dados do painel não puderam ser carregados.</Aviso>
       <Botao variante="secundario" onClick={() => {
-        for (const consulta of [semana, pendentes, proximas, consultaQuadras]) if (consulta.erro) consulta.recarregar()
+        for (const consulta of [resumo, consultaQuadras]) if (consulta.erro) consulta.recarregar()
       }}>Tentar novamente</Botao>
     </div>}
 
     <div className="visao-indicadores">
-      <Indicador titulo="Reservas de hoje" icone="agenda" valor={semana.dados?.find(dia => dia.data === hoje)?.total}
-        consulta={semana} descricao="Reservas de hoje, exceto canceladas." />
-      <Indicador titulo="Reservas pendentes" icone="relogio" valor={pendentes.dados} consulta={pendentes} descricao="Reservas registradas como pendentes." />
+      <Indicador titulo="Reservas de hoje" icone="agenda" valor={totaisPorDia.get(hoje) ?? 0}
+        consulta={resumo} descricao="Reservas de hoje, exceto canceladas." />
+      <Indicador titulo="Reservas pendentes" icone="relogio" valor={resumo.dados?.indicadores.pendentes} consulta={resumo} descricao="Reservas registradas como pendentes." />
       <Indicador titulo="Quadras ativas" icone="quadra" valor={situacao.dados?.porStatus.Ativas} consulta={consultaQuadras} descricao="Quadras com cadastro ativo." />
-      <Indicador titulo="Próximas reservas" icone="seta" valor={listaProximas.length} consulta={proximas} descricao="Reservas confirmadas cujo horário de término ainda não passou." />
+      <Indicador titulo="Próximas reservas" icone="seta" valor={resumo.dados?.indicadores.proximas} consulta={resumo} descricao="Reservas confirmadas cujo horário de término ainda não passou." />
     </div>
 
     <div className="visao-paineis">
@@ -227,8 +205,8 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
           <h2 title="Inclui reservas com status, exceto canceladas.">Reservas na semana</h2>
           <span className="visao-periodo">{dataCurta.format(dataCalendario(inicio))} – {dataCurta.format(dataCalendario(fim))}</span>
         </header>
-        <Estados carregando={semana.carregando} vazio={semana.erro && 'Dados da semana indisponíveis.'}>
-          {semana.dados && <GraficoSemanal dias={semana.dados} />}
+        <Estados carregando={resumo.carregando} vazio={resumo.erro && 'Dados da semana indisponíveis.'}>
+          {resumo.dados && <GraficoSemanal dias={dias} />}
         </Estados>
       </section>
 
@@ -244,7 +222,7 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
     <section className="visao-card">
       <header className="visao-secao-topo"><h2>Próximas reservas</h2>
         <Botao variante="secundario" onClick={() => abrirReservas(arenaId)}>Ver todas as reservas</Botao></header>
-      <Estados carregando={proximas.carregando} vazio={proximas.erro ? 'Não foi possível carregar as próximas reservas.' :
+      <Estados carregando={resumo.carregando} vazio={resumo.erro ? 'Não foi possível carregar as próximas reservas.' :
         !listaProximas.length && 'Nenhuma reserva confirmada prevista para este escopo.'}>
         <ul className="visao-reservas">
           {listaProximas.slice(0, 5).map(reserva => <li key={reserva.id}>

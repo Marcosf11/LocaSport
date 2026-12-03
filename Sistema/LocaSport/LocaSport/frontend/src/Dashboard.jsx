@@ -10,11 +10,14 @@ import CadastroAdministrador from './CadastroAdministrador'
 import ReservasPainel from './ReservasPainel'
 import AgendaPainel from './AgendaPainel'
 import VisaoGeral from './VisaoGeral'
+import DetalhesReserva from './DetalhesReserva'
+import NotificacoesAdmin from './NotificacoesAdmin'
 
 const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
 
 function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
   const [paginaAtual, definirPagina] = useState('dashboard')
+  const [reservaNotificada, setReservaNotificada] = useState(null)
   const edicaoContaRef = useRef({ pendente: false, salvando: false })
 
   const [confirmarSaida, setConfirmarSaida] = useState(null)
@@ -130,6 +133,11 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
       </aside>
 
       <main className="conteudo-dashboard">
+        <div className="notificacoes-barra">
+          <NotificacoesAdmin url={url} abrirReserva={setReservaNotificada} />
+        </div>
+        {reservaNotificada != null && <DetalhesReserva key={reservaNotificada} url={url} id={reservaNotificada}
+          fechar={() => setReservaNotificada(null)} variante="gestao" />}
 
         {paginaAtual === 'agenda' ? (
           <AgendaPainel url={url} />

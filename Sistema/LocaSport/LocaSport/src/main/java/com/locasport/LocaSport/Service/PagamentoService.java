@@ -809,6 +809,7 @@ public class PagamentoService {
                         "Pendente", RegistroLog.status(reservaSalva), "Sucesso", detalhes);
                 logReservaRepository.save(log);
 
+                cancelamentos.notificarConfirmacao(reservaSalva, true);
                 return reservaSalva;
         }
 
@@ -867,6 +868,7 @@ public class PagamentoService {
                         pagamento.getValorRestante(), "simulado", pagamento.isAprovacaoSimulada());
                 logReservaRepository.save(RegistroLog.logReserva(reserva, responsavel, autor,
                         "ConfirmacaoPagamento", descricao, anterior, detalhes));
+                cancelamentos.notificarConfirmacao(reserva, false);
         }
 
         private void registrarLog(

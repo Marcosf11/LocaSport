@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback } from 'react'
+import { useConsultaAdministrativa } from './reservasAdministrativo'
 import { consultarReserva } from './dadosReserva'
 import { consultarQuadrasArena } from './quadrasArena'
 
@@ -7,8 +8,6 @@ export const estadosAgenda = {
 }
 
 const LIMITE_CONSULTAS = 4
-const VALIDADE_CACHE = 60000
-const TAMANHO_CACHE = 120
 
 export const dataAgenda = dia => new Date(dia + 'T12:00:00Z')
 export const rotuloData = (dia, opcoes) => dataAgenda(dia).toLocaleDateString('pt-BR', { timeZone: 'UTC', ...opcoes })
@@ -64,11 +63,8 @@ export async function consultarEscopoAgenda(url, signal) {
   return { arenas, quadras: grupos.flat() }
 }
 
-async function consultarAgendaSemanal(url, inicio, ids, cache, signal) {
+async function consultarAgendaSemanal(url, inicio, ids, signal) {
   return consultarEmLotes(ids, async id => {
-    const chave = JSON.stringify([url, inicio, id])
-    const salvo = cache.get(chave)
-    if (salvo && Date.now() - salvo.instante < VALIDADE_CACHE) return salvo.dados
     const parametros = new URLSearchParams({ inicio, quadraId: id })
     const dados = await consultarReserva(url, '/reservas/painel/agenda?' + parametros, signal)
     if (String(dados?.quadraId) !== id || dados?.dias?.length !== 7 ||
@@ -76,11 +72,7 @@ async function consultarAgendaSemanal(url, inicio, ids, cache, signal) {
       throw new Error('A API não retornou a semana completa de uma das quadras.')
     }
     signal.throwIfAborted()
-    cache.delete(chave)
-    const semana = { dias: dados.dias }
-    cache.set(chave, { dados: semana, instante: Date.now() })
-    if (cache.size > TAMANHO_CACHE) cache.delete(cache.keys().next().value)
-    return semana
+    return { dias: dados.dias }
   }, signal)
 }
 
@@ -129,25 +121,7 @@ export async function identificarReservaAgenda(url, evento, coluna, signal) {
 }
 
 export function useAgendaSemanal(url, inicio, ids) {
-  const cacheRef = useRef(new Map())
-  const [tentativa, setTentativa] = useState(0)
-  const [resultado, setResultado] = useState(null)
-  const chave = JSON.stringify([url, inicio, ids, tentativa])
-
-  useEffect(() => {
-    const controle = new AbortController()
-    consultarAgendaSemanal(url, inicio, ids ? ids.split(',') : [], cacheRef.current, controle.signal)
-      .then(dados => {
-        if (!controle.signal.aborted) setResultado({ chave, dados })
-      }).catch(erro => {
-        if (!controle.signal.aborted) setResultado({ chave, erro: erro.message })
-      })
-    return () => controle.abort()
-  }, [url, inicio, ids, chave])
-
-  const atual = resultado?.chave === chave ? resultado : null
-  return {
-    dados: atual?.dados, erro: atual?.erro, carregando: !atual,
-    recarregar: () => setTentativa(valor => valor + 1)
-  }
+  const consultar = useCallback(signal => consultarAgendaSemanal(url, inicio, ids ? ids.split(',') : [], signal),
+    [url, inicio, ids])
+  return useConsultaAdministrativa(JSON.stringify([url, inicio, ids]), consultar, 30000)
 }

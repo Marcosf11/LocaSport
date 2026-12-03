@@ -594,7 +594,7 @@ public class UsuarioService {
         if (afetado != null) {
             detalhes.put("usuarioAfetadoId", afetado.getId());
             if (!"Exclusao".equals(acao)) log.setUsuario(afetado);
-            if (!"LoginFalhou".equals(acao)) log.setNomeUsuario(afetado.getNome());
+            log.setNomeUsuario(afetado.getNome());
         }
         RegistroLog.preencher(log, autor, descricao, anterior, posterior, resultado, detalhes);
         logUsuarioRepository.save(log);

@@ -147,6 +147,67 @@ public class AcompanhamentoReservaController {
         params.addValue(chave, valor);
     }
 
+    private static final String LISTA = """
+            FROM reserva r JOIN quadra q ON q.id=r.quadra_id JOIN arena a ON a.id=q.arena_id
+            LEFT JOIN reserva_status rs ON rs.id=r.status_id
+            """;
+    private static final String LINHA = """
+            SELECT r.id, DATE_FORMAT(r.data,'%Y-%m-%d') AS data,
+                   TIME_FORMAT(r.hora_inicio,'%H:%i') AS inicio, TIME_FORMAT(r.hora_fim,'%H:%i') AS fim,
+                   q.descricao AS quadra,a.nome AS arena,u.nome AS cliente,rs.descricao AS statusReserva
+            """;
+
+    @GetMapping("/reservas/painel/lista")
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> lista(@AuthenticationPrincipal Jwt jwt, @ModelAttribute Filtros filtros) {
+        if (filtros.inicio() != null && filtros.fim() != null && filtros.fim().isBefore(filtros.inicio())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data final deve ser igual ou posterior à inicial.");
+        }
+        var params = new MapSqlParameterSource("usuario", usuario(jwt, "Administrador"));
+        var where = new StringBuilder(ESCOPO);
+        filtro(where, params, "inicio", "r.data >= :inicio", filtros.inicio());
+        filtro(where, params, "fim", "r.data <= :fim", filtros.fim());
+        filtro(where, params, "arena", "a.id=:arena", filtros.arena());
+        filtro(where, params, "quadra", "q.id=:quadra", filtros.quadra());
+        return banco.queryForList(LINHA + """
+                , r.valor AS valorTotal, p.metodo_pagamento AS formaPagamento,
+                  CASE WHEN p.aprovacao_simulada THEN 'Simulado' ELSE COALESCE(ps.descricao,'Sem cobrança') END AS statusPagamento,
+                  EXISTS (SELECT 1 FROM log_reserva l WHERE l.reserva_id=r.id AND l.acao='ExpiracaoAutomatica') AS expiracaoAutomatica
+                """ + LISTA + """
+                LEFT JOIN usuario u ON u.id=r.usuario_id
+                LEFT JOIN pagamento p ON p.id=(
+                    SELECT p2.id FROM pagamento p2 WHERE p2.reserva_id=r.id
+                    ORDER BY (p2.data_confirmacao IS NOT NULL OR p2.data_estorno IS NOT NULL) DESC,p2.id DESC LIMIT 1)
+                LEFT JOIN pagamento_status ps ON ps.id=p.status_id
+                """ + where + " ORDER BY r.data DESC,r.hora_inicio DESC,r.id DESC", params);
+    }
+
+    @GetMapping("/reservas/painel/resumo")
+    @Transactional(readOnly = true)
+    public Map<String, Object> resumo(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required = false) Long arena) {
+        var agora = HorarioLocaSport.agoraLocal();
+        var params = new MapSqlParameterSource("usuario", usuario(jwt, "Administrador"))
+                .addValue("hoje", agora.toLocalDate()).addValue("hora", agora.toLocalTime())
+                .addValue("inicio", agora.toLocalDate().minusDays(agora.getDayOfWeek().getValue() - 1));
+        var where = new StringBuilder(ESCOPO);
+        filtro(where, params, "arena", "a.id=:arena", arena);
+        String proximas = " AND LOWER(rs.descricao)='confirmada' AND (r.data>:hoje OR (r.data=:hoje AND r.hora_fim>:hora)) ";
+        var indicadores = banco.queryForMap("""
+                SELECT COUNT(CASE WHEN LOWER(rs.descricao)='pendente' THEN 1 END) AS pendentes,
+                       COUNT(CASE WHEN LOWER(rs.descricao)='confirmada'
+                         AND (r.data>:hoje OR (r.data=:hoje AND r.hora_fim>:hora)) THEN 1 END) AS proximas
+                """ + LISTA + where, params);
+        var semana = banco.queryForList("SELECT DATE_FORMAT(r.data,'%Y-%m-%d') AS data, COUNT(*) AS total "
+                + LISTA + where + """
+                 AND LOWER(rs.descricao)<>'cancelada' AND r.data BETWEEN :inicio AND DATE_ADD(:inicio, INTERVAL 6 DAY)
+                GROUP BY r.data
+                """, params);
+        var agenda = banco.queryForList(LINHA + LISTA + " LEFT JOIN usuario u ON u.id=r.usuario_id " + where
+                + proximas + " ORDER BY r.data,r.hora_inicio,r.id LIMIT 5", params);
+        return Map.of("indicadores", indicadores, "semana", semana, "proximas", agenda);
+    }
+
     @GetMapping("/reservas/painel/relatorio/opcoes")
     public Map<String, Object> opcoes(@AuthenticationPrincipal Jwt jwt) {
         var parametros = Map.of("usuario", usuario(jwt, "Administrador"));
@@ -183,6 +244,40 @@ public class AcompanhamentoReservaController {
                 + (admin ? ESCOPO : " WHERE r.usuario_id=:usuario ") + " AND r.id=:id",
                 Map.of("id", id, "usuario", usuario)).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reserva não encontrada."));
+    }
+
+    private static final String NOTIFICACOES_ADMIN = """
+            FROM notificacao_cliente n JOIN reserva r ON r.id=n.reserva_id
+            JOIN quadra q ON q.id=r.quadra_id JOIN arena a ON a.id=q.arena_id
+            WHERE n.usuario_id=:usuario AND a.administrador_id=:usuario AND LEFT(n.tipo,6)='ADMIN_'
+            """;
+
+    @GetMapping("/api/admin/notificacoes")
+    @Transactional(readOnly = true)
+    public Map<String, Object> notificacoesAdmin(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required = false) Long antes) {
+        var params = new MapSqlParameterSource("usuario", usuario(jwt, "Administrador")).addValue("antes", antes);
+        var itens = banco.queryForList("""
+                SELECT n.id,n.reserva_id AS reservaId,n.titulo,n.mensagem,n.lida,
+                       DATE_FORMAT(n.data_criacao,'%Y-%m-%dT%H:%i:%sZ') AS dataCriacao
+                """ + NOTIFICACOES_ADMIN + " AND (:antes IS NULL OR n.id<:antes) ORDER BY n.id DESC LIMIT 21", params);
+        Long naoLidas = banco.queryForObject("SELECT COUNT(*) " + NOTIFICACOES_ADMIN + " AND n.lida=FALSE",
+                params, Long.class);
+        return Map.of("itens", itens.stream().limit(20).toList(), "mais", itens.size() > 20, "naoLidas", naoLidas);
+    }
+
+    @PutMapping({"/api/admin/notificacoes/{id}/lida", "/api/admin/notificacoes/lidas"})
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void marcarLidasAdmin(@AuthenticationPrincipal Jwt jwt, @PathVariable(required = false) Long id) {
+        var params = new MapSqlParameterSource("usuario", usuario(jwt, "Administrador")).addValue("id", id);
+        banco.update("""
+                UPDATE notificacao_cliente n JOIN reserva r ON r.id=n.reserva_id
+                JOIN quadra q ON q.id=r.quadra_id JOIN arena a ON a.id=q.arena_id
+                SET n.lida=TRUE
+                WHERE n.usuario_id=:usuario AND a.administrador_id=:usuario AND LEFT(n.tipo,6)='ADMIN_'
+                  AND n.lida=FALSE AND (:id IS NULL OR n.id=:id)
+                """, params);
     }
 
     @GetMapping("/api/cliente/notificacoes")

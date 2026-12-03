@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
+import { useConsultaAdministrativa } from './reservasAdministrativo'
 import './AcompanhamentoReservas.css'
 import { Aviso, Botao, Dialogo, Estados, Status } from './GestaoUI'
 
@@ -7,14 +8,8 @@ import { consultarReserva, dataReserva, horaReserva, moedaReserva, formaPagament
 const dataHora = valor => valor ? new Date(valor).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '—'
 
 export default function DetalhesReserva({ url, id, fechar, variante }) {
-  const [dados, setDados] = useState(null)
-  const [erro, setErro] = useState('')
-  useEffect(() => {
-    const controle = new AbortController()
-    consultarReserva(url, `/reservas/painel/${id}/detalhes`, controle.signal)
-      .then(setDados).catch(falha => { if (!controle.signal.aborted) setErro(falha.message) })
-    return () => controle.abort()
-  }, [url, id])
+  const consultar = useCallback(signal => consultarReserva(url, `/reservas/painel/${id}/detalhes`, signal), [url, id])
+  const { dados, erro } = useConsultaAdministrativa(JSON.stringify([url, id]), consultar, 30000)
 
   const grupos = dados && [
     ['Dados do cliente', [['Nome', dados.cliente], ['Telefone', dados.telefone], ['E-mail', dados.email]]],

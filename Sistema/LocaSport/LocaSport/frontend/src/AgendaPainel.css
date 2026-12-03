@@ -331,3 +331,9 @@ button.agenda-evento:hover {
     margin: 3px 0 0;
   }
 }
+
+.agenda-canceladas { max-height: 13rem; overflow: auto; padding: 0.75rem 1rem; border-bottom: 1px solid #e5eeec; }
+.agenda-canceladas ul { margin: 0; padding: 0; list-style: none; }
+.agenda-canceladas button { padding: .45rem 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.agenda-canceladas button:hover { text-decoration: underline; }
+.agenda-cancelada-status { color: #922f35; background: #fae9ea; border-radius: .35rem; padding: .15rem .4rem; }

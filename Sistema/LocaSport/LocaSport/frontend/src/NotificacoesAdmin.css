@@ -1,0 +1,35 @@
+.notificacoes-barra { display: flex; justify-content: flex-end; margin-bottom: .75rem; }
+.notificacoes-admin { position: relative; }
+.notificacoes-sino {
+  position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  border: 1px solid #d6e8e1; border-radius: .75rem; background: #fff; color: #146453; cursor: pointer;
+}
+.notificacoes-sino:hover, .notificacoes-sino[aria-expanded="true"] { background: #e7f4ef; }
+.notificacoes-sino > span {
+  position: absolute; top: -.42rem; right: -.38rem; min-width: 1.15rem;
+  border-radius: 1rem; padding: .15rem .25rem; background: #a63040; color: #fff; font-size: .7rem;
+}
+.notificacoes-painel {
+  position: absolute; inset: calc(100% + .5rem) 0 auto auto; z-index: 12; width: min(27rem, calc(100vw - 2rem));
+  border: 1px solid #d6e8e1; border-radius: .9rem; background: #fff; color: #173730;
+  box-shadow: 0 12px 30px #17373024; overflow: hidden;
+}
+.notificacoes-painel > header, .notificacoes-painel > footer, .notificacoes-historico > footer {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding: .75rem;
+}
+.notificacoes-painel > header h2 { margin: 0; font-size: 1.05rem; }
+.notificacoes-painel > footer { justify-content: flex-end; }
+.notificacoes-lista { margin: 0; padding: 0; list-style: none; max-height: min(45vh, 26rem); overflow: auto; }
+.notificacoes-lista li { border-block-start: 1px solid #e3eeea; display: flex; align-items: center; }
+.notificacoes-lista .notificacao-nao-lida { background: #edf8f3; }
+.notificacao-abrir, .notificacao-marcar {
+  border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit;
+}
+.notificacao-abrir { display: grid; gap: .35rem; flex: 1; text-align: left; padding: .85rem; }
+.notificacao-abrir:hover strong { text-decoration: underline; }
+.notificacao-abrir time { color: #526e65; font-size: .8rem; }
+.notificacao-indicacao { color: #146453; font-size: .75rem; font-weight: 700; }
+.notificacao-marcar { margin-inline: .4rem; padding: .55rem; border-radius: .35rem; color: #146453; }
+.notificacao-marcar:hover { background: #d7eee3; }
+.notificacoes-historico { display: grid; gap: .75rem; }
+.notificacoes-historico > footer { padding: 0; }

@@ -30,8 +30,6 @@ public class AuthController {
         private final ProtecaoDadosService protecaoDadosService;
         private final JwtService jwtService;
         private final UsuarioService usuarioService;
-        private final java.util.concurrent.atomic.AtomicLong ultimaFalhaSemConta =
-                        new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
         private static final int LIMITE_TENTATIVAS = 5;
         private static final int TEMPO_BLOQUEIO_MINUTOS = 15;
 
@@ -89,11 +87,6 @@ public class AuthController {
                                 .buscarPorCpfComBloqueio(indiceCpf)
                                 .orElse(null);
                 if (usuario == null) {
-                        long minuto = java.time.Instant.now().getEpochSecond() / 60;
-                        long anterior = ultimaFalhaSemConta.get();
-                        if (minuto > anterior && ultimaFalhaSemConta.compareAndSet(anterior, minuto)) {
-                                falhaLogin(null, "CONTA_NAO_IDENTIFICADA");
-                        }
                         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "CPF ou senha inválidos.");
                 }
 
@@ -120,7 +113,6 @@ public class AuthController {
                                                 agora.plusMinutes(TEMPO_BLOQUEIO_MINUTOS));
 
                                 usuarioRepository.save(usuario);
-                                falhaLogin(usuario, "CREDENCIAL_INVALIDA");
                                 eventoBloqueio(usuario, true);
 
                                 throw new ResponseStatusException(
@@ -129,7 +121,6 @@ public class AuthController {
                         }
 
                         usuarioRepository.save(usuario);
-                        falhaLogin(usuario, "CREDENCIAL_INVALIDA");
 
                         throw new ResponseStatusException(
                                         HttpStatus.UNAUTHORIZED,
@@ -139,7 +130,6 @@ public class AuthController {
                 if (usuario.getStatus() == null
                                 || !"Ativo".equalsIgnoreCase(
                                                 usuario.getStatus().getDescricao())) {
-                        falhaLogin(usuario, "CONTA_INATIVA");
                         throw new ResponseStatusException(
                                         HttpStatus.UNAUTHORIZED,
                                         "CPF ou senha inválidos.");
@@ -151,8 +141,6 @@ public class AuthController {
 
                 String token = jwtService.gerarToken(usuario);
 
-                usuarioService.registrarEvento(usuario, usuario, RegistroLog.autor(usuario), "LoginSucesso",
-                                "Login autenticado.", null, null, "Sucesso", RegistroLog.dados());
                 return new LoginResponse(
                                 token,
                                 "Bearer",
@@ -160,11 +148,6 @@ public class AuthController {
                                 usuario.getId(),
                                 usuario.getNome(),
                                 usuario.getPerfil());
-        }
-        private void falhaLogin(Usuario usuario, String motivo) {
-                usuarioService.registrarEvento(usuario, null, RegistroLog.autor(null), "LoginFalhou",
-                                "Tentativa de login recusada.", null, null, "Recusado",
-                                RegistroLog.dados("motivo", motivo));
         }
 
         private void eventoBloqueio(Usuario usuario, boolean bloqueado) {

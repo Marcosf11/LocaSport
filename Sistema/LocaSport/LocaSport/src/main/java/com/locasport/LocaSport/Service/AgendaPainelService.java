@@ -55,9 +55,11 @@ public class AgendaPainelService {
         Map<LocalDate, List<Evento>> eventosPorDia = new HashMap<>();
 
         reservas.listarNoPeriodo(administradorId, inicio, fim, quadra.getId()).stream()
-                .filter(item -> item.status() != null && STATUS_RESERVADOS.contains(item.status().toLowerCase(Locale.ROOT)))
+                .filter(item -> item.status() != null && (STATUS_RESERVADOS.contains(item.status().toLowerCase(Locale.ROOT))
+                        || "Cancelada".equalsIgnoreCase(item.status())))
                 .forEach(item -> eventosPorDia.computeIfAbsent(item.data(), data -> new ArrayList<>())
-                        .add(new Evento("reservado", item.inicio(), item.fim(), item.cliente(), item.status())));
+                        .add(new Evento("Cancelada".equalsIgnoreCase(item.status()) ? "cancelado" : "reservado",
+                                item.inicio(), item.fim(), item.cliente(), item.status(), item.id())));
 
         bloqueios.findByQuadraIdAndFlAtivoTrueAndDataBetween(quadra.getId(), inicio, fim)
                 .forEach(item -> eventosPorDia.computeIfAbsent(item.getData(), data -> new ArrayList<>())

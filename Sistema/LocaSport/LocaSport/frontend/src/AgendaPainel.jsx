@@ -23,7 +23,7 @@ function SeletorDeData({ dia, selecionar }) {
 
 function ModalEvento({ url, selecao, fechar, abrirDetalhes }) {
   const { evento, coluna } = selecao
-  const consulta = useCallback(signal => evento.tipo === 'reservado'
+  const consulta = useCallback(signal => evento.reservaId != null ? Promise.resolve(evento.reservaId) : evento.tipo === 'reservado'
     ? identificarReservaAgenda(url, evento, coluna, signal) : Promise.resolve(null), [url, evento, coluna])
   const identificacao = useConsultaAdministrativa(coluna.chave, consulta)
   const reservado = evento.tipo === 'reservado'
@@ -55,6 +55,7 @@ export default function AgendaPainel({ url }) {
   const [quadra, setQuadra] = useState('')
   const [modo, setModo] = useState('quadras')
   const [evento, setEvento] = useState(null)
+  const [verCanceladas, setVerCanceladas] = useState(false)
   const [detalhes, setDetalhes] = useState(null)
   const inicio = segundaDaSemana(dia)
   const final = moverData(inicio, 6)
@@ -75,7 +76,8 @@ export default function AgendaPainel({ url }) {
         colunas.push({
           chave: item.id + ':' + dadosDia.data, quadra: item, dia: dadosDia.data,
           interditada: normalizar(item.status) === 'interditada',
-          eventos: prepararEventos(dadosDia.eventos)
+          eventos: prepararEventos(dadosDia.eventos.filter(item => item.tipo !== 'cancelado')),
+          canceladas: dadosDia.eventos.filter(item => item.tipo === 'cancelado')
         })
       }
     })
@@ -89,6 +91,7 @@ export default function AgendaPainel({ url }) {
     }
   }
 
+  const canceladas = colunas.flatMap(coluna => coluna.canceladas.map(item => ({ item, coluna })))
   const periodo = modo === 'semana'
     ? rotuloData(inicio) + ' a ' + rotuloData(final)
     : rotuloData(dia, dataLonga)
@@ -143,9 +146,20 @@ export default function AgendaPainel({ url }) {
       </header>
       <div className="agenda-contexto">
         {modo !== 'quadras' && quadraSelecionada && <p>{quadraSelecionada.nome} <span>· {quadraSelecionada.arena}</span></p>}
+        <Botao variante="secundario" aria-expanded={verCanceladas} aria-controls="agenda-canceladas"
+          onClick={() => setVerCanceladas(valor => !valor)}>Cancelamentos</Botao>
         <ul className="agenda-legenda" aria-label="Legenda">{Object.entries(estadosAgenda).map(([chave, rotulo]) =>
           <li key={chave}><span className={'agenda-amostra agenda-' + chave} aria-hidden="true" />{rotulo}</li>)}</ul>
       </div>
+      <section id="agenda-canceladas" className="agenda-canceladas" hidden={!verCanceladas}>
+        {!canceladas.length ? <p>Nenhum cancelamento no período e nos filtros selecionados.</p> :
+          <ul>{canceladas.map(({ item, coluna }) => <li key={item.reservaId}>
+            <button type="button" onClick={() => setDetalhes(item.reservaId)}>
+              <span className="agenda-cancelada-status">Cancelada</span> {item.descricao || 'Cliente'} · {coluna.quadra.nome}
+              {' · '}{rotuloData(coluna.dia)} · {horaAgenda(item.inicio)}–{horaAgenda(item.fim)}
+            </button>
+          </li>)}</ul>}
+      </section>
       <div className="agenda-conteudo">
         {erro ? <div className="agenda-retorno"><Aviso erro>{erro}</Aviso>
           <Botao variante="secundario" onClick={escopo.erro ? escopo.recarregar : agenda.recarregar}>Tentar novamente</Botao>

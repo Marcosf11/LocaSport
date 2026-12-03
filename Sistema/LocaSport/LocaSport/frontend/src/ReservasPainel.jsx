@@ -2,10 +2,10 @@ import { Fragment, useCallback, useMemo, useState } from 'react'
 import './ReservasPainel.css'
 import DetalhesReserva from './DetalhesReserva'
 import { Aviso, Botao, Campo, Estados, Paginacao, Status } from './GestaoUI'
-import { dataReserva, horaReserva, moedaReserva, formaPagamento } from './dadosReserva'
+import { consultarReserva, dataReserva, horaReserva, moedaReserva, formaPagamento } from './dadosReserva'
 import {
   abasReservas, apresentarReserva, compararReservas, consultarOpcoesReservas,
-  consultarRelatorioReservas, normalizar, useConsultaAdministrativa, useRelogioReservas
+  normalizar, useConsultaAdministrativa, useRelogioReservas
 } from './reservasAdministrativo'
 
 const filtrosVazios = { inicio: '', fim: '', arena: '', quadra: '', statusReserva: '', statusPagamento: '', formaPagamento: '' }
@@ -29,15 +29,13 @@ export default function ReservasPainel({ url, arenaInicial = '' }) {
   const { inicio, fim, arena, quadra, statusReserva, statusPagamento, formaPagamento: metodo } = filtros
 
   const consultar = useCallback(async signal => {
-    const resposta = await consultarRelatorioReservas(url, { inicio, fim, arena, quadra, exportar: true }, signal)
-    if (!Array.isArray(resposta?.registros) || resposta.registros.length !== Number(resposta.indicadores?.total)) {
-      throw new Error('A API não retornou todas as reservas do período. Tente novamente.')
-    }
-    return resposta.registros.map(({ id, data, inicio, fim, arena, quadra, cliente, statusReserva, valorTotal, statusPagamento, formaPagamento }) =>
-      ({ id, data, inicio, fim, arena, quadra, cliente, statusReserva, valorTotal, statusPagamento, formaPagamento }))
+    const parametros = new URLSearchParams(Object.entries({ inicio, fim, arena, quadra }).filter(([, valor]) => valor))
+    const dados = await consultarReserva(url, '/reservas/painel/lista?' + parametros, signal)
+    if (!Array.isArray(dados)) throw new Error('Não foi possível carregar as reservas.')
+    return dados
   }, [url, inicio, fim, arena, quadra])
   const consultarOpcoes = useCallback(signal => consultarOpcoesReservas(url, signal), [url])
-  const resultado = useConsultaAdministrativa(JSON.stringify([url, inicio, fim, arena, quadra]), consultar)
+  const resultado = useConsultaAdministrativa(JSON.stringify([url, inicio, fim, arena, quadra]), consultar, 30000)
   const opcoes = useConsultaAdministrativa(url, consultarOpcoes)
 
   const registros = resultado.dados ?? vazio

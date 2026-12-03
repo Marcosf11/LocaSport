@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { consultarReserva } from './dadosReserva'
 
 const horarioLocal = new Intl.DateTimeFormat('sv-SE', {
@@ -50,18 +50,60 @@ export function consultarOpcoesReservas(url, signal) {
   return consultarReserva(url, '/reservas/painel/relatorio/opcoes', signal)
 }
 
-export function useConsultaAdministrativa(chave, consultar) {
-  const [tentativa, setTentativa] = useState(0)
+export function useConsultaAdministrativa(chave, consultar, intervalo = 0) {
   const [resultado, setResultado] = useState(null)
+  const recarga = useRef(null)
+  const recarregar = useCallback(() => recarga.current?.(), [])
+
   useEffect(() => {
     const controle = new AbortController()
-    consultar(controle.signal).then(dados => {
-      if (!controle.signal.aborted) setResultado({ chave, tentativa, dados })
-    }).catch(erro => {
-      if (!controle.signal.aborted) setResultado({ chave, tentativa, erro: erro.message })
-    })
-    return () => controle.abort()
-  }, [chave, consultar, tentativa])
-  const atual = resultado?.chave === chave && resultado?.tentativa === tentativa ? resultado : null
-  return { dados: atual?.dados, erro: atual?.erro, carregando: !atual, recarregar: () => setTentativa(valor => valor + 1) }
+    let emAndamento = false
+    let recargaPendente = false
+    let ultimaConsulta = 0
+
+    async function atualizar(forcar = false) {
+      if (controle.signal.aborted) return
+      if (emAndamento) {
+        if (forcar) recargaPendente = true
+        return
+      }
+      if (!forcar && (document.hidden || Date.now() - ultimaConsulta < 1000)) return
+      emAndamento = true
+      ultimaConsulta = Date.now()
+      try {
+        const dados = await consultar(controle.signal)
+        if (!controle.signal.aborted) setResultado({ chave, dados })
+      } catch (erro) {
+        if (!controle.signal.aborted) {
+          setResultado(anterior => anterior?.chave === chave && anterior.dados != null
+            ? anterior : { chave, erro: erro.message })
+        }
+      } finally {
+        emAndamento = false
+        if (recargaPendente && !controle.signal.aborted) {
+          recargaPendente = false
+          atualizar(true)
+        }
+      }
+    }
+
+    const atualizarVisivel = () => atualizar()
+    recarga.current = () => atualizar(true)
+    atualizar(true)
+    const timer = intervalo ? window.setInterval(atualizarVisivel, intervalo) : undefined
+    if (intervalo) {
+      window.addEventListener('focus', atualizarVisivel)
+      document.addEventListener('visibilitychange', atualizarVisivel)
+    }
+    return () => {
+      controle.abort()
+      recarga.current = null
+      window.clearInterval(timer)
+      window.removeEventListener('focus', atualizarVisivel)
+      document.removeEventListener('visibilitychange', atualizarVisivel)
+    }
+  }, [chave, consultar, intervalo])
+
+  const atual = resultado?.chave === chave ? resultado : null
+  return { dados: atual?.dados, erro: atual?.erro, carregando: !atual, recarregar }
 }

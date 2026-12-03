@@ -111,6 +111,11 @@ public class CancelamentoService {
                 + reserva.getHora_Fim().format(DateTimeFormatter.ofPattern("HH:mm")) + ", foi cancelada"
                 + ("ADMINISTRADOR".equals(origem) ? " devido à interdição da quadra." : " a seu pedido.");
         notificar(reserva, 0L, log.getAcao(), "Reserva cancelada", contexto + "\nMotivo: " + motivo);
+        if ("Confirmada".equalsIgnoreCase(anterior)) {
+            notificarAdministrador(reserva, "CLIENTE".equals(origem) ? "CancelamentoCliente" : "CancelamentoInterdicao",
+                    0L, "Reserva cancelada", "CLIENTE".equals(origem)
+                            ? "Cancelamento a pedido do cliente." : "Cancelamento por interdição da quadra.");
+        }
         for (Pagamento pagamento : pagamentos.findByReserva_IdOrderByIdDesc(reserva.getId())) {
             if (aprovado(pagamento) && direito) {
                 boolean solicitou = solicitarEstorno(pagamento, RegistroLog.SISTEMA,
@@ -189,6 +194,32 @@ public class CancelamentoService {
 
     public void notificarEstorno(Pagamento pagamento, String tipo, String titulo, String mensagem) {
         notificar(pagamento.getReserva(), pagamento.getId(), tipo, titulo, mensagem);
+        if ("EstornoConfirmado".equals(tipo)) {
+            notificarAdministrador(pagamento.getReserva(), tipo, pagamento.getId(), titulo,
+                    "O Mercado Pago confirmou o estorno da taxa de reserva.");
+        }
+    }
+
+    public void notificarConfirmacao(Reserva reserva, boolean semTaxa) {
+        notificarAdministrador(reserva, "Confirmacao", 0L, "Reserva confirmada",
+                semTaxa ? "Confirmação sem taxa de reserva." : "Reserva confirmada.");
+    }
+
+    private void notificarAdministrador(Reserva reserva, String tipo, long evento, String titulo, String descricao) {
+        String mensagem = descricao + " " + (reserva.getUsuario() == null ? "Cliente não identificado"
+                : reserva.getUsuario().getNome()) + " · " + reserva.getQuadra().getDescricao() + " · "
+                + reserva.getQuadra().getArena().getNome() + " · "
+                + reserva.getData().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ", das "
+                + reserva.getHora_Inicio().format(DateTimeFormatter.ofPattern("HH:mm")) + " às "
+                + reserva.getHora_Fim().format(DateTimeFormatter.ofPattern("HH:mm")) + ".";
+        banco.update("""
+                INSERT INTO notificacao_cliente(usuario_id,reserva_id,chave_evento,tipo,titulo,mensagem,data_criacao,lida)
+                SELECT a.administrador_id,r.id,?,?,?,?,UTC_TIMESTAMP(),FALSE
+                FROM reserva r JOIN quadra q ON q.id=r.quadra_id JOIN arena a ON a.id=q.arena_id
+                JOIN usuario admin ON admin.id=a.administrador_id
+                WHERE r.id=? AND LOWER(admin.perfil)='administrador'
+                ON DUPLICATE KEY UPDATE lida = notificacao_cliente.lida
+                """, evento, "ADMIN_" + tipo, titulo, mensagem, reserva.getId());
     }
 
     private void notificar(Reserva reserva, Long evento, String tipo, String titulo, String mensagem) {

@@ -7,7 +7,7 @@ export const formaPagamento = valor => formas[valor?.toUpperCase()] ?? valor
 
 export async function consultarReserva(url, caminho, signal) {
   const resposta = await fetch(url + caminho, {
-    signal, headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+    signal, cache: 'no-store', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
   })
   if (!resposta.ok) throw new Error('Não foi possível consultar os dados. Verifique sua sessão e tente novamente.')
   return resposta.json()
