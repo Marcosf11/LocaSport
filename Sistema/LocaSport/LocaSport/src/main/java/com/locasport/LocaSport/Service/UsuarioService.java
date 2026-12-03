@@ -133,7 +133,9 @@ public class UsuarioService {
 
         prepararNovoUsuario(usuario);
 
-        usuarioRepository.save(usuario);
+        Usuario inicial = usuarioRepository.save(usuario);
+        registrarEvento(inicial, null, RegistroLog.sistema(RegistroLog.SISTEMA), "Criacao",
+                "Administrador inicial cadastrado.", null, RegistroLog.status(inicial), "Sucesso", RegistroLog.dados());
 
         System.out.println("Administrador inicial criado com sucesso!");
     }
@@ -313,6 +315,8 @@ public class UsuarioService {
                     "É necessário estar autenticado para atualizar a conta.");
         }
 
+        var antes = dadosCadastrais(existente);
+        var autor = RegistroLog.autor(usuarioOrigem);
         if (dados.getNome() != null) {
             existente.setNome(dados.getNome());
         }
@@ -370,7 +374,7 @@ public class UsuarioService {
         }
 
         Usuario atualizado = usuarioRepository.save(existente);
-        registrarLog(atualizado, usuarioOrigem, "Atualizacao");
+        registrarAtualizacao(atualizado, usuarioOrigem, autor, antes);
 
         return atualizado;
     }
@@ -379,6 +383,8 @@ public class UsuarioService {
     public MinhaContaResponse atualizarMinhaConta(Jwt jwt, MinhaContaRequest dados) {
         Usuario usuario = buscarContaComBloqueio(jwt);
 
+        var antes = dadosCadastrais(usuario);
+        var autor = RegistroLog.autor(usuario);
         if (dados.nome() != null) {
             String nome = dados.nome().strip();
             if (nome.length() < 3 || nome.length() > 255) {
@@ -414,7 +420,7 @@ public class UsuarioService {
         }
 
         usuarioRepository.flush();
-        registrarLog(usuario, usuario, "Atualizacao");
+        registrarAtualizacao(usuario, usuario, autor, antes);
         return MinhaContaResponse.de(usuario);
     }
 
@@ -537,22 +543,60 @@ public class UsuarioService {
         usuarioRepository.delete(usuario);
     }
 
-    private void registrarLog(Usuario usuario, Usuario usuarioOrigem, String acao) {
-        System.out.println("=== INICIANDO REGISTRO DE LOG ===");
+    private java.util.Map<String, Object> dadosCadastrais(Usuario usuario) {
+        var endereco = usuario.getEnderecoConta();
+        return RegistroLog.dados("nome", usuario.getNome(), "email", usuario.getEmail(),
+                "telefone", usuario.getTelefone(), "cpf", usuario.getCpfIndice(),
+                "endereco", endereco == null ? null : java.util.Arrays.asList(endereco.getCep(),
+                        endereco.getLogradouro(), endereco.getNumero(), endereco.getComplemento(),
+                        endereco.getBairro(), endereco.getCidade(), endereco.getUf()),
+                "perfil", usuario.getPerfil(), "status", RegistroLog.status(usuario));
+    }
 
+    private void registrarAtualizacao(Usuario usuario, Usuario responsavel, RegistroLog.Autor autor,
+            java.util.Map<String, Object> antes) {
+        var mudancas = RegistroLog.alteracoes(antes, dadosCadastrais(usuario));
+        String anterior = RegistroLog.estado(antes);
+        String atual = RegistroLog.status(usuario);
+        if (mudancas.containsKey("perfil")) {
+            registrarEvento(usuario, responsavel, autor, "AlteracaoPerfil", "Perfil da conta alterado.",
+                    anterior, atual, "Sucesso",
+                    RegistroLog.dados("perfilAnterior", antes.get("perfil"), "perfilPosterior", usuario.getPerfil()));
+        }
+        if (mudancas.containsKey("status")) {
+            registrarEvento(usuario, responsavel, autor, "AlteracaoStatus", "Status da conta alterado.",
+                    anterior, atual, "Sucesso", RegistroLog.dados());
+        }
+        var campos = mudancas.keySet().stream().filter(c -> !c.equals("perfil") && !c.equals("status")).toList();
+        if (!campos.isEmpty()) registrarEvento(usuario, responsavel, autor, "Atualizacao",
+                "Dados cadastrais da conta alterados.", anterior, atual, "Sucesso",
+                RegistroLog.dados("camposAlterados", campos));
+    }
+
+    private void registrarLog(Usuario usuario, Usuario responsavel, String acao) {
+        String descricao = switch (acao) {
+            case "Criacao" -> "Conta de " + usuario.getPerfil() + " cadastrada.";
+            case "Exclusao" -> "Conta excluída.";
+            default -> "Senha da conta alterada.";
+        };
+        registrarEvento(usuario, responsavel, RegistroLog.autor(responsavel), acao, descricao,
+                "Criacao".equals(acao) ? null : RegistroLog.status(usuario),
+                "Exclusao".equals(acao) ? null : RegistroLog.status(usuario), "Sucesso", RegistroLog.dados());
+    }
+
+    public void registrarEvento(Usuario afetado, Usuario responsavel, RegistroLog.Autor autor, String acao,
+            String descricao, String anterior, String posterior, String resultado,
+            java.util.Map<String, Object> detalhes) {
         LogUsuario log = new LogUsuario();
         log.setAcao(acao);
         log.setData_hora(HorarioLocaSport.agoraUtc());
-        log.setUsuario(usuario);
-        log.setUsuarioOrigem(usuarioOrigem);
-
-        if (usuario != null) {
-            log.setNomeUsuario(usuario.getNome());
-            log.setEmailUsuario(usuario.getEmail());
+        log.setUsuarioOrigem(responsavel);
+        if (afetado != null) {
+            detalhes.put("usuarioAfetadoId", afetado.getId());
+            if (!"Exclusao".equals(acao)) log.setUsuario(afetado);
+            if (!"LoginFalhou".equals(acao)) log.setNomeUsuario(afetado.getNome());
         }
-
-        LogUsuario salvo = logUsuarioRepository.save(log);
-
-        System.out.println("=== LOG GRAVADO: ID " + salvo.getId() + " ===");
+        RegistroLog.preencher(log, autor, descricao, anterior, posterior, resultado, detalhes);
+        logUsuarioRepository.save(log);
     }
 }

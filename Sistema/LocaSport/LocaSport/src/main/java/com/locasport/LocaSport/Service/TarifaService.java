@@ -9,6 +9,8 @@ import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.model.DiaSemana;
 import com.locasport.LocaSport.repository.LogTarifaRepository;
 import com.locasport.LocaSport.repository.TarifaRepository;
+import com.locasport.LocaSport.repository.QuadraRepository;
+import java.util.Map;
 
 import java.util.List;
 import java.util.ArrayList;
@@ -22,10 +24,13 @@ public class TarifaService {
 
     private final TarifaRepository tarifaRepository;
     private final LogTarifaRepository logTarifaRepository;
+    private final QuadraRepository quadras;
 
     public TarifaService(
             TarifaRepository tarifaRepository,
-            LogTarifaRepository logTarifaRepository) {
+            LogTarifaRepository logTarifaRepository,
+            QuadraRepository quadras) {
+        this.quadras = quadras;
         this.tarifaRepository = tarifaRepository;
         this.logTarifaRepository = logTarifaRepository;
     }
@@ -35,13 +40,7 @@ public class TarifaService {
 
         Tarifa tarifaSalva = tarifaRepository.save(tarifa);
 
-        LogTarifa log = new LogTarifa();
-        log.setAcao("Criacao");
-        log.setDataHora(HorarioLocaSport.agoraUtc());
-        log.setUsuario(usuario);
-        log.setTarifa(tarifaSalva);
-
-        logTarifaRepository.save(log);
+        registrarLog(tarifaSalva, usuario, "Criacao", "Tarifa criada.", Map.of());
 
         return tarifaSalva;
     }
@@ -51,6 +50,7 @@ public class TarifaService {
         Tarifa tarifaExistente = tarifaRepository.findById(id).orElseThrow(() ->
             new RuntimeException("Tarifa não encontrada"));
         
+        var antes = dadosTarifa(tarifaExistente);
         tarifaExistente.setDiaSemana(dadosAtualizados.getDiaSemana());
         tarifaExistente.setHora_Inicio(dadosAtualizados.getHora_Inicio());
         tarifaExistente.setHoraFim(dadosAtualizados.getHoraFim());
@@ -59,13 +59,7 @@ public class TarifaService {
 
         Tarifa tarifaAtualizada = tarifaRepository.save(tarifaExistente);
 
-        LogTarifa log = new LogTarifa();
-        log.setAcao("Atualizacao");
-        log.setDataHora(HorarioLocaSport.agoraUtc());
-        log.setUsuario(usuario);
-        log.setTarifa(tarifaAtualizada);
-
-        logTarifaRepository.save(log);
+        registrarLog(tarifaAtualizada, usuario, "Atualizacao", "Tarifa alterada.", antes);
 
         return tarifaAtualizada;
     }
@@ -79,15 +73,30 @@ public class TarifaService {
             throw new RuntimeException("Tarifa já está inativa");
         }
 
+        var antes = dadosTarifa(tarifa);
         tarifa.setFlAtivo(false);
         tarifaRepository.save(tarifa);
 
+        registrarLog(tarifa, usuario, "Exclusao", "Tarifa desativada.", antes);
+    }
+
+    private Map<String, Object> dadosTarifa(Tarifa tarifa) {
+        var quadra = tarifa.getQuadra();
+        return RegistroLog.tarifa(tarifa, quadra == null || quadra.getId() == null
+                ? null : quadras.findById(quadra.getId()).orElse(null));
+    }
+
+    private void registrarLog(Tarifa tarifa, Usuario usuario, String acao, String descricao,
+            Map<String, Object> antes) {
         LogTarifa log = new LogTarifa();
-        log.setAcao("Exclusao");
+        log.setAcao(acao);
         log.setDataHora(HorarioLocaSport.agoraUtc());
         log.setUsuario(usuario);
         log.setTarifa(tarifa);
-
+        var detalhes = dadosTarifa(tarifa);
+        if (!antes.isEmpty()) detalhes.put("alteracoes", RegistroLog.alteracoes(antes, detalhes));
+        RegistroLog.preencher(log, RegistroLog.autor(usuario), descricao, RegistroLog.estado(antes),
+                RegistroLog.estado(detalhes), "Sucesso", detalhes);
         logTarifaRepository.save(log);
     }
 

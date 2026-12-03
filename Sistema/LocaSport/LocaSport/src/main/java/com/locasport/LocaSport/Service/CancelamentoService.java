@@ -90,6 +90,7 @@ public class CancelamentoService {
 
     private void registrar(Reserva reserva, Usuario usuario, String motivo, String origem, boolean direito) {
         var agora = HorarioLocaSport.emUtc(relogio.instant());
+        String anterior = RegistroLog.status(reserva);
         reserva.setStatus(status.findByDescricaoIgnoreCase("Cancelada").orElseThrow());
         banco.update("""
                 INSERT INTO reserva_cancelamento(reserva_id, responsavel_id, data_hora, motivo, origem, direito_estorno)
@@ -101,7 +102,8 @@ public class CancelamentoService {
         log.setData_hora(agora);
         log.setUsuario(usuario);
         log.setReserva(reserva);
-        logs.save(log);
+        BigDecimal valorSolicitado = BigDecimal.ZERO;
+        BigDecimal valorRetido = BigDecimal.ZERO;
 
         String contexto = "Sua reserva na " + reserva.getQuadra().getDescricao() + ", agendada para "
                 + reserva.getData().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ", das "
@@ -111,45 +113,77 @@ public class CancelamentoService {
         notificar(reserva, 0L, log.getAcao(), "Reserva cancelada", contexto + "\nMotivo: " + motivo);
         for (Pagamento pagamento : pagamentos.findByReserva_IdOrderByIdDesc(reserva.getId())) {
             if (aprovado(pagamento) && direito) {
-                solicitarEstorno(pagamento);
+                boolean solicitou = solicitarEstorno(pagamento, RegistroLog.SISTEMA,
+                        "CLIENTE".equals(origem) ? "PEDIDO_CLIENTE" : "INTERDICAO");
+                if (solicitou) valorSolicitado = valorSolicitado.add(pagamento.getValorTaxa());
             } else if (aprovado(pagamento)) {
                 banco.update("UPDATE reserva_cancelamento SET valor_retido = valor_retido + ? WHERE reserva_id = ?",
                         pagamento.getValorTaxa(), reserva.getId());
-                logPagamento(pagamento, usuario, "TaxaRetidaCancelamentoCliente");
+                valorRetido = valorRetido.add(pagamento.getValorTaxa());
+                logPagamento(pagamento, usuario, "TaxaRetidaCancelamentoCliente",
+                        RegistroLog.SISTEMA, "PEDIDO_CLIENTE");
             } else if (pagamento.getMercadoPagoOrderId() != null && pagamento.getDataEstorno() == null) {
-                solicitarCancelamentoCobranca(pagamento);
+                enfileirar(pagamento, "CANCELAR", RegistroLog.SISTEMA,
+                        "CLIENTE".equals(origem) ? "PEDIDO_CLIENTE" : "INTERDICAO");
             }
         }
+        var detalhes = RegistroLog.reserva(reserva);
+        detalhes.putAll(RegistroLog.dados("direitoEstorno", direito, "valorSolicitadoEstorno", valorSolicitado,
+                "valorRetido", valorRetido, "motivo", "CLIENTE".equals(origem) ? "PEDIDO_CLIENTE" : "INTERDICAO",
+                "referenciaMotivo", "reserva_cancelamento"));
+        RegistroLog.preencher(log, RegistroLog.autor(usuario),
+                "CLIENTE".equals(origem) ? "Reserva cancelada a pedido do cliente." : "Reserva cancelada por interdição da quadra.",
+                anterior, RegistroLog.status(reserva), "Sucesso", detalhes);
+        logs.save(log);
     }
 
     public void solicitarCancelamentoCobranca(Pagamento pagamento) {
-        if (pagamento.getMercadoPagoOrderId() != null) enfileirar(pagamento, "CANCELAR");
+        if (pagamento.getMercadoPagoOrderId() != null) {
+            enfileirar(pagamento, "CANCELAR", RegistroLog.SISTEMA, "EXPIRACAO");
+        }
     }
 
-    public void solicitarEstorno(Pagamento pagamento) {
+    public boolean solicitarEstorno(Pagamento pagamento, String origem, String motivo) {
         if (pagamento.getValorTaxa().signum() <= 0 || pagamento.getDataEstorno() != null
-                || pagamento.isAprovacaoSimulada()) return;
-        enfileirar(pagamento, "ESTORNAR");
+                || pagamento.isAprovacaoSimulada()) return false;
+        boolean inseriu = enfileirar(pagamento, "ESTORNAR", origem, motivo);
         notificarEstorno(pagamento, "EstornoSolicitado", "Estorno solicitado",
                 "Registramos a solicitação de devolução da taxa da reserva #" + pagamento.getReserva().getId()
                 + ". A confirmação depende do Mercado Pago.");
+        return inseriu;
     }
 
-    private void enfileirar(Pagamento pagamento, String operacao) {
+    private boolean enfileirar(Pagamento pagamento, String operacao, String origem, String motivo) {
         int inseriu = banco.update("""
                 INSERT INTO pagamento_operacao(pagamento_id, operacao, proxima_tentativa)
                 VALUES (?, ?, UTC_TIMESTAMP())
                 ON DUPLICATE KEY UPDATE id = id
                 """, pagamento.getId(), operacao);
-        if (inseriu == 1) logPagamento(pagamento, null, "ESTORNAR".equals(operacao) ? "EstornoSolicitado" : "CancelamentoCobrancaSolicitado");
+        if (inseriu == 1) {
+            logPagamento(pagamento, null, "ESTORNAR".equals(operacao) ? "EstornoSolicitado" : "CancelamentoCobrancaSolicitado",
+                    origem, motivo);
+        }
+        return inseriu == 1;
     }
 
-    private void logPagamento(Pagamento pagamento, Usuario usuario, String acao) {
+    private void logPagamento(Pagamento pagamento, Usuario usuario, String acao, String origem, String motivo) {
         LogPagamento log = new LogPagamento();
         log.setPagamento(pagamento);
         log.setUsuario(usuario);
         log.setAcao(acao);
         log.setData_hora(HorarioLocaSport.emUtc(relogio.instant()));
+        var detalhes = RegistroLog.pagamento(pagamento);
+        detalhes.put("motivo", motivo);
+        String descricao = switch (acao) {
+            case "EstornoSolicitado" -> "Estorno da taxa solicitado.";
+            case "CancelamentoCobrancaSolicitado" -> "Cancelamento da cobrança solicitado.";
+            default -> "Taxa retida no cancelamento a pedido do cliente.";
+        };
+        if ("EstornoSolicitado".equals(acao)) detalhes.put("valorSolicitadoEstorno", pagamento.getValorTaxa());
+        if ("TaxaRetidaCancelamentoCliente".equals(acao)) detalhes.put("valorRetido", pagamento.getValorTaxa());
+        RegistroLog.preencher(log, usuario == null ? RegistroLog.sistema(origem) : RegistroLog.autor(usuario),
+                descricao, RegistroLog.status(pagamento), RegistroLog.status(pagamento),
+                acao.endsWith("Solicitado") ? "Solicitado" : "Sucesso", detalhes);
         logsPagamento.save(log);
     }
 

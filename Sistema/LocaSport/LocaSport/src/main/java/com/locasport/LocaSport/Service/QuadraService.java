@@ -123,6 +123,9 @@ public class QuadraService {
 
                 validarProprietario(existente, usuario);
 
+                var antes = RegistroLog.quadra(existente);
+                String fotoAnterior = existente.getFotoUrl();
+
                 if (dados.getDescricao() != null) {
                         if (dados.getDescricao().isBlank()) {
                                 throw new IllegalArgumentException(
@@ -183,7 +186,8 @@ public class QuadraService {
                 Quadra atualizada = quadraRepository.save(existente);
 
                 registrarLog(atualizada, usuario, interditou ? "Interdicao" : "Atualizacao",
-                                interditou ? motivo.strip() : null);
+                                interditou ? "INTERDICAO" : null, antes, interditou ? quantidade : null,
+                                !java.util.Objects.equals(fotoAnterior, atualizada.getFotoUrl()));
 
                 return atualizada;
         }
@@ -225,11 +229,12 @@ public class QuadraService {
                                         "Esta quadra já está inativa.");
                 }
 
+                var antes = RegistroLog.quadra(quadra);
                 quadra.setStatus(buscarStatus(QuadraStatus.Tipo.INATIVA));
 
                 Quadra desativada = quadraRepository.save(quadra);
 
-                registrarLog(desativada, usuario, "Desativacao");
+                registrarLog(desativada, usuario, "Desativacao", null, antes, null, false);
 
                 return desativada;
         }
@@ -363,17 +368,19 @@ public class QuadraService {
                         throw new IllegalArgumentException("A quadra tem reservas em aberto e não pode ser excluída.");
                 }
 
+                var antes = RegistroLog.quadra(quadra);
                 quadra.setStatus(buscarStatus(QuadraStatus.Tipo.EXCLUIDA));
                 quadraRepository.save(quadra);
-                registrarLog(quadra, usuario, "Exclusao");
+                registrarLog(quadra, usuario, "Exclusao", null, antes, null, false);
         }
 
         private void registrarLog(
                         Quadra quadra, Usuario usuario, String acao) {
-                registrarLog(quadra, usuario, acao, null);
+                registrarLog(quadra, usuario, acao, null, Map.of(), null, false);
         }
 
-        private void registrarLog(Quadra quadra, Usuario usuario, String acao, String motivo) {
+        private void registrarLog(Quadra quadra, Usuario usuario, String acao, String motivo,
+                        Map<String, Object> antes, Integer quantidade, boolean fotoAlterada) {
                 LogQuadra log = new LogQuadra();
 
                 log.setAcao(acao);
@@ -384,6 +391,25 @@ public class QuadraService {
                 log.setQuadraId(quadra.getId());
                 log.setDescricaoQuadra(quadra.getDescricao());
 
+                var detalhes = RegistroLog.quadra(quadra);
+                var alteracoes = RegistroLog.alteracoes(antes, detalhes);
+                if (fotoAlterada) alteracoes.put("foto", "Alterada");
+                if (!antes.isEmpty()) detalhes.put("alteracoes", alteracoes);
+                if (quantidade != null) {
+                        detalhes.put("reservasAfetadas", quantidade);
+                        detalhes.put("referenciaMotivo", "reserva_cancelamento");
+                }
+                String descricao = switch (acao) {
+                        case "Criacao" -> "Quadra criada.";
+                        case "Interdicao" -> "Quadra interditada.";
+                        case "Desativacao" -> "Quadra desativada.";
+                        case "Exclusao" -> "Quadra excluída logicamente.";
+                        default -> alteracoes.containsKey("status") && quadra.getStatus() != null
+                                && quadra.getStatus().getTipo() == QuadraStatus.Tipo.ATIVA
+                                ? "Quadra reativada." : "Cadastro ou configuração da quadra alterados.";
+                };
+                RegistroLog.preencher(log, RegistroLog.autor(usuario), descricao, RegistroLog.estado(antes),
+                        RegistroLog.estado(detalhes), "Sucesso", detalhes);
                 logQuadraRepository.save(log);
         }
 

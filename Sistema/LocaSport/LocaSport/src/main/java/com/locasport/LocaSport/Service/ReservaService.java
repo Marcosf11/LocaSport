@@ -170,6 +170,8 @@ public class ReservaService {
                 log.setUsuario(usuario);
                 log.setReserva(reservaSalva);
 
+                RegistroLog.preencher(log, RegistroLog.autor(usuario), "Reserva criada.", null,
+                        RegistroLog.status(reservaSalva), "Sucesso", RegistroLog.reserva(reservaSalva));
                 logReservaRepository.save(log);
 
                 return reservaSalva;
@@ -444,15 +446,19 @@ public class ReservaService {
                                 .findFirstByReserva_Id(reserva.getId())
                                 .orElse(null);
 
+                        String anterior = RegistroLog.status(reserva);
                         reserva.setStatus(cancelada);
                         reservaRepository.save(reserva);
 
                         LogReserva logReserva = new LogReserva();
                         logReserva.setAcao("ExpiracaoAutomatica");
                         logReserva.setData_hora(agora);
-                        logReserva.setUsuario(reserva.getUsuario());
+                        logReserva.setUsuario(null);
                         logReserva.setReserva(reserva);
 
+                        RegistroLog.preencher(logReserva, RegistroLog.sistema(RegistroLog.SISTEMA),
+                                "Reserva expirada automaticamente por ausência de pagamento no prazo.",
+                                anterior, RegistroLog.status(reserva), "Sucesso", RegistroLog.reserva(reserva));
                         logReservaRepository.save(logReserva);
 
                         if (pagamento == null || pagamento.getStatus() == null) {
@@ -474,9 +480,12 @@ public class ReservaService {
                                 LogPagamento logPagamento = new LogPagamento();
                                 logPagamento.setAcao(acaoLog);
                                 logPagamento.setData_hora(agora);
-                                logPagamento.setUsuario(reserva.getUsuario());
+                                logPagamento.setUsuario(null);
                                 logPagamento.setPagamento(pagamento);
 
+                                RegistroLog.preencher(logPagamento, RegistroLog.sistema(RegistroLog.SISTEMA),
+                                        "Reserva associada ao pagamento expirou.", RegistroLog.status(pagamento),
+                                        RegistroLog.status(pagamento), "Sucesso", RegistroLog.pagamento(pagamento));
                                 logPagamentoRepository.save(logPagamento);
                         }
                 }
@@ -549,6 +558,10 @@ public class ReservaService {
                 logReserva.setUsuario(usuario);
                 logReserva.setReserva(reserva);
 
+                var detalhes = RegistroLog.reserva(reserva);
+                detalhes.put("direitoEstorno", elegivelParaEstornoFuturo);
+                RegistroLog.preencher(logReserva, RegistroLog.autor(usuario), "Reserva cancelada pelo cliente.",
+                        statusAtual, RegistroLog.status(reserva), "Sucesso", detalhes);
                 logReservaRepository.save(logReserva);
 
                 if (pagamento != null && pagamento.getStatus() != null) {
@@ -572,6 +585,9 @@ public class ReservaService {
                                 logPagamento.setData_hora(agoraUtc);
                                 logPagamento.setUsuario(usuario);
                                 logPagamento.setPagamento(pagamento);
+                                RegistroLog.preencher(logPagamento, RegistroLog.autor(usuario),
+                                        "Reserva associada ao pagamento foi cancelada.", RegistroLog.status(pagamento),
+                                        RegistroLog.status(pagamento), "Sucesso", RegistroLog.pagamento(pagamento));
 
                                 logPagamentoRepository.save(logPagamento);
                         }

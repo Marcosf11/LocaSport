@@ -10,6 +10,8 @@ import com.locasport.LocaSport.repository.UsuarioRepository;
 import java.time.LocalTime;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -30,33 +32,34 @@ public class TarifaController {
     @PostMapping("/usuario/{usuarioId}")
     @ResponseStatus(HttpStatus.CREATED)
     public Tarifa salvar(
-            @PathVariable Long usuarioId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestBody Tarifa tarifa) {
 
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado"));
+        Usuario usuario = responsavel(jwt);
 
         return tarifaService.salvar(tarifa, usuario);
     }
 
     @PutMapping("/{id}/usuario/{usuarioId}")
-    public Tarifa atualizar(@PathVariable Long id, @PathVariable Long usuarioId, @RequestBody Tarifa tarifa) {
+    public Tarifa atualizar(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt, @RequestBody Tarifa tarifa) {
 
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
+        Usuario usuario = responsavel(jwt);
 
         return tarifaService.atualizar(id, tarifa, usuario);
     }
 
     @DeleteMapping("/{id}/usuario/{usuarioId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void excluir(@PathVariable Long id, @PathVariable Long usuarioId) {
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
+    public void excluir(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Usuario usuario = responsavel(jwt);
 
         tarifaService.excluir(id, usuario);
+    }
+
+    private Usuario responsavel(Jwt jwt) {
+        if (jwt == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        return usuarioRepository.findById(Long.valueOf(jwt.getSubject()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
 
     @GetMapping("/quadra/{quadraId}")

@@ -63,6 +63,10 @@ public class ArenaService {
         log.setUsuario(usuario);
         log.setArena(arenaSalva);
 
+        var detalhes = RegistroLog.arena(arenaSalva);
+        detalhes.put("percentualTaxa", arenaSalva.getPercentualTaxaReserva());
+        RegistroLog.preencher(log, RegistroLog.autor(usuario), "Arena criada.", null,
+                status.getDescricao(), "Sucesso", detalhes);
         logArenaRepository.save(log);
 
         return arenaSalva;

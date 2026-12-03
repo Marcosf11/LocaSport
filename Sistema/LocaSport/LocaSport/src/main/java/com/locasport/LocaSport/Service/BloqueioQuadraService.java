@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.locasport.LocaSport.model.BloqueioQuadra;
+import com.locasport.LocaSport.model.LogQuadra;
+import com.locasport.LocaSport.repository.LogQuadraRepository;
 import com.locasport.LocaSport.model.Quadra;
 import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.model.Usuario;
@@ -23,11 +25,14 @@ public class BloqueioQuadraService {
     private final BloqueioQuadraRepository bloqueioRepository;
     private final QuadraRepository quadraRepository;
     private final ReservaRepository reservaRepository;
+    private final LogQuadraRepository logs;
 
     public BloqueioQuadraService(
             BloqueioQuadraRepository bloqueioRepository,
             QuadraRepository quadraRepository,
-            ReservaRepository reservaRepository) {
+            ReservaRepository reservaRepository,
+            LogQuadraRepository logs) {
+        this.logs = logs;
 
         this.bloqueioRepository = bloqueioRepository;
         this.quadraRepository = quadraRepository;
@@ -103,7 +108,9 @@ public class BloqueioQuadraService {
 
         bloqueio.setFlAtivo(true);
 
-        return bloqueioRepository.save(bloqueio);
+        BloqueioQuadra salvo = bloqueioRepository.save(bloqueio);
+        registrarLog(salvo, usuario, true);
+        return salvo;
     }
 
     public List<BloqueioQuadra> listarPorQuadra(
@@ -144,6 +151,27 @@ public class BloqueioQuadraService {
 
         bloqueio.setFlAtivo(false);
         bloqueioRepository.save(bloqueio);
+        registrarLog(bloqueio, usuario, false);
+    }
+
+    private void registrarLog(BloqueioQuadra bloqueio, Usuario usuario, boolean criou) {
+        Quadra quadra = bloqueio.getQuadra();
+        var log = new LogQuadra();
+        log.setQuadra(quadra);
+        log.setQuadraId(quadra.getId());
+        log.setDescricaoQuadra(quadra.getDescricao());
+        log.setUsuario(usuario);
+        log.setAcao(criou ? "BloqueioHorario" : "DesbloqueioHorario");
+        log.setData_hora(HorarioLocaSport.agoraUtc());
+        var detalhes = RegistroLog.quadra(quadra);
+        detalhes.putAll(RegistroLog.dados("bloqueioId", bloqueio.getId(), "data", bloqueio.getData(),
+                "inicio", bloqueio.getHoraInicio(), "fim", bloqueio.getHoraFim(),
+                "motivo", criou ? "BLOQUEIO_HORARIO" : "REMOCAO_BLOQUEIO",
+                "referenciaMotivo", "bloqueio_quadra"));
+        RegistroLog.preencher(log, RegistroLog.autor(usuario),
+                criou ? "Horário da quadra bloqueado." : "Bloqueio de horário desativado.",
+                criou ? null : "Ativo", RegistroLog.ativo(criou), "Sucesso", detalhes);
+        logs.save(log);
     }
 
     public void validarBloqueio(Reserva reserva) {

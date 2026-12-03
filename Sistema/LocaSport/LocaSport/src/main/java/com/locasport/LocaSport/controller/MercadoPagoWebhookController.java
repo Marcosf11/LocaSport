@@ -123,7 +123,7 @@ public class MercadoPagoWebhookController {
         boolean eventoOrder = "order".equalsIgnoreCase(tipo)
                 && action.toLowerCase(Locale.ROOT).startsWith("order.");
         if (!checkoutPro && !eventoOrder) {
-            log.info("Webhook ignorado: tópico não é de Order. type={}, action={}", tipo, action);
+            log.info("Webhook ignorado: tópico não é de Order.");
             return ResponseEntity.ok().build();
         }
 
@@ -148,7 +148,7 @@ public class MercadoPagoWebhookController {
         }
 
         if (!orderIdBody.isBlank() && !orderId.equalsIgnoreCase(orderIdBody.trim())) {
-            log.warn("Webhook recusado: data.id da URL ({}) diferente do corpo ({}).", orderId, orderIdBody);
+            log.warn("Webhook recusado: identificador da URL diverge do corpo.");
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "O ID da Order da URL não corresponde ao ID do corpo.");
@@ -157,7 +157,7 @@ public class MercadoPagoWebhookController {
         String motivoAssinaturaInvalida = validarAssinatura(assinatura, requestId, orderId, segredo);
 
         if (motivoAssinaturaInvalida != null) {
-            log.warn("Webhook recusado para Order {}: {}", orderId, motivoAssinaturaInvalida);
+            log.warn("Webhook recusado: {}", motivoAssinaturaInvalida);
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Assinatura do webhook inválida.");
@@ -188,21 +188,24 @@ public class MercadoPagoWebhookController {
         } catch (ResponseStatusException e) {
             if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
                 // Order que não pertence a nenhum pagamento do sistema: não adianta reenviar.
-                log.warn("Webhook: Order {} não corresponde a nenhum pagamento. {}", orderId, e.getReason());
+                log.warn("Webhook: Order não corresponde a um pagamento conhecido.");
                 return ResponseEntity.ok().build();
             }
-            log.error("Webhook: erro ao processar Order {}: {}", orderId, e.getReason(), e);
+            pagamentoService.registrarFalhaReconciliacao(orderId, null, true, e);
+            log.error("Webhook: erro ao processar Order. HTTP={}", e.getStatusCode().value());
             throw e;
 
         } catch (RestClientException e) {
-            log.error("Webhook: falha ao consultar a Order {} no Mercado Pago.", orderId, e);
+            pagamentoService.registrarFalhaReconciliacao(orderId, null, true, e);
+            log.error("Webhook: falha de comunicação ao consultar a Order no Mercado Pago.");
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
                     "Não foi possível consultar a Order no Mercado Pago.",
                     e);
 
         } catch (RuntimeException e) {
-            log.error("Webhook: erro inesperado ao processar Order {}.", orderId, e);
+            pagamentoService.registrarFalhaReconciliacao(orderId, null, true, e);
+            log.error("Webhook: falha de processamento da Order no Mercado Pago.");
             throw e;
         }
 

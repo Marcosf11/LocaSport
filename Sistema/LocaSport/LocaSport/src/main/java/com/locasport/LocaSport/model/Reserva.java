@@ -64,6 +64,10 @@ public class Reserva {
         return percentualTaxaRegistrado;
     }
 
+    public BigDecimal valorTaxaRegistrado() {
+        return valorTaxaRegistrado;
+    }
+
     public Reserva() {
     }
 

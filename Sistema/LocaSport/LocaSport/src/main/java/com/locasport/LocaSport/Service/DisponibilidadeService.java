@@ -12,6 +12,7 @@ import com.locasport.LocaSport.repository.DisponibilidadeRepository;
 import com.locasport.LocaSport.repository.LogDisponibilidadeRepository;
 import com.locasport.LocaSport.repository.QuadraRepository;
 
+import java.util.Map;
 import java.time.DayOfWeek;
 import java.util.List;
 
@@ -57,7 +58,7 @@ public class DisponibilidadeService {
         Disponibilidade salva =
                 disponibilidadeRepository.save(disponibilidade);
 
-        registrarLog(salva, usuario, "Criacao");
+        registrarLog(salva, usuario, "Criacao", Map.of());
 
         return salva;
     }
@@ -100,6 +101,7 @@ public class DisponibilidadeService {
 
         Quadra quadra = buscarQuadraDoAdministrador(quadraId, usuario);
 
+        var antes = RegistroLog.disponibilidade(existente);
         existente.setDiaSemana(dadosAtualizados.getDiaSemana());
         existente.setHoraInicio(dadosAtualizados.getHoraInicio());
         existente.setHoraFim(dadosAtualizados.getHoraFim());
@@ -109,7 +111,7 @@ public class DisponibilidadeService {
         Disponibilidade atualizada =
                 disponibilidadeRepository.save(existente);
 
-        registrarLog(atualizada, usuario, "Atualizacao");
+        registrarLog(atualizada, usuario, "Atualizacao", antes);
 
         return atualizada;
     }
@@ -138,10 +140,11 @@ public class DisponibilidadeService {
                     "Disponibilidade já está inativa.");
         }
 
+        var antes = RegistroLog.disponibilidade(disponibilidade);
         disponibilidade.setFlAtivo(false);
         disponibilidadeRepository.save(disponibilidade);
 
-        registrarLog(disponibilidade, usuario, "Exclusao");
+        registrarLog(disponibilidade, usuario, "Exclusao", antes);
     }
 
     public void validarDisponibilidade(Reserva reserva) {
@@ -233,7 +236,7 @@ public class DisponibilidadeService {
     private void registrarLog(
             Disponibilidade disponibilidade,
             Usuario usuario,
-            String acao) {
+            String acao, Map<String, Object> antes) {
 
         LogDisponibilidade log = new LogDisponibilidade();
         log.setAcao(acao);
@@ -241,6 +244,15 @@ public class DisponibilidadeService {
         log.setUsuario(usuario);
         log.setDisponibilidade(disponibilidade);
 
+        var detalhes = RegistroLog.disponibilidade(disponibilidade);
+        String descricao = switch (acao) {
+            case "Criacao" -> "Horário de funcionamento criado.";
+            case "Exclusao" -> "Horário de funcionamento desativado.";
+            default -> "Horário de funcionamento alterado.";
+        };
+        if (!antes.isEmpty()) detalhes.put("alteracoes", RegistroLog.alteracoes(antes, detalhes));
+        RegistroLog.preencher(log, RegistroLog.autor(usuario), descricao, RegistroLog.estado(antes),
+                RegistroLog.estado(detalhes), "Sucesso", detalhes);
         logDisponibilidadeRepository.save(log);
     }
 }

@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 import jakarta.persistence.*;
 
 @Entity
-public class LogQuadra {
+public class LogQuadra extends DadosLog {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

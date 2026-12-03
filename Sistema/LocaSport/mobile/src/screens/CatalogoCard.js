@@ -27,14 +27,17 @@ export default function CatalogoCard({ quadra, distancia, favorito, bloqueado, o
   const [fotoComErro, setFotoComErro] = useState(null);
 
   return (
-    <View style={styles.card}>
+    <Pressable accessible={false} style={styles.card} onPress={onAbrir}>
       <View style={styles.capa}>
         {quadra.fotoUrl && fotoComErro !== quadra.fotoUrl ? (
           <Image source={{ uri: quadra.fotoUrl }} style={styles.imagem} resizeMode="cover"
             onError={() => setFotoComErro(quadra.fotoUrl)} />
         ) : <Ionicons name="football-outline" size={42} color="#318475" />}
         <Pressable accessibilityRole="button" accessibilityLabel={(favorito ? "Remover dos favoritos: " : "Adicionar aos favoritos: ") + quadra.descricao}
-          accessibilityState={{ selected: favorito, disabled: bloqueado }} disabled={bloqueado} onPress={onFavorito}
+          accessibilityState={{ selected: favorito, disabled: bloqueado }} onPress={(event) => {
+            event.stopPropagation();
+            if (!bloqueado) onFavorito();
+          }}
           style={({ pressed }) => [styles.coracao, (pressed || bloqueado) && styles.coracaoInativo]}>
           <Ionicons name={favorito ? "heart" : "heart-outline"} size={23} color={favorito ? cores.erro : cores.azulEscuro} />
         </Pressable>
@@ -59,9 +62,12 @@ export default function CatalogoCard({ quadra, distancia, favorito, bloqueado, o
               </>
             )}
           </View>
-          <BotaoRotulo titulo="Ver horários" icone="calendar-outline" onPress={onAbrir} />
+          <BotaoRotulo titulo="Ver horários" icone="calendar-outline" onPress={(event) => {
+            event.stopPropagation();
+            onAbrir();
+          }} />
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }

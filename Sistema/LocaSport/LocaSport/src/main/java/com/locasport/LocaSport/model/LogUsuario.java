@@ -11,7 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
 @Entity
-public class LogUsuario {
+public class LogUsuario extends DadosLog {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

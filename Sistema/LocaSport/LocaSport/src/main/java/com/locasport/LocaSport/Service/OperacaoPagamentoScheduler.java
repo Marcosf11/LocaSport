@@ -1,7 +1,6 @@
 package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.config.HorarioLocaSport;
-import com.locasport.LocaSport.model.LogPagamento;
 import com.locasport.LocaSport.repository.*;
 import java.math.BigDecimal;
 import java.util.List;
@@ -53,6 +52,13 @@ public class OperacaoPagamentoScheduler {
             } catch (RuntimeException erro) {
                 banco.update("UPDATE pagamento_operacao SET ultimo_erro = ? WHERE id = ?",
                         erro.getClass().getSimpleName(), id);
+                try {
+                    registrarTentativa(id, "Falha", erro instanceof org.springframework.web.client.RestClientException
+                            ? "FALHA_COMUNICACAO_PROVEDOR" : "FALHA_RECONCILIACAO");
+                } catch (RuntimeException falhaNoLog) {
+                    org.slf4j.LoggerFactory.getLogger(OperacaoPagamentoScheduler.class)
+                            .warn("Não foi possível persistir a falha da operação de pagamento {}.", id);
+                }
             }
         }
     }
@@ -88,19 +94,21 @@ public class OperacaoPagamentoScheduler {
                 order = mercadoPago.estornarOrder(orderId, checkoutPro);
             }
             if (orderId.equals(String.valueOf(order.get("id"))) && estornoConfirmado(order, taxa)) {
-                finalizar(id, orderId, true);
+                finalizar(id, orderId, true, order);
             } else if (!estornoEmProcessamento(order)) {
                 throw new IllegalStateException("Estorno integral ainda não confirmado.");
+            } else {
+                registrarTentativa(id, "Em processamento", null);
             }
         } else {
             if ("processed".equals(order.get("status")) && "accredited".equals(order.get("status_detail"))) {
                 pagamentos.processarOrderMercadoPago(orderId);
-                finalizar(id, orderId, false);
+                finalizar(id, orderId, false, order);
                 return;
             }
             if (!encerrada(order)) order = mercadoPago.cancelarOrderCartao(orderId, checkoutPro);
             if (orderId.equals(String.valueOf(order.get("id"))) && encerrada(order)) {
-                finalizar(id, orderId, false);
+                finalizar(id, orderId, false, order);
             }
         }
     }
@@ -121,17 +129,22 @@ public class OperacaoPagamentoScheduler {
     }
 
     private boolean estornoConfirmado(Map<?, ?> order, BigDecimal taxa) {
+        return valorEstornado(order).compareTo(taxa) == 0;
+    }
+
+    private BigDecimal valorEstornado(Map<?, ?> order) {
         return estornos(order).stream().filter(item -> item instanceof Map<?, ?>)
                 .map(item -> (Map<?, ?>) item).filter(estorno -> "processed".equals(estorno.get("status")))
                 .map(estorno -> new BigDecimal(String.valueOf(estorno.get("amount"))))
-                .reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(taxa) == 0;
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private void finalizar(Long id, String orderId, boolean estorno) {
+    private void finalizar(Long id, String orderId, boolean estorno, Map<?, ?> order) {
         transacao.executeWithoutResult(ignorado -> {
             var pagamento = repository.bloquearPorOrder(orderId).orElseThrow();
             int atualizou = banco.update("UPDATE pagamento_operacao SET concluida = TRUE, ultimo_erro = NULL WHERE id = ? AND concluida = FALSE", id);
             if (atualizou == 0) return;
+            String anterior = RegistroLog.status(pagamento);
             if (estorno) {
                 pagamento.setDataEstorno(HorarioLocaSport.agoraUtc());
                 pagamento.setStatus(status.findByDescricaoIgnoreCase("Estornado").orElseThrow());
@@ -140,12 +153,46 @@ public class OperacaoPagamentoScheduler {
             } else if ("Pendente".equalsIgnoreCase(pagamento.getStatus().getDescricao())) {
                 pagamento.setStatus(status.findByDescricaoIgnoreCase("Expirado").orElseThrow());
             }
-            LogPagamento log = new LogPagamento();
-            log.setPagamento(pagamento);
-            log.setData_hora(HorarioLocaSport.agoraUtc());
-            log.setAcao(estorno ? "EstornoConfirmadoMercadoPago" : "CobrancaCanceladaReconciliada");
-            logs.save(log);
+            String statusExterno = String.valueOf(order.get("status"));
+            boolean cancelada = "canceled".equals(statusExterno);
+            Integer tentativa = banco.queryForObject("SELECT tentativas FROM pagamento_operacao WHERE id = ?",
+                    Integer.class, id);
+            var detalhes = RegistroLog.dados("operacaoId", id, "statusExterno", statusExterno,
+                    "tentativa", tentativa, "novaTentativa", tentativa != null && tentativa > 1);
+            if (estorno) {
+                detalhes.put("valorEstornado", valorEstornado(order));
+                detalhes.put("estornoIds", estornos(order).stream()
+                        .filter(item -> item instanceof Map<?, ?>).map(item -> (Map<?, ?>) item)
+                        .filter(item -> "processed".equals(item.get("status")) && item.get("id") != null)
+                        .map(item -> RegistroLog.identificadorExterno(item.get("id")))
+                        .filter(java.util.Objects::nonNull).toList());
+            }
+            String descricao = estorno ? "Estorno confirmado pelo Mercado Pago."
+                    : cancelada ? "Cancelamento da cobrança confirmado pelo Mercado Pago."
+                    : "Situação da cobrança reconciliada com o Mercado Pago.";
+            logs.save(RegistroLog.logPagamento(pagamento, null, RegistroLog.sistema(RegistroLog.SISTEMA),
+                    estorno ? "EstornoConfirmadoMercadoPago" : "CobrancaCanceladaReconciliada",
+                    descricao, anterior, "Sucesso", detalhes));
+        });
+    }
+
+    private void registrarTentativa(Long id, String resultado, String codigoErro) {
+        transacao.executeWithoutResult(ignorado -> {
+            var tarefa = banco.queryForMap("""
+                    SELECT pagamento_id, operacao, tentativas FROM pagamento_operacao WHERE id = ?
+                    """, id);
+            var pagamento = repository.findById(((Number) tarefa.get("pagamento_id")).longValue()).orElseThrow();
+            boolean estorno = "ESTORNAR".equals(tarefa.get("operacao"));
+            boolean falhou = codigoErro != null;
+            int tentativa = ((Number) tarefa.get("tentativas")).intValue();
+            var detalhes = RegistroLog.dados("operacaoId", id, "tentativa", tentativa,
+                    "novaTentativa", tentativa > 1, "codigoErro", codigoErro);
+            if (estorno) detalhes.put("valorSolicitadoEstorno", pagamento.getValorTaxa());
+            logs.save(RegistroLog.logPagamento(pagamento, null, RegistroLog.sistema(RegistroLog.SISTEMA),
+                    estorno ? (falhou ? "EstornoFalhou" : "EstornoEmProcessamento") : "CancelamentoCobrancaFalhou",
+                    estorno ? (falhou ? "Tentativa de estorno malsucedida." : "Estorno em processamento no Mercado Pago.")
+                            : "Tentativa de cancelar a cobrança malsucedida.",
+                    RegistroLog.status(pagamento), resultado, detalhes));
         });
     }
 }
-

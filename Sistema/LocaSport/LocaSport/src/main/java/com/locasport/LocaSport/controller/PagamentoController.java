@@ -195,14 +195,18 @@ public class PagamentoController {
         }
 
         try {
-            return pagamentoService.processarOrderMercadoPago(orderId);
+            return pagamentoService.processarOrderMercadoPago(orderId, null, usuario);
 
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     e.getMessage());
 
+        } catch (IllegalStateException e) {
+            pagamentoService.registrarFalhaReconciliacao(orderId, usuario, false, e);
+            throw e;
         } catch (RestClientException e) {
+            pagamentoService.registrarFalhaReconciliacao(orderId, usuario, false, e);
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
                     "Não foi possível consultar o Mercado Pago.",

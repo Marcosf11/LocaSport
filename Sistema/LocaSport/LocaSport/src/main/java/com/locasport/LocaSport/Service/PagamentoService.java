@@ -22,6 +22,9 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
@@ -103,12 +106,30 @@ public class PagamentoService {
 
                 String chaveIdempotencia = "locasport-pagamento-" + salvo.getId();
 
-                Map<?, ?> resposta = mercadoPagoService.criarOrderPix(
-                        salvo.getId(),
-                        valorTaxa,
-                        pagador.getEmail(),
-                        chaveIdempotencia);
+                Map<?, ?> resposta;
+                try {
+                        resposta = mercadoPagoService.criarOrderPix(
+                                salvo.getId(), valorTaxa, pagador.getEmail(), chaveIdempotencia);
+                        return concluirPix(salvo, usuario, resposta);
+                } catch (RestClientException | IllegalStateException erro) {
+                        var detalhes = RegistroLog.pagamento(salvo);
+                        detalhes.remove("pagamentoId");
+                        detalhes.put("tentativaPagamentoId", salvo.getId());
+                        var autor = RegistroLog.autor(usuario);
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                                @Override
+                                public void afterCompletion(int status) {
+                                        if (status == STATUS_ROLLED_BACK) {
+                                                registrarFalhaIntegracao("PixGeracaoFalhou", "Falha ao gerar Pix.",
+                                                        usuario, autor, null, null, erro, detalhes);
+                                        }
+                                }
+                        });
+                        throw erro;
+                }
+        }
 
+        private Pagamento concluirPix(Pagamento salvo, Usuario usuario, Map<?, ?> resposta) {
                 if (resposta == null || resposta.get("id") == null) {
                         throw new IllegalStateException(
                                 "O Mercado Pago não retornou o ID da Order.");
@@ -174,7 +195,11 @@ public class PagamentoService {
                         }
                 }
 
-                return pagamentoRepository.save(salvo);
+                Pagamento atualizado = pagamentoRepository.save(salvo);
+                logPagamentoRepository.save(RegistroLog.logPagamento(atualizado, usuario, RegistroLog.autor(usuario),
+                        "PixGerado", "Pix gerado e associado ao pagamento da reserva.", RegistroLog.status(atualizado),
+                        "Sucesso", RegistroLog.dados()));
+                return atualizado;
         }
 
         public CheckoutCartaoResponse iniciarCartao(Long reservaId, MetodoCartao metodo, Usuario usuario) {
@@ -186,7 +211,13 @@ public class PagamentoService {
                 }
 
                 Long pagamentoId = transacao.execute(status -> prepararCheckoutCartao(reservaId, metodo, usuario));
-                return transacao.execute(status -> criarCheckoutCartao(reservaId, pagamentoId, usuario));
+                try {
+                        return transacao.execute(status -> criarCheckoutCartao(reservaId, pagamentoId, usuario));
+                } catch (RestClientException erro) {
+                        registrarFalhaIntegracao("CheckoutCartaoFalhou", "Falha ao disponibilizar o checkout de cartão.",
+                                usuario, RegistroLog.autor(usuario), pagamentoId, null, erro, RegistroLog.dados());
+                        throw erro;
+                }
         }
 
         private Long prepararCheckoutCartao(Long reservaId, MetodoCartao metodo, Usuario usuario) {
@@ -254,7 +285,11 @@ public class PagamentoService {
                 }
                 pagamento.setMercadoPagoOrderId(orderId);
                 pagamento.setCheckoutCartaoUrl(url);
-                return respostaCartao(pagamentoRepository.save(pagamento), HorarioLocaSport.agoraUtc());
+                Pagamento atualizado = pagamentoRepository.save(pagamento);
+                logPagamentoRepository.save(RegistroLog.logPagamento(atualizado, usuario, RegistroLog.autor(usuario),
+                        "CheckoutCartaoDisponibilizado", "Checkout de cartão de crédito disponibilizado.",
+                        RegistroLog.status(atualizado), "Sucesso", RegistroLog.dados()));
+                return respostaCartao(atualizado, HorarioLocaSport.agoraUtc());
         }
 
         @Transactional
@@ -433,16 +468,19 @@ public class PagamentoService {
                                 .orElseThrow(() -> new IllegalStateException(
                                         "Status de reserva Confirmada não cadastrado."));
 
+                        String anterior = RegistroLog.status(reserva);
                         reserva.setStatus(confirmada);
                         reservaRepository.save(reserva);
+                        registrarConfirmacaoReserva(reserva, pagamento, usuario, RegistroLog.autor(usuario), anterior,
+                                "Reserva confirmada após aprovação simulada do pagamento.");
                 }
 
                 Pagamento atualizado = pagamentoRepository.save(pagamento);
 
-                registrarLog(
-                        atualizado,
-                        usuario,
-                        aprovado ? "PagamentoAprovado" : "PagamentoRecusado");
+                logPagamentoRepository.save(RegistroLog.logPagamento(atualizado, usuario, RegistroLog.autor(usuario),
+                        aprovado ? "PagamentoAprovado" : "PagamentoRecusado",
+                        aprovado ? "Aprovação simulada do pagamento." : "Recusa simulada do pagamento.",
+                        "Pendente", aprovado ? "Sucesso" : "Recusado", RegistroLog.dados("simulacao", true)));
 
                 return atualizado;
         }
@@ -459,6 +497,14 @@ public class PagamentoService {
 
         @Transactional
         public Pagamento processarOrderMercadoPago(String orderId, Boolean origemWebhookCheckoutPro) {
+                return processarOrderMercadoPago(orderId, origemWebhookCheckoutPro, null);
+        }
+
+        @Transactional
+        public Pagamento processarOrderMercadoPago(String orderId, Boolean origemWebhookCheckoutPro, Usuario responsavel) {
+                var autor = responsavel == null
+                        ? RegistroLog.sistema(origemWebhookCheckoutPro == null ? RegistroLog.SISTEMA : RegistroLog.WEBHOOK)
+                        : RegistroLog.autor(responsavel);
 
                 if (orderId == null || orderId.isBlank()) {
                         throw new IllegalArgumentException(
@@ -513,13 +559,21 @@ public class PagamentoService {
                 boolean cartao = MetodoCartao.corresponde(pagamento.getMetodoPagamento());
                 if (!"processed".equalsIgnoreCase(status) || !"accredited".equalsIgnoreCase(detalhe)) {
                         if (cartao && Set.of("failed", "canceled", "expired").contains(status)) {
-                                encerrarCheckoutCartao(pagamento, "failed".equals(status) ? "Recusado" : "Expirado");
+                                encerrarCheckoutCartao(pagamento, "failed".equals(status) ? "Recusado" : "Expirado",
+                                        responsavel, autor, status);
                         }
                         return pagamento;
                 }
 
                 if (cartao) validarCartaoAprovado(order, pagamento);
-                confirmarPagamentoMercadoPago(pagamento, reserva);
+                BigDecimal valorPago = null;
+                try {
+                        String recebido = texto(order, "total_paid_amount");
+                        if (!recebido.isBlank()) valorPago = new BigDecimal(recebido);
+                } catch (NumberFormatException ignorado) {
+                        // O campo opcional de auditoria não altera o processamento da aprovação.
+                }
+                confirmarPagamentoMercadoPago(pagamento, reserva, responsavel, autor, valorPago);
                 return pagamento;
         }
 
@@ -574,10 +628,20 @@ public class PagamentoService {
         }
 
         private void encerrarCheckoutCartao(Pagamento pagamento, String status) {
+                encerrarCheckoutCartao(pagamento, status, null, RegistroLog.sistema(RegistroLog.SISTEMA), null);
+        }
+
+        private void encerrarCheckoutCartao(Pagamento pagamento, String status, Usuario responsavel,
+                        RegistroLog.Autor autor, String statusExterno) {
                 if (!"Pendente".equalsIgnoreCase(pagamento.getStatus().getDescricao())) return;
                 pagamento.setStatus(buscarStatusPagamento(status));
                 pagamentoRepository.save(pagamento);
-                registrarLog(pagamento, null, "PagamentoCartao" + status);
+                String descricao = "canceled".equals(statusExterno) ? "Cobrança de cartão cancelada no Mercado Pago."
+                        : "Recusado".equals(status) ? "Pagamento com cartão recusado." : "Checkout de cartão expirado.";
+                logPagamentoRepository.save(RegistroLog.logPagamento(pagamento, responsavel, autor,
+                        "PagamentoCartao" + status, descricao, "Pendente",
+                        "Recusado".equals(status) ? "Recusado" : "Sucesso",
+                        RegistroLog.dados("statusExterno", statusExterno)));
         }
 
         public Pagamento encerrarCartaoAntesDeCancelarReserva(Long reservaId) {
@@ -604,7 +668,8 @@ public class PagamentoService {
                         "Aguarde a confirmação do pagamento de cartão antes de cancelar a reserva.");
         }
 
-        private void confirmarPagamentoMercadoPago(Pagamento pagamento, Reserva reserva) {
+        private void confirmarPagamentoMercadoPago(Pagamento pagamento, Reserva reserva, Usuario responsavel,
+                        RegistroLog.Autor autor, BigDecimal valorPago) {
 
                 String statusPagamento = pagamento.getStatus() == null
                         ? ""
@@ -667,6 +732,8 @@ public class PagamentoService {
                         if (MetodoCartao.corresponde(pagamento.getMetodoPagamento())) reserva.setStatus_Pagamento(true);
                         reservaRepository.save(reserva);
 
+                        registrarConfirmacaoReserva(reserva, pagamento, responsavel, autor, statusReserva,
+                                "Reserva confirmada após aprovação do pagamento pelo Mercado Pago.");
                         acaoLog = "PagamentoAprovadoMercadoPago";
 
                 } else if (reservaConfirmada && !checkoutExpirado) {
@@ -678,19 +745,18 @@ public class PagamentoService {
                         acaoLog = "PagamentoAprovadoMercadoPagoReservaCanceladaOuExpirada";
                         if ("Cancelada".equalsIgnoreCase(statusReserva)
                                 || (cartao && (reservaExpirada || checkoutExpirado || "Expirada".equalsIgnoreCase(statusReserva)))) {
-                                cancelamentos.solicitarEstorno(pagamento);
+                                cancelamentos.solicitarEstorno(pagamento,
+                                        RegistroLog.WEBHOOK.equals(autor.origem()) ? RegistroLog.WEBHOOK : RegistroLog.SISTEMA,
+                                        "PAGAMENTO_APROVADO_APOS_CANCELAMENTO_OU_EXPIRACAO");
                         }
                 }
 
                 pagamentoRepository.save(pagamento);
 
-                LogPagamento log = new LogPagamento();
-                log.setAcao(acaoLog);
-                log.setData_hora(agora);
-                log.setUsuario(null);
-                log.setPagamento(pagamento);
+                logPagamentoRepository.save(RegistroLog.logPagamento(pagamento, responsavel, autor, acaoLog,
+                        "Pagamento aprovado pelo Mercado Pago.", statusPagamento, "Sucesso",
+                        RegistroLog.dados("valorPago", valorPago, "statusReserva", RegistroLog.status(reserva))));
 
-                logPagamentoRepository.save(log);
         }
 
         @Transactional
@@ -763,6 +829,11 @@ public class PagamentoService {
                 log.setUsuario(usuario);
                 log.setReserva(reservaSalva);
 
+                var detalhes = RegistroLog.reserva(reservaSalva);
+                detalhes.putAll(RegistroLog.dados("percentualTaxa", percentualTaxa,
+                        "valorCobrado", BigDecimal.ZERO, "valorRestante", reservaSalva.getValor()));
+                RegistroLog.preencher(log, RegistroLog.autor(usuario), "Reserva confirmada sem taxa de reserva.",
+                        "Pendente", RegistroLog.status(reservaSalva), "Sucesso", detalhes);
                 logReservaRepository.save(log);
 
                 return reservaSalva;
@@ -816,6 +887,53 @@ public class PagamentoService {
                 }
         }
 
+        public void registrarFalhaReconciliacao(String orderId, Usuario responsavel, boolean webhook,
+                        RuntimeException erro) {
+                var autor = webhook ? RegistroLog.sistema(RegistroLog.WEBHOOK) : RegistroLog.autor(responsavel);
+                registrarFalhaIntegracao("ReconciliacaoPagamentoFalhou", "Falha ao reconciliar a cobrança com o Mercado Pago.",
+                        responsavel, autor, null, orderId, erro, RegistroLog.dados());
+        }
+
+        private void registrarFalhaIntegracao(String acao, String descricao, Usuario responsavel,
+                        RegistroLog.Autor autor, Long pagamentoId, String orderId, RuntimeException erro,
+                        Map<String, Object> contexto) {
+                var independente = new TransactionTemplate(transacao.getTransactionManager());
+                independente.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                try {
+                        independente.executeWithoutResult(status -> {
+                                Pagamento pagamento = pagamentoId != null
+                                        ? pagamentoRepository.findById(pagamentoId).orElse(null)
+                                        : orderId == null ? null : pagamentoRepository.bloquearPorOrder(orderId).orElse(null);
+                                if (orderId != null && pagamento == null) return;
+                                String codigo = erro instanceof RestClientException ? "FALHA_COMUNICACAO_PROVEDOR"
+                                        : "RESPOSTA_INVALIDA_OU_DIVERGENTE";
+                                var detalhes = pagamento == null ? RegistroLog.dados() : RegistroLog.pagamento(pagamento);
+                                detalhes.putAll(contexto);
+                                detalhes.put("codigoErro", codigo);
+                                LogPagamento log = new LogPagamento();
+                                log.setAcao(acao);
+                                log.setData_hora(HorarioLocaSport.agoraUtc());
+                                log.setUsuario(responsavel);
+                                log.setPagamento(pagamento);
+                                String anterior = pagamento == null ? null : RegistroLog.status(pagamento);
+                                RegistroLog.preencher(log, autor, descricao, anterior, anterior, "Falha", detalhes);
+                                logPagamentoRepository.save(log);
+                        });
+                } catch (RuntimeException falhaAoRegistrar) {
+                        org.slf4j.LoggerFactory.getLogger(PagamentoService.class)
+                                .warn("Não foi possível persistir a falha de integração. Ação: {}", acao);
+                }
+        }
+
+        private void registrarConfirmacaoReserva(Reserva reserva, Pagamento pagamento, Usuario responsavel,
+                        RegistroLog.Autor autor, String anterior, String descricao) {
+                var detalhes = RegistroLog.dados("pagamentoId", pagamento.getId(), "percentualTaxa",
+                        pagamento.getPercentualTaxa(), "valorCobrado", pagamento.getValorTaxa(), "valorRestante",
+                        pagamento.getValorRestante(), "simulado", pagamento.isAprovacaoSimulada());
+                logReservaRepository.save(RegistroLog.logReserva(reserva, responsavel, autor,
+                        "ConfirmacaoPagamento", descricao, anterior, detalhes));
+        }
+
         private void registrarLog(
                 Pagamento pagamento, Usuario usuario, String acao) {
 
@@ -825,6 +943,8 @@ public class PagamentoService {
                 log.setUsuario(usuario);
                 log.setPagamento(pagamento);
 
+                RegistroLog.preencher(log, RegistroLog.autor(usuario), "Pagamento iniciado para a reserva.",
+                        null, RegistroLog.status(pagamento), "Iniciado", RegistroLog.pagamento(pagamento));
                 logPagamentoRepository.save(log);
         }
 
@@ -866,6 +986,10 @@ public class PagamentoService {
                         log.setUsuario(null);
                         log.setPagamento(pagamento);
 
+                        var detalhes = RegistroLog.pagamento(pagamento);
+                        detalhes.put("status", "Expirado");
+                        RegistroLog.preencher(log, RegistroLog.sistema(RegistroLog.SISTEMA), "Prazo do pagamento expirado.",
+                                "Pendente", "Expirado", "Sucesso", detalhes);
                         logPagamentoRepository.save(log);
                 }
         }

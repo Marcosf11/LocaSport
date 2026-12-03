@@ -127,23 +127,20 @@ public class MercadoPagoService {
 
         } catch (RestClientResponseException e) {
             log.error(
-                    "Mercado Pago recusou a criação da Order Pix. Pagamento ID: {}, HTTP: {}, resposta: {}",
+                    "Mercado Pago recusou a criação da Order Pix. Pagamento ID: {}, HTTP: {}",
                     pagamentoId,
-                    e.getStatusCode(),
-                    e.getResponseBodyAsString(),
-                    e
+                    e.getStatusCode()
             );
 
-            throw e;
+            throw new RestClientException("O Mercado Pago recusou a Order Pix.");
 
         } catch (RestClientException e) {
             log.error(
                     "Falha de comunicação com o Mercado Pago ao criar Order Pix. Pagamento ID: {}",
-                    pagamentoId,
-                    e
+                    pagamentoId
             );
 
-            throw e;
+            throw new RestClientException("Falha de comunicação ao criar Order Pix.");
         }
     }
 
@@ -270,11 +267,10 @@ public class MercadoPagoService {
 
         } catch (RestClientException e) {
             log.error(
-                    "Falha de comunicação ao consultar Order no Mercado Pago.",
-                    e
+                    "Falha de comunicação ao consultar Order no Mercado Pago."
             );
 
-            throw e;
+            throw new RestClientException("Falha de comunicação ao consultar a Order.");
         }
     }
 }

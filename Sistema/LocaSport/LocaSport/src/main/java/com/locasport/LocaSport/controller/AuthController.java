@@ -3,6 +3,7 @@ package com.locasport.LocaSport.controller;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 
 import com.locasport.LocaSport.Service.JwtService;
+import com.locasport.LocaSport.Service.RegistroLog;
 import com.locasport.LocaSport.Service.UsuarioService;
 import com.locasport.LocaSport.dto.AlterarSenhaRequest;
 import com.locasport.LocaSport.Service.ProtecaoDadosService;
@@ -29,6 +30,8 @@ public class AuthController {
         private final ProtecaoDadosService protecaoDadosService;
         private final JwtService jwtService;
         private final UsuarioService usuarioService;
+        private final java.util.concurrent.atomic.AtomicLong ultimaFalhaSemConta =
+                        new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
         private static final int LIMITE_TENTATIVAS = 5;
         private static final int TEMPO_BLOQUEIO_MINUTOS = 15;
 
@@ -84,9 +87,15 @@ public class AuthController {
 
                 Usuario usuario = usuarioRepository
                                 .buscarPorCpfComBloqueio(indiceCpf)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.UNAUTHORIZED,
-                                                "CPF ou senha inválidos."));
+                                .orElse(null);
+                if (usuario == null) {
+                        long minuto = java.time.Instant.now().getEpochSecond() / 60;
+                        long anterior = ultimaFalhaSemConta.get();
+                        if (minuto > anterior && ultimaFalhaSemConta.compareAndSet(anterior, minuto)) {
+                                falhaLogin(null, "CONTA_NAO_IDENTIFICADA");
+                        }
+                        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "CPF ou senha inválidos.");
+                }
 
                 LocalDateTime agora = HorarioLocaSport.agoraUtc();
                 if (usuario.getBloqueadoAte() != null) {
@@ -94,6 +103,7 @@ public class AuthController {
                                 throw new ResponseStatusException(HttpStatus.LOCKED,
                                                 "Tentativas excedidas. Tente novamente mais tarde.");
                         }
+                        eventoBloqueio(usuario, false);
                         usuario.setBloqueadoAte(null);
                         usuario.setTentativasLogin(0);
                         usuarioRepository.save(usuario);
@@ -110,6 +120,8 @@ public class AuthController {
                                                 agora.plusMinutes(TEMPO_BLOQUEIO_MINUTOS));
 
                                 usuarioRepository.save(usuario);
+                                falhaLogin(usuario, "CREDENCIAL_INVALIDA");
+                                eventoBloqueio(usuario, true);
 
                                 throw new ResponseStatusException(
                                                 HttpStatus.LOCKED,
@@ -117,6 +129,7 @@ public class AuthController {
                         }
 
                         usuarioRepository.save(usuario);
+                        falhaLogin(usuario, "CREDENCIAL_INVALIDA");
 
                         throw new ResponseStatusException(
                                         HttpStatus.UNAUTHORIZED,
@@ -126,6 +139,7 @@ public class AuthController {
                 if (usuario.getStatus() == null
                                 || !"Ativo".equalsIgnoreCase(
                                                 usuario.getStatus().getDescricao())) {
+                        falhaLogin(usuario, "CONTA_INATIVA");
                         throw new ResponseStatusException(
                                         HttpStatus.UNAUTHORIZED,
                                         "CPF ou senha inválidos.");
@@ -137,6 +151,8 @@ public class AuthController {
 
                 String token = jwtService.gerarToken(usuario);
 
+                usuarioService.registrarEvento(usuario, usuario, RegistroLog.autor(usuario), "LoginSucesso",
+                                "Login autenticado.", null, null, "Sucesso", RegistroLog.dados());
                 return new LoginResponse(
                                 token,
                                 "Bearer",
@@ -144,5 +160,20 @@ public class AuthController {
                                 usuario.getId(),
                                 usuario.getNome(),
                                 usuario.getPerfil());
+        }
+        private void falhaLogin(Usuario usuario, String motivo) {
+                usuarioService.registrarEvento(usuario, null, RegistroLog.autor(null), "LoginFalhou",
+                                "Tentativa de login recusada.", null, null, "Recusado",
+                                RegistroLog.dados("motivo", motivo));
+        }
+
+        private void eventoBloqueio(Usuario usuario, boolean bloqueado) {
+                usuarioService.registrarEvento(usuario, null, RegistroLog.sistema(RegistroLog.SISTEMA),
+                                bloqueado ? "BloqueioLogin" : "DesbloqueioLogin",
+                                bloqueado ? "Conta bloqueada temporariamente por tentativas de login."
+                                        : "Prazo do bloqueio de login encerrado.",
+                                bloqueado ? "Liberado" : "Bloqueado", bloqueado ? "Bloqueado" : "Liberado",
+                                "Sucesso", RegistroLog.dados("motivo", bloqueado ? "LIMITE_TENTATIVAS" : "PRAZO_ENCERRADO",
+                                        "bloqueadoAte", usuario.getBloqueadoAte()));
         }
 }
