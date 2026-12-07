@@ -4,6 +4,7 @@ package com.locasport.LocaSport.Service;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 
 import com.locasport.LocaSport.model.LogTarifa;
+import com.locasport.LocaSport.model.Quadra;
 import com.locasport.LocaSport.model.Tarifa;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.model.DiaSemana;
@@ -14,8 +15,11 @@ import java.util.Map;
 
 import java.util.List;
 import java.util.ArrayList;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalTime;
 
@@ -37,7 +41,11 @@ public class TarifaService {
 
     @Transactional
     public Tarifa salvar(Tarifa tarifa, Usuario usuario) {
+        validarAdministrador(usuario);
+        Quadra quadra = buscarQuadraDoAdministrador(tarifa.getQuadra(), usuario);
 
+        tarifa.setId(null);
+        tarifa.setQuadra(quadra);
         Tarifa tarifaSalva = tarifaRepository.save(tarifa);
 
         registrarLog(tarifaSalva, usuario, "Criacao", "Tarifa criada.", Map.of());
@@ -45,17 +53,19 @@ public class TarifaService {
         return tarifaSalva;
     }
 
-    @Transactional 
+    @Transactional
     public Tarifa atualizar(Long id, Tarifa dadosAtualizados, Usuario usuario) {
-        Tarifa tarifaExistente = tarifaRepository.findById(id).orElseThrow(() ->
-            new RuntimeException("Tarifa não encontrada"));
-        
+        validarAdministrador(usuario);
+        Tarifa tarifaExistente = buscarTarifa(id);
+        buscarQuadraDoAdministrador(tarifaExistente.getQuadra(), usuario);
+        Quadra destino = buscarQuadraDoAdministrador(dadosAtualizados.getQuadra(), usuario);
+
         var antes = dadosTarifa(tarifaExistente);
         tarifaExistente.setDiaSemana(dadosAtualizados.getDiaSemana());
         tarifaExistente.setHora_Inicio(dadosAtualizados.getHora_Inicio());
         tarifaExistente.setHoraFim(dadosAtualizados.getHoraFim());
         tarifaExistente.setValor(dadosAtualizados.getValor());
-        tarifaExistente.setQuadra(dadosAtualizados.getQuadra());
+        tarifaExistente.setQuadra(destino);
 
         Tarifa tarifaAtualizada = tarifaRepository.save(tarifaExistente);
 
@@ -66,11 +76,12 @@ public class TarifaService {
 
     @Transactional
     public void excluir(Long id, Usuario usuario) {
-        Tarifa tarifa = tarifaRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Tarifa não encontrada"));
+        validarAdministrador(usuario);
+        Tarifa tarifa = buscarTarifa(id);
+        buscarQuadraDoAdministrador(tarifa.getQuadra(), usuario);
 
         if (!tarifa.isFlAtivo()) {
-            throw new RuntimeException("Tarifa já está inativa");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tarifa já está inativa.");
         }
 
         var antes = dadosTarifa(tarifa);
@@ -78,6 +89,33 @@ public class TarifaService {
         tarifaRepository.save(tarifa);
 
         registrarLog(tarifa, usuario, "Exclusao", "Tarifa desativada.", antes);
+    }
+
+    private void validarAdministrador(Usuario usuario) {
+        if (usuario == null || usuario.getId() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new AccessDeniedException("Somente administradores podem gerenciar tarifas.");
+        }
+    }
+
+    private Tarifa buscarTarifa(Long id) {
+        return tarifaRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tarifa não encontrada."));
+    }
+
+    private Quadra buscarQuadraDoAdministrador(Quadra referencia, Usuario usuario) {
+        if (referencia == null || referencia.getId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A quadra deve ser informada.");
+        }
+        Quadra quadra = quadras.findById(referencia.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
+        if (quadra.getArena() == null || quadra.getArena().getAdministrador() == null
+                || !usuario.getId().equals(quadra.getArena().getAdministrador().getId())) {
+            throw new AccessDeniedException("Você não tem permissão para gerenciar tarifas desta quadra.");
+        }
+        return quadra;
     }
 
     private Map<String, Object> dadosTarifa(Tarifa tarifa) {
