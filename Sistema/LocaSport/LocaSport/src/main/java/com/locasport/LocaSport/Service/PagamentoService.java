@@ -565,11 +565,11 @@ public class PagamentoService {
                 } catch (NumberFormatException ignorado) {
                         // O campo opcional de auditoria não altera o processamento da aprovação.
                 }
-                confirmarPagamentoMercadoPago(pagamento, reserva, responsavel, autor, valorPago);
+                confirmarPagamentoMercadoPago(pagamento, reserva, responsavel, autor, valorPago, order);
                 return pagamento;
         }
 
-        private void validarPixAprovado(Map<?, ?> order, Pagamento pagamento) {
+        static void validarPixAprovado(Map<?, ?> order, Pagamento pagamento) {
                 String idPix = pagamento.getMercadoPagoPaymentId();
                 if (!"PIX".equalsIgnoreCase(pagamento.getMetodoPagamento()) || idPix == null || idPix.isBlank()
                         || !(order.get("transactions") instanceof Map<?, ?> transacoes)
@@ -678,7 +678,7 @@ public class PagamentoService {
         }
 
         private void confirmarPagamentoMercadoPago(Pagamento pagamento, Reserva reserva, Usuario responsavel,
-                        RegistroLog.Autor autor, BigDecimal valorPago) {
+                        RegistroLog.Autor autor, BigDecimal valorPago, Map<?, ?> order) {
 
                 String statusPagamento = pagamento.getStatus() == null
                         ? ""
@@ -719,6 +719,11 @@ public class PagamentoService {
                 boolean checkoutExpirado = cartao && pagamento.getDataExpiracao() != null
                         && !pagamento.getDataExpiracao().isAfter(agora);
 
+                boolean avaliarEstorno = "Cancelada".equalsIgnoreCase(statusReserva)
+                        || "Expirada".equalsIgnoreCase(statusReserva) || (reservaPendente && reservaExpirada)
+                        || checkoutExpirado;
+                LocalDateTime aprovadaEm = avaliarEstorno ? consultarAprovacaoEfetiva(order, pagamento) : null;
+
                 PagamentoStatus aprovado = pagamentoStatusRepository
                         .findByDescricaoIgnoreCase("Aprovado")
                         .orElseThrow(() -> new IllegalStateException(
@@ -726,7 +731,7 @@ public class PagamentoService {
 
                 pagamento.setStatus(aprovado);
                 pagamento.setAprovacaoSimulada(false);
-                pagamento.setDataConfirmacao(agora);
+                pagamento.setDataConfirmacao(avaliarEstorno ? aprovadaEm : agora);
 
                 String acaoLog;
 
@@ -752,11 +757,8 @@ public class PagamentoService {
                 } else {
 
                         acaoLog = "PagamentoAprovadoMercadoPagoReservaCanceladaOuExpirada";
-                        if ("Cancelada".equalsIgnoreCase(statusReserva)
-                                || (cartao && (reservaExpirada || checkoutExpirado || "Expirada".equalsIgnoreCase(statusReserva)))) {
-                                cancelamentos.solicitarEstorno(pagamento,
-                                        RegistroLog.WEBHOOK.equals(autor.origem()) ? RegistroLog.WEBHOOK : RegistroLog.SISTEMA,
-                                        "PAGAMENTO_APROVADO_APOS_CANCELAMENTO_OU_EXPIRACAO");
+                        if (avaliarEstorno) {
+                                cancelamentos.tratarAprovacaoTardia(pagamento, aprovadaEm, valorPago, autor.origem());
                         }
                 }
 
@@ -764,8 +766,23 @@ public class PagamentoService {
 
                 logPagamentoRepository.save(RegistroLog.logPagamento(pagamento, responsavel, autor, acaoLog,
                         "Pagamento aprovado pelo Mercado Pago.", statusPagamento, "Sucesso",
-                        RegistroLog.dados("valorPago", valorPago, "statusReserva", RegistroLog.status(reserva))));
+                        RegistroLog.dados("valorPago", valorPago, "statusReserva", RegistroLog.status(reserva),
+                                "aprovadaEmProvedor", aprovadaEm, "processadaEmUtc", agora)));
 
+        }
+
+        LocalDateTime consultarAprovacaoEfetiva(Map<?, ?> order, Pagamento pagamento) {
+                if (pagamento.getMercadoPagoPaymentId() == null
+                        || !(order.get("transactions") instanceof Map<?, ?> transacoes)
+                        || !(transacoes.get("payments") instanceof List<?> itens)) return null;
+                for (Object item : itens) {
+                        if (item instanceof Map<?, ?> transacao
+                                && pagamento.getMercadoPagoPaymentId().equals(texto(transacao, "id"))) {
+                                return mercadoPagoService.consultarAprovacao(texto(transacao, "reference_id"),
+                                        pagamento.isMercadoPagoCheckoutPro(), pagamento.getValorTaxa());
+                        }
+                }
+                return null;
         }
 
         @Transactional

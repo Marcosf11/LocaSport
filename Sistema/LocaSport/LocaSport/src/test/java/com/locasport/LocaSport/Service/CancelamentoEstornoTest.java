@@ -1,0 +1,355 @@
+package com.locasport.LocaSport.Service;
+
+import com.locasport.LocaSport.config.HorarioLocaSport;
+import com.locasport.LocaSport.model.*;
+import com.locasport.LocaSport.repository.*;
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.time.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class CancelamentoEstornoTest {
+    private static final Instant AGORA = Instant.parse("2026-11-26T17:39:00Z");
+    private static final LocalDateTime CANCELADA_EM = HorarioLocaSport.emUtc(AGORA);
+    private static final BigDecimal TAXA = new BigDecimal("15.00");
+    private static final String ORDER = "ORD-10";
+    private static final String PAGAMENTO_MP = "PAY-10";
+    private final JdbcTemplate banco = mock(JdbcTemplate.class);
+    private final ReservaRepository reservas = mock(ReservaRepository.class);
+    private final ReservaStatusRepository statusReserva = mock(ReservaStatusRepository.class);
+    private final PagamentoRepository pagamentos = mock(PagamentoRepository.class);
+    private final PagamentoStatusRepository statusPagamento = mock(PagamentoStatusRepository.class);
+    private final LogReservaRepository logsReserva = mock(LogReservaRepository.class);
+    private final LogPagamentoRepository logsPagamento = mock(LogPagamentoRepository.class);
+    private final MercadoPagoService mercadoPago = mock(MercadoPagoService.class);
+    private final TransactionTemplate transacao = mock(TransactionTemplate.class);
+    private final CancelamentoService cancelamentos = new CancelamentoService(reservas, statusReserva,
+            pagamentos, logsReserva, logsPagamento, banco, Clock.fixed(AGORA, ZoneOffset.UTC));
+    private final PagamentoService servicoPagamento = new PagamentoService(pagamentos, logsPagamento,
+            statusPagamento, reservas, statusReserva, logsReserva, mercadoPago);
+    private final OperacaoPagamentoScheduler scheduler = new OperacaoPagamentoScheduler(banco, transacao,
+            mercadoPago, servicoPagamento, pagamentos, reservas, statusPagamento, logsPagamento, cancelamentos);
+    private final Reserva reserva = new Reserva();
+    private final Usuario cliente = new Usuario();
+    private final Pagamento pagamento = new Pagamento();
+
+    @BeforeEach
+    void preparar() {
+        ReflectionTestUtils.setField(servicoPagamento, "cancelamentos", cancelamentos);
+        var arena = new Arena();
+        arena.setNome("Arena de teste");
+        var quadra = new Quadra();
+        quadra.setId(3L);
+        quadra.setArena(arena);
+        quadra.setDescricao("Quadra de teste");
+        cliente.setId(1L);
+        cliente.setPerfil("Cliente");
+        reserva.setId(5L);
+        reserva.setUsuario(cliente);
+        reserva.setQuadra(quadra);
+        reserva.setStatus(statusReserva("Confirmada"));
+        definirInicio(23);
+        pagamento.setId(10L);
+        pagamento.setReserva(reserva);
+        pagamento.setValorTaxa(TAXA);
+        pagamento.setMetodoPagamento("PIX");
+        pagamento.setMercadoPagoPaymentId(PAGAMENTO_MP);
+        pagamento.setMercadoPagoOrderId(ORDER);
+        pagamento.setStatus(statusPagamento("Aprovado"));
+        pagamento.setDataConfirmacao(CANCELADA_EM.minusMinutes(5));
+        when(reservas.findById(5L)).thenReturn(Optional.of(reserva));
+        when(reservas.buscarPorIdComBloqueio(5L)).thenReturn(Optional.of(reserva));
+        when(pagamentos.findByReserva_IdOrderByIdDesc(5L)).thenReturn(List.of(pagamento));
+        when(statusReserva.findByDescricaoIgnoreCase("Cancelada")).thenReturn(Optional.of(statusReserva("Cancelada")));
+        when(banco.update(contains("INSERT INTO pagamento_operacao"), eq(10L), anyString())).thenReturn(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"25,true", "24,true", "23,false"})
+    void cancelamentoClienteRespeitaLimiteDe24Horas(int horas, boolean direito) {
+        definirInicio(horas);
+        var previa = cancelamentos.previa(5L, cliente);
+
+        cancelamentos.cancelar(5L, cliente, new CancelamentoService.Confirmacao("Imprevisto", previa));
+
+        assertEquals(direito, previa.direitoEstorno());
+        assertEquals("Cancelada", reserva.getStatus().getDescricao());
+        verify(banco).update(contains("INSERT INTO reserva_cancelamento"), eq(5L), eq(1L),
+                eq(CANCELADA_EM), eq("Imprevisto"), eq("CLIENTE"), eq(direito));
+        verificarEstorno(direito);
+        verify(banco, times(direito ? 0 : 1)).update(contains("SET valor_retido"), eq(TAXA), eq(5L));
+    }
+
+    @Test
+    void interdicaoComMenosDe24HorasEnfileiraEstornoIntegral() {
+        when(reservas.futurasComBloqueio(eq(3L), any(), any())).thenReturn(List.of(reserva));
+
+        cancelamentos.interditar(3L, cliente, "Interdição", 1);
+
+        verificarEstorno(true);
+        verify(banco, never()).update(contains("SET valor_retido"), eq(TAXA), eq(5L));
+    }
+
+    @Test
+    void reservaGratuitaPodeSerCanceladaSemOperacaoFinanceira() {
+        when(pagamentos.findByReserva_IdOrderByIdDesc(5L)).thenReturn(List.of());
+
+        cancelamentos.cancelar(5L, cliente, new CancelamentoService.Confirmacao("Imprevisto",
+                cancelamentos.previa(5L, cliente)));
+
+        assertEquals("Cancelada", reserva.getStatus().getDescricao());
+        verify(banco, never()).update(contains("INSERT INTO pagamento_operacao"), anyLong(), anyString());
+    }
+
+    @Test
+    void pagamentoPendenteGeraApenasCancelamentoDaOrder() {
+        pagamento.setStatus(statusPagamento("Pendente"));
+
+        cancelamentos.cancelar(5L, cliente, new CancelamentoService.Confirmacao("Imprevisto",
+                cancelamentos.previa(5L, cliente)));
+
+        verificarEstorno(false);
+        verify(banco).update(contains("INSERT INTO pagamento_operacao"), eq(10L), eq("CANCELAR"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PIX,-5,true,true,false",
+            "PIX,-5,false,false,true",
+            "PIX,5,false,true,false",
+            "CARTAO_CREDITO,-5,false,false,true",
+            "CARTAO_CREDITO,5,false,true,false"
+    })
+    void reconciliacaoComparaHorarioEfetivoEIgnoraRepeticao(String metodo, int minutos, boolean direito,
+            boolean estorno, boolean retencao) throws Exception {
+        boolean cartao = !"PIX".equals(metodo);
+        prepararReconciliacao(cartao);
+        registro("CLIENTE", direito);
+        LocalDateTime aprovadaEm = CANCELADA_EM.plusMinutes(minutos);
+        when(mercadoPago.consultarAprovacao("12345", cartao, TAXA)).thenReturn(aprovadaEm);
+
+        servicoPagamento.processarOrderMercadoPago(ORDER, cartao);
+        servicoPagamento.processarOrderMercadoPago(ORDER, cartao);
+
+        assertEquals("Cancelada", reserva.getStatus().getDescricao());
+        assertEquals(aprovadaEm, pagamento.getDataConfirmacao());
+        verificarEstorno(estorno);
+        verify(banco, times(retencao ? 1 : 0)).update(contains("SET valor_retido"), eq(TAXA), eq(5L));
+        verify(mercadoPago, times(1)).consultarAprovacao("12345", cartao, TAXA);
+        verify(reservas, never()).save(any(Reserva.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CLIENTE,false", "DESCONHECIDA,true"})
+    void evidenciasInsuficientesGeramRevisaoSemIrAoProvedorParaEstornar(String origem, boolean temData)
+            throws Exception {
+        prepararReconciliacao(false);
+        registro(origem, true);
+        if (temData) when(mercadoPago.consultarAprovacao("12345", false, TAXA)).thenReturn(CANCELADA_EM.plusMinutes(5));
+
+        servicoPagamento.processarOrderMercadoPago(ORDER, false);
+
+        verificarEstorno(false);
+        verify(logsPagamento).save(argThat(log -> "EstornoEmRevisao".equals(log.getAcao())));
+        verify(mercadoPago, never()).estornarOrder(anyString(), anyBoolean());
+    }
+
+    @Test
+    void executorNaoReexecutaOperacaoJaConcluida() {
+        prepararExecutor(true);
+
+        scheduler.processar();
+
+        verifyNoInteractions(mercadoPago);
+    }
+
+    @Test
+    void executorRevalidaDireitoAntesDeEnviarEstorno() throws Exception {
+        prepararExecutor(false);
+        registro("CLIENTE", false);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> order(false));
+
+        scheduler.processar();
+
+        verify(mercadoPago, never()).estornarOrder(anyString(), anyBoolean());
+        assertNull(pagamento.getDataEstorno());
+    }
+
+    @Test
+    void timeoutDoEstornoPreservaOperacaoParaReconciliacao() throws Exception {
+        prepararExecutor(false);
+        registro("CLIENTE", true);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> order(false));
+        when(mercadoPago.estornarOrder(ORDER, false)).thenThrow(new ResourceAccessException("timeout"));
+
+        scheduler.processar();
+
+        verify(mercadoPago).estornarOrder(ORDER, false);
+        verify(banco).update(contains("SET ultimo_erro"), eq("ResourceAccessException"), eq(7L));
+        verify(banco, never()).update(contains("SET concluida = TRUE"), anyLong());
+        assertNull(pagamento.getDataEstorno());
+    }
+
+    @Test
+    void saldoInsuficienteAposEstornoParcialNaoDisparaEstornoIntegral() {
+        prepararExecutor(false);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> orderComEstorno("5.00"));
+
+        scheduler.processar();
+
+        verify(mercadoPago, never()).estornarOrder(anyString(), anyBoolean());
+        assertNull(pagamento.getDataEstorno());
+    }
+
+    @Test
+    void estornoIntegralExternoJaExecutadoEConfirmadoSemNovoPost() {
+        prepararExecutor(false);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> orderComEstorno("15.00"));
+        when(banco.update(contains("SET concluida = TRUE"), eq(7L))).thenReturn(1);
+        when(statusPagamento.findByDescricaoIgnoreCase("Estornado")).thenReturn(Optional.of(statusPagamento("Estornado")));
+
+        scheduler.processar();
+
+        verify(mercadoPago, never()).estornarOrder(anyString(), anyBoolean());
+        assertEquals("Estornado", pagamento.getStatus().getDescricao());
+        assertNotNull(pagamento.getDataEstorno());
+    }
+
+    @Test
+    void confirmaEstornoNovoSomenteDepoisDeConsultarNovamenteAOrder() throws Exception {
+        prepararExecutor(false);
+        registro("CLIENTE", true);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> order(false))
+                .thenAnswer(chamada -> orderComEstorno("15.00"));
+        when(banco.update(contains("SET concluida = TRUE"), eq(7L))).thenReturn(1);
+        when(statusPagamento.findByDescricaoIgnoreCase("Estornado")).thenReturn(Optional.of(statusPagamento("Estornado")));
+
+        scheduler.processar();
+
+        var sequencia = inOrder(mercadoPago);
+        sequencia.verify(mercadoPago).consultarOrder(ORDER);
+        sequencia.verify(mercadoPago).estornarOrder(ORDER, false);
+        sequencia.verify(mercadoPago).consultarOrder(ORDER);
+        assertEquals("Estornado", pagamento.getStatus().getDescricao());
+    }
+
+    @Test
+    void consultaDataEfetivaDaReferenciaDePagamentoEConverteParaUtc() {
+        var builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
+        var servidor = MockRestServiceServer.bindTo(builder).build();
+        servidor.expect(requestTo("https://api.mercadopago.com/v1/payments/12345"))
+                .andRespond(withSuccess("""
+                        {"id":12345,"status":"approved","currency_id":"BRL","live_mode":false,
+                         "transaction_amount":15.00,"date_approved":"2026-11-26T14:34:00-03:00"}
+                        """, MediaType.APPLICATION_JSON));
+
+        var aprovadaEm = new MercadoPagoService(builder.build()).consultarAprovacao("12345", false, TAXA);
+
+        assertEquals(CANCELADA_EM.minusMinutes(5), aprovadaEm);
+        servidor.verify();
+    }
+
+    private void prepararReconciliacao(boolean cartao) {
+        prepararVinculoDaOrder();
+        pagamento.setStatus(statusPagamento("Pendente"));
+        pagamento.setDataConfirmacao(null);
+        pagamento.setMercadoPagoCheckoutPro(cartao);
+        pagamento.setMetodoPagamento(cartao ? "CARTAO_CREDITO" : "PIX");
+        when(statusPagamento.findByDescricaoIgnoreCase("Aprovado")).thenReturn(Optional.of(statusPagamento("Aprovado")));
+        if (cartao) when(mercadoPago.consultarOrder(ORDER, true)).thenAnswer(chamada -> order(true));
+        else when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> order(false));
+    }
+
+    private void prepararExecutor(boolean concluida) {
+        prepararVinculoDaOrder();
+        doAnswer(chamada -> {
+            chamada.<Consumer<TransactionStatus>>getArgument(0).accept(mock(TransactionStatus.class));
+            return null;
+        }).when(transacao).executeWithoutResult(any());
+        when(banco.queryForList(contains("ORDER BY proxima_tentativa"), eq(Long.class))).thenReturn(List.of(7L));
+        when(banco.update(contains("tentativas = tentativas + 1"), eq(7L))).thenReturn(1);
+        when(banco.queryForMap(contains("FROM pagamento_operacao o JOIN"), eq(7L)))
+                .thenReturn(Map.of("operacao", "ESTORNAR", "mercado_pago_order_id", ORDER));
+        when(banco.queryForObject(contains("SELECT concluida"), eq(Boolean.class), eq(7L))).thenReturn(concluida);
+    }
+
+    private void prepararVinculoDaOrder() {
+        reserva.setStatus(statusReserva("Cancelada"));
+        when(pagamentos.buscarReservaPorOrder(ORDER)).thenReturn(Optional.of(5L));
+        when(pagamentos.bloquearPorOrder(ORDER)).thenReturn(Optional.of(pagamento));
+    }
+
+    private void registro(String origem, boolean direito) throws Exception {
+        ResultSet linha = mock(ResultSet.class);
+        when(linha.getObject("data_hora", LocalDateTime.class)).thenReturn(CANCELADA_EM);
+        when(linha.getString("origem")).thenReturn(origem);
+        when(linha.getObject("direito_estorno", Boolean.class)).thenReturn(direito);
+        when(linha.getBigDecimal("valor_retido")).thenReturn(BigDecimal.ZERO);
+        when(banco.query(contains("FROM reserva_cancelamento"), any(RowMapper.class), eq(5L)))
+                .thenAnswer(chamada -> List.of(chamada.<RowMapper<?>>getArgument(1).mapRow(linha, 0)));
+    }
+
+    private void verificarEstorno(boolean esperado) {
+        verify(banco, times(esperado ? 1 : 0)).update(contains("INSERT INTO pagamento_operacao"),
+                eq(10L), eq("ESTORNAR"));
+    }
+
+    private void definirInicio(int horas) {
+        var inicio = AGORA.plus(Duration.ofHours(horas)).atZone(HorarioLocaSport.FUSO_ARENAS);
+        reserva.setData(inicio.toLocalDate());
+        reserva.setHora_Inicio(inicio.toLocalTime());
+        reserva.setHora_Fim(inicio.plusHours(1).toLocalTime());
+    }
+
+    private static ReservaStatus statusReserva(String nome) {
+        var estado = new ReservaStatus();
+        estado.setDescricao(nome);
+        return estado;
+    }
+
+    private static PagamentoStatus statusPagamento(String nome) {
+        var estado = new PagamentoStatus();
+        estado.setDescricao(nome);
+        return estado;
+    }
+
+    private static Map<String, Object> order(boolean cartao) {
+        var meio = cartao ? Map.of("type", "credit_card", "installments", 1)
+                : Map.of("type", "bank_transfer", "id", "pix");
+        return Map.of("id", ORDER, "external_reference", "locasport-pagamento-10", "status", "processed",
+                "status_detail", "accredited", "currency", "BRL", "total_amount", "15.00", "total_paid_amount", "15.00",
+                "transactions", Map.of("payments", List.of(Map.of("id", PAGAMENTO_MP, "reference_id", "12345",
+                        "status", "processed", "status_detail", "accredited", "amount", "15.00", "paid_amount", "15.00",
+                        "payment_method", meio))));
+    }
+
+    private static Map<String, Object> orderComEstorno(String valor) {
+        var resposta = new HashMap<>(order(false));
+        var transacoes = (Map<?, ?>) resposta.get("transactions");
+        resposta.put("transactions", Map.of("payments", transacoes.get("payments"), "refunds",
+                List.of(Map.of("id", "REF-1", "transaction_id", PAGAMENTO_MP, "status", "processed", "amount", valor))));
+        return resposta;
+    }
+}

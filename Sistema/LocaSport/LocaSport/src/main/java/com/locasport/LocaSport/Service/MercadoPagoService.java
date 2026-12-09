@@ -4,6 +4,10 @@ package com.locasport.LocaSport.Service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import com.locasport.LocaSport.config.HorarioLocaSport;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.nio.charset.StandardCharsets;
@@ -211,6 +215,25 @@ public class MercadoPagoService {
 
     public Map<?, ?> estornarOrder(String orderId) {
         return estornarOrder(orderId, false);
+    }
+
+    LocalDateTime consultarAprovacao(String referenciaPagamento, boolean checkoutPro, BigDecimal valor) {
+        if (!referenciaPagamento.matches("[0-9]{1,30}")) return null;
+        try {
+            Map<?, ?> pagamento = cliente(checkoutPro).get().uri("/v1/payments/{id}", referenciaPagamento)
+                    .retrieve().body(Map.class);
+            if (pagamento == null || !referenciaPagamento.equals(String.valueOf(pagamento.get("id")))
+                    || !"approved".equals(pagamento.get("status")) || !"BRL".equals(pagamento.get("currency_id"))
+                    || "true".equalsIgnoreCase(String.valueOf(pagamento.get("live_mode")))
+                    || valor.compareTo(new BigDecimal(String.valueOf(pagamento.get("transaction_amount")))) != 0) {
+                return null;
+            }
+            LocalDateTime aprovadaEm = HorarioLocaSport.emUtc(
+                    OffsetDateTime.parse(String.valueOf(pagamento.get("date_approved"))).toInstant());
+            return aprovadaEm.isAfter(HorarioLocaSport.agoraUtc()) ? null : aprovadaEm;
+        } catch (RestClientException | DateTimeParseException | NumberFormatException erro) {
+            return null;
+        }
     }
 
     public Map<?, ?> estornarOrder(String orderId, boolean checkoutPro) {

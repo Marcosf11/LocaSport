@@ -2,7 +2,7 @@
 package com.locasport.LocaSport;
 
 import com.locasport.LocaSport.Service.ReservaService;
-import com.locasport.LocaSport.Service.PagamentoService;
+import com.locasport.LocaSport.Service.CancelamentoService;
 import com.locasport.LocaSport.Service.BloqueioQuadraService;
 import com.locasport.LocaSport.model.Arena;
 import com.locasport.LocaSport.model.ArenaStatus;
@@ -69,7 +69,7 @@ class ReservaServiceTest {
     private PagamentoRepository pagamentoRepository;
 
     @Mock
-    private PagamentoService pagamentoService;
+    private CancelamentoService cancelamentos;
 
     @Mock
     private Clock relogio;
@@ -155,25 +155,13 @@ void naoDeveFazerNadaQuandoNaoExistiremReservasExpiradas() {
     }
 
     @Test
-    void cancelaAntesDoInicioLocalERegistraAuditoriaEmUtc() {
-        when(relogio.instant()).thenReturn(Instant.parse("2026-11-26T17:39:00Z"));
+    void delegaCancelamentoParaOMesmoServicoDaRotaPublica() {
         Usuario cliente = new Usuario();
         cliente.setId(2L);
         Reserva reserva = new Reserva();
-        reserva.setUsuario(cliente);
-        reserva.setData(LocalDate.of(2026, 11, 26));
-        reserva.setHora_Inicio(LocalTime.of(15, 0));
-        ReservaStatus pendente = new ReservaStatus();
-        pendente.setDescricao("Pendente");
-        reserva.setStatus(pendente);
-        when(reservaRepository.buscarPorIdComBloqueio(1L)).thenReturn(Optional.of(reserva));
-        when(reservaStatusRepository.findByDescricaoIgnoreCase("Cancelada"))
-                .thenReturn(Optional.of(new ReservaStatus()));
+        when(cancelamentos.cancelar(1L, cliente)).thenReturn(reserva);
 
-        reservaService.cancelarReserva(1L, cliente);
-
-        verify(logReservaRepository).save(argThat(log ->
-                "CancelamentoSemAntecedencia24h".equals(log.getAcao())
-                && LocalDateTime.parse("2026-11-26T17:39:00").equals(log.getData_hora())));
+        assertEquals(reserva, reservaService.cancelarReserva(1L, cliente));
+        verify(cancelamentos).cancelar(1L, cliente);
     }
 }

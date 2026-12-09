@@ -77,6 +77,27 @@ class MercadoPagoWebhookControllerTest {
     }
 
     @Test
+    void webhookRepetidoJaRegistradoNaoReprocessaAOrder() throws Exception {
+        when(notificacaoRepository.existsByNotificacaoId(ORDER_ID + ":order.processed"))
+                .thenReturn(false, true);
+        String ts = String.valueOf(System.currentTimeMillis());
+
+        for (int entrega = 0; entrega < 2; entrega++) {
+            mockMvc.perform(post("/api/webhooks/mercado-pago")
+                            .param("data.id", ORDER_ID)
+                            .param("type", "order")
+                            .header("x-request-id", "req-repetida")
+                            .header("x-signature", assinar(SEGREDO, "req-repetida", ts))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpo("order", "order.processed")))
+                    .andExpect(status().isOk());
+        }
+
+        verify(pagamentoService).processarOrderMercadoPago(ORDER_ID, false);
+        verify(notificacaoRepository).saveAndFlush(any());
+    }
+
+    @Test
     void aceitaAssinaturaComTimestampEmMilissegundos() throws Exception {
         String ts = String.valueOf(System.currentTimeMillis());
 
