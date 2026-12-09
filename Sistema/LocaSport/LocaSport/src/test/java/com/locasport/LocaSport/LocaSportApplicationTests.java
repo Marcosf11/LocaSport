@@ -13,6 +13,7 @@ import java.util.Optional;
 
 import com.locasport.LocaSport.model.*;
 import com.locasport.LocaSport.repository.*;
+import com.locasport.LocaSport.Service.CancelamentoService;
 import com.locasport.LocaSport.Service.MercadoPagoService;
 import com.locasport.LocaSport.Service.PagamentoService;
 
@@ -25,6 +26,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,6 +53,9 @@ class PagamentoServiceTest {
     @Mock
     private MercadoPagoService mercadoPagoService;
 
+    @Mock
+    private CancelamentoService cancelamentos;
+
     @InjectMocks
     private PagamentoService pagamentoService;
 
@@ -61,6 +66,7 @@ class PagamentoServiceTest {
 
     @BeforeEach
     void configurar() {
+        ReflectionTestUtils.setField(pagamentoService, "cancelamentos", cancelamentos);
         usuario = new Usuario();
         usuario.setId(1L);
 
@@ -389,7 +395,8 @@ void deveCalcularTaxaEArredondarValoresCorretamente() {
 
 
 @Test
-void deveConfirmarReservaQuandoPagamentoForAprovado() {
+void deveConfirmarReservaQuandoSimulacaoEstiverHabilitada() {
+    ReflectionTestUtils.setField(pagamentoService, "simulacaoInternaHabilitada", true);
     usuario.setId(1L);
 
     PagamentoStatus statusPendente = new PagamentoStatus();

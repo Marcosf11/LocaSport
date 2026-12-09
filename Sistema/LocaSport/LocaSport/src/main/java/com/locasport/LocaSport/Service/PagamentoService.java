@@ -42,6 +42,12 @@ public class PagamentoService {
         private final LogReservaRepository logReservaRepository;
         private final MercadoPagoService mercadoPagoService;
 
+        @org.springframework.beans.factory.annotation.Value("${pagamentos.simulacao-interna.habilitada:false}")
+        private boolean simulacaoInternaHabilitada;
+
+        @org.springframework.beans.factory.annotation.Value("${WEBSITE_SITE_NAME:}")
+        private String nomeSiteAzure = "";
+
         public PagamentoService(
                 PagamentoRepository pagamentoRepository,
                 LogPagamentoRepository logPagamentoRepository,
@@ -398,6 +404,11 @@ public class PagamentoService {
         public Pagamento simularResultado(
                 Long pagamentoId, Usuario usuario, boolean aprovado) {
 
+                if (!simulacaoInternaHabilitada || !nomeSiteAzure.isBlank()) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                                "A simulação interna de pagamento está desabilitada.");
+                }
+
                 validarUsuario(usuario);
 
                 Pagamento pagamento = pagamentoRepository.findById(pagamentoId)
@@ -538,7 +549,15 @@ public class PagamentoService {
                         return pagamento;
                 }
 
-                if (cartao) validarCartaoAprovado(order, pagamento);
+                if ("true".equalsIgnoreCase(texto(order, "live_mode"))) {
+                        throw new IllegalStateException("Pedidos de produção não podem confirmar reservas.");
+                }
+
+                if (cartao) {
+                        validarCartaoAprovado(order, pagamento);
+                } else {
+                        validarPixAprovado(order, pagamento);
+                }
                 BigDecimal valorPago = null;
                 try {
                         String recebido = texto(order, "total_paid_amount");
@@ -548,6 +567,23 @@ public class PagamentoService {
                 }
                 confirmarPagamentoMercadoPago(pagamento, reserva, responsavel, autor, valorPago);
                 return pagamento;
+        }
+
+        private void validarPixAprovado(Map<?, ?> order, Pagamento pagamento) {
+                String idPix = pagamento.getMercadoPagoPaymentId();
+                if (!"PIX".equalsIgnoreCase(pagamento.getMetodoPagamento()) || idPix == null || idPix.isBlank()
+                        || !(order.get("transactions") instanceof Map<?, ?> transacoes)
+                        || !(transacoes.get("payments") instanceof List<?> pagamentos)
+                        || pagamentos.size() != 1 || !(pagamentos.getFirst() instanceof Map<?, ?> pix)
+                        || !idPix.equals(texto(pix, "id"))
+                        || !"processed".equals(texto(pix, "status"))
+                        || !"accredited".equals(texto(pix, "status_detail"))
+                        || !valorIgual(texto(pix, "amount"), pagamento.getValorTaxa())
+                        || !(pix.get("payment_method") instanceof Map<?, ?> metodo)
+                        || !"pix".equals(texto(metodo, "id"))
+                        || !"bank_transfer".equals(texto(metodo, "type"))) {
+                        throw new IllegalStateException("A transação Pix creditada não corresponde à cobrança da reserva.");
+                }
         }
 
         private void validarCartaoAprovado(Map<?, ?> order, Pagamento pagamento) {

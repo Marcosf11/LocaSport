@@ -74,6 +74,12 @@ jobs:
         uses: azure/CLI@v2
         with:
           inlineScript: |
+            az webapp config appsettings set \
+              --resource-group rg-locasport-academico \
+              --name locasport-api \
+              --settings PAGAMENTOS_SIMULACAO_INTERNA_HABILITADA=false \
+              --output none
+
             az webapp config container set \
               --resource-group rg-locasport-academico \
               --name locasport-api \
