@@ -72,16 +72,15 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
   @Query("SELECT r FROM Reserva r WHERE r.id = :id")
   Optional<Reserva> buscarPorIdComBloqueio(@Param("id") Long id);
 
-  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("""
-      SELECT r
+      SELECT r.id
       FROM Reserva r
       WHERE r.status.id IN (SELECT s.id FROM ReservaStatus s WHERE LOWER(s.descricao) = 'pendente')
         AND r.dataExpiracao IS NOT NULL
         AND r.dataExpiracao <= :agora
       ORDER BY r.id
       """)
-  List<Reserva> buscarReservasExpiradas(
+  List<Long> buscarIdsReservasExpiradas(
       @Param("agora") LocalDateTime agora);
 
   @Query("""

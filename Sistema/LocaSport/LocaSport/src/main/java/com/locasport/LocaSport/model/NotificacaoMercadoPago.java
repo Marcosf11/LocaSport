@@ -29,6 +29,39 @@ public class NotificacaoMercadoPago {
     @Column(name = "recebida_em", nullable = false)
     private LocalDateTime recebidaEm;
 
+    @Column(name = "canal", length = 10)
+    private String canal;
+
+    @Column(name = "estado_processamento", nullable = false, length = 16)
+    private String estadoProcessamento;
+
+    @Column(name = "tentativas", nullable = false)
+    private int tentativas;
+
+    @Column(name = "disponivel_em")
+    private LocalDateTime disponivelEm;
+
+    protected NotificacaoMercadoPago() {
+    }
+
+    public NotificacaoMercadoPago(String notificacaoId, String orderId, String tipo, String canal, LocalDateTime recebidaEm) {
+        this.notificacaoId = notificacaoId;
+        this.orderId = orderId;
+        this.tipo = tipo;
+        this.canal = canal;
+        this.recebidaEm = recebidaEm;
+        this.estadoProcessamento = "PENDENTE";
+        this.disponivelEm = recebidaEm;
+    }
+
+    public boolean isCheckoutPro() {
+        return "CARTAO".equals(canal);
+    }
+
+    public int getTentativas() {
+        return tentativas;
+    }
+
     public Long getId() {
         return id;
     }

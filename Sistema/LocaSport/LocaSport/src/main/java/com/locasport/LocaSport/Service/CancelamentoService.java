@@ -15,6 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class CancelamentoService {
+    static final String RECEBIMENTO_SEM_CONFIRMACAO = "RecebimentoSemConfirmacaoDaReserva";
+    static final String PAGAMENTO_EXCEDENTE = "PagamentoExcedenteMercadoPago";
+    static final String QUITACAO_EM_REVISAO = "PagamentoEmRevisaoDeQuitacao";
     private final ReservaRepository reservas;
     private final ReservaStatusRepository status;
     private final PagamentoRepository pagamentos;
@@ -38,6 +41,7 @@ public class CancelamentoService {
     public record Previa(boolean permitido, boolean direitoEstorno, BigDecimal valorPago, List<Long> pagamentos) {}
     public record Confirmacao(String motivo, Previa previa) {}
     enum DecisaoEstorno { ESTORNAR, RETER, REVISAR, INAPLICAVEL }
+    enum Quitacao { SEM_OUTRA, OUTRA_ORDER, INDETERMINADA }
     private record Cancelamento(LocalDateTime instante, String origem, Boolean direito, BigDecimal retido) {}
 
     @Transactional(readOnly = true)
@@ -53,7 +57,7 @@ public class CancelamentoService {
                 .atZone(HorarioLocaSport.FUSO_ARENAS).toInstant();
         boolean permitido = inicio.isAfter(agora);
         var pagas = pagamentos.findByReserva_IdOrderByIdDesc(reserva.getId()).stream()
-                .filter(CancelamentoService::aprovado).toList();
+                .filter(CancelamentoService::aprovado).filter(p -> !foraDaPoliticaDeCancelamento(p) && !recebimentoSemConfirmacao(p)).toList();
         return new Previa(permitido, permitido && !inicio.isBefore(agora.plus(Duration.ofHours(24))),
                 pagas.stream().map(Pagamento::getValorTaxa).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add),
                 pagas.stream().map(Pagamento::getId).toList());
@@ -133,6 +137,7 @@ public class CancelamentoService {
         }
         var cancelamento = new Cancelamento(agora, origem, direito, BigDecimal.ZERO);
         for (Pagamento pagamento : pagamentos.findByReserva_IdOrderByIdDesc(reserva.getId())) {
+            if (foraDaPoliticaDeCancelamento(pagamento) || recebimentoSemConfirmacao(pagamento)) continue;
             var decisao = decidir(pagamento, cancelamento, null, true);
             if (decisao == DecisaoEstorno.ESTORNAR) {
                 boolean solicitou = enfileirarEstorno(pagamento, RegistroLog.SISTEMA,
@@ -167,7 +172,7 @@ public class CancelamentoService {
 
     void tratarAprovacaoTardia(Pagamento pagamento, LocalDateTime aprovadaEm, BigDecimal valorPago, String origem) {
         var decisao = valorPago != null && valorPago.compareTo(pagamento.getValorTaxa()) == 0
-                ? decidirEstorno(pagamento, aprovadaEm, false) : DecisaoEstorno.REVISAR;
+                ? decidirEstorno(pagamento, aprovadaEm, false, false) : DecisaoEstorno.REVISAR;
         switch (decisao) {
             case ESTORNAR -> enfileirarEstorno(pagamento, origem, "APROVACAO_TARDIA");
             case RETER -> reterTaxa(pagamento, null);
@@ -176,7 +181,16 @@ public class CancelamentoService {
         }
     }
 
-    DecisaoEstorno decidirEstorno(Pagamento pagamento, LocalDateTime aprovadaEm, boolean usarRegistroLocal) {
+    DecisaoEstorno decidirEstorno(Pagamento pagamento, LocalDateTime aprovadaEm, boolean usarRegistroLocal,
+            boolean moedaComprovada) {
+        if (foraDaPoliticaDeCancelamento(pagamento)) {
+            return moedaComprovada && aprovado(pagamento) && classificarQuitacao(pagamento) == Quitacao.OUTRA_ORDER
+                    && logsPagamento.existsByPagamento_IdAndAcaoIn(pagamento.getId(), List.of(PAGAMENTO_EXCEDENTE))
+                    ? DecisaoEstorno.ESTORNAR : DecisaoEstorno.REVISAR;
+        }
+        if (recebimentoSemConfirmacao(pagamento)) {
+            return decidirExpiracao(pagamento, aprovadaEm, false);
+        }
         Reserva reserva = pagamento.getReserva();
         if ("Cancelada".equalsIgnoreCase(RegistroLog.status(reserva))) {
             var registros = banco.query("""
@@ -194,24 +208,60 @@ public class CancelamentoService {
             }
             if (registros.isEmpty() && logs.existsByReserva_IdAndAcao(reserva.getId(), "ExpiracaoAutomatica")
                     && reserva.getDataExpiracao() != null) {
-                return decidir(pagamento, new Cancelamento(reserva.getDataExpiracao(),
-                        "EXPIRACAO", true, BigDecimal.ZERO), aprovadaEm, false);
+                return decidirExpiracao(pagamento, aprovadaEm, true);
             }
             return DecisaoEstorno.REVISAR;
         }
         if ("Pendente".equalsIgnoreCase(RegistroLog.status(reserva))
                 || "Expirada".equalsIgnoreCase(RegistroLog.status(reserva))) {
-            LocalDateTime prazo = reserva.getDataExpiracao();
-            if (MetodoCartao.corresponde(pagamento.getMetodoPagamento()) && pagamento.getDataExpiracao() != null
-                    && (prazo == null || pagamento.getDataExpiracao().isBefore(prazo))) {
-                prazo = pagamento.getDataExpiracao();
-            }
-            if (prazo != null && !prazo.isAfter(HorarioLocaSport.emUtc(relogio.instant()))) {
-                return decidir(pagamento, new Cancelamento(prazo, "EXPIRACAO", true, BigDecimal.ZERO),
-                        aprovadaEm, false);
-            }
+            return decidirExpiracao(pagamento, aprovadaEm, "Expirada".equalsIgnoreCase(RegistroLog.status(reserva)));
         }
         return DecisaoEstorno.REVISAR;
+    }
+
+    private boolean recebimentoSemConfirmacao(Pagamento pagamento) {
+        return logsPagamento.existsByPagamento_IdAndAcaoIn(pagamento.getId(), List.of(RECEBIMENTO_SEM_CONFIRMACAO));
+    }
+
+    private DecisaoEstorno decidirExpiracao(Pagamento pagamento, LocalDateTime aprovadaEm, boolean horarioLiberado) {
+        LocalDateTime prazo = PagamentoService.prazoEfetivo(pagamento);
+        if (prazo == null || aprovadaEm == null || aprovadaEm.equals(prazo)) return DecisaoEstorno.REVISAR;
+        if (horarioLiberado && aprovadaEm.isBefore(prazo)) {
+            return aprovado(pagamento) && pagamento.getValorTaxa() != null && pagamento.getValorTaxa().signum() > 0
+                    ? DecisaoEstorno.ESTORNAR : DecisaoEstorno.REVISAR;
+        }
+        return decidir(pagamento, new Cancelamento(prazo, "EXPIRACAO", true, BigDecimal.ZERO), aprovadaEm, false);
+    }
+
+    Quitacao classificarQuitacao(Pagamento pagamento) {
+        Long reservaId = pagamento.getReserva().getId();
+        var quitacoes = pagamentos.buscarQuitacoesComBloqueio(reservaId).stream().distinct().toList();
+        if (quitacoes.size() == 1 && !quitacoes.getFirst().equals(pagamento.getId())) {
+            Pagamento titular = pagamentos.bloquearPorId(quitacoes.getFirst()).orElse(null);
+            if (titular != null && !titular.isAprovacaoSimulada()
+                    && (aprovado(titular) || titular.getDataEstorno() != null)
+                    && titular.getMercadoPagoOrderId() != null
+                    && !titular.getMercadoPagoOrderId().equals(pagamento.getMercadoPagoOrderId())
+                    && titular.getMercadoPagoPaymentId() != null
+                    && !titular.getMercadoPagoPaymentId().equals(pagamento.getMercadoPagoPaymentId())
+                    && titular.getValorTaxa() != null && titular.getValorTaxa().compareTo(pagamento.getValorTaxa()) == 0) {
+                return Quitacao.OUTRA_ORDER;
+            }
+        }
+        if (!quitacoes.isEmpty() || "Confirmada".equalsIgnoreCase(RegistroLog.status(pagamento.getReserva()))
+                || !pagamentos.buscarOutrosRecebimentosComBloqueio(reservaId, pagamento.getId()).isEmpty()) {
+            return Quitacao.INDETERMINADA;
+        }
+        return Quitacao.SEM_OUTRA;
+    }
+
+    void enfileirarEstornoExcedente(Pagamento pagamento, String origem) {
+        enfileirarEstorno(pagamento, origem, "PAGAMENTO_EXCEDENTE");
+    }
+
+    private boolean foraDaPoliticaDeCancelamento(Pagamento pagamento) {
+        return pagamento.getId() != null && logsPagamento.existsByPagamento_IdAndAcaoIn(
+                pagamento.getId(), List.of(PAGAMENTO_EXCEDENTE, QUITACAO_EM_REVISAO));
     }
 
     private DecisaoEstorno decidir(Pagamento pagamento, Cancelamento cancelamento,

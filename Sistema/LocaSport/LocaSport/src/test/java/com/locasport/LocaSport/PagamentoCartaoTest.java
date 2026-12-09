@@ -2,8 +2,10 @@ package com.locasport.LocaSport;
 
 import com.locasport.LocaSport.Service.CancelamentoService;
 import com.locasport.LocaSport.Service.MercadoPagoService;
+import com.locasport.LocaSport.Service.OrcamentoPagamentoService;
 import com.locasport.LocaSport.Service.PagamentoService;
 import com.locasport.LocaSport.config.HorarioLocaSport;
+import com.locasport.LocaSport.controller.PagamentoController;
 import com.locasport.LocaSport.model.*;
 import com.locasport.LocaSport.repository.*;
 import java.math.BigDecimal;
@@ -20,6 +22,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.TransactionStatus;
@@ -64,10 +68,7 @@ class PagamentoCartaoTest {
     @ParameterizedTest
     @EnumSource(value = MetodoCartao.class, names = "CARTAO_CREDITO")
     void criaCheckoutSomenteComATaxaEReaproveitaOTentativaPendente(MetodoCartao metodo) {
-        var transacao = mock(TransactionTemplate.class);
-        when(transacao.execute(any())).thenAnswer(chamada ->
-                chamada.<TransactionCallback<?>>getArgument(0).doInTransaction(mock(TransactionStatus.class)));
-        ReflectionTestUtils.setField(service, "transacao", transacao);
+        prepararTransacoes();
         when(reservas.buscarPorIdComBloqueio(5L)).thenReturn(Optional.of(reserva));
         when(statusPagamento.findByDescricaoIgnoreCase("Pendente")).thenReturn(Optional.of(status("Pendente")));
         when(pagamentos.saveAndFlush(any(Pagamento.class))).thenAnswer(chamada -> {
@@ -94,6 +95,121 @@ class PagamentoCartaoTest {
                 .thenReturn(Optional.of(existente));
         assertEquals(URL, service.iniciarCartao(5L, metodo, usuario).checkoutUrl());
         verify(mercadoPago, times(1)).criarOrderCartao(anyLong(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PIX, PIX",
+            "PIX, CARTAO_CREDITO",
+            "CARTAO_CREDITO, CARTAO_CREDITO",
+            "CARTAO_CREDITO, PIX"
+    })
+    void reservaJaPagaBloqueiaNovaCobrancaDeQualquerMetodo(String metodoAprovado, String novaTentativa) {
+        prepararTransacoes();
+        reserva.getStatus().setDescricao("Confirmada");
+        Pagamento anterior = pagamento(MetodoCartao.CARTAO_CREDITO);
+        anterior.setMetodoPagamento(metodoAprovado);
+        anterior.setStatus(status("Aprovado"));
+        when(reservas.buscarPorIdComBloqueio(5L)).thenReturn(Optional.of(reserva));
+        when(pagamentos.existsByReserva_IdAndStatus_DescricaoIgnoreCase(5L, "Aprovado"))
+                .thenAnswer(chamada -> anterior.getReserva() == reserva && "Aprovado".equals(anterior.getStatus().getDescricao()));
+
+        var erro = assertThrows(ResponseStatusException.class, () -> iniciarPagamento(novaTentativa));
+
+        assertEquals(HttpStatus.CONFLICT, erro.getStatusCode());
+        assertEquals("Esta reserva já possui um pagamento aprovado.", erro.getReason());
+        verificarQueNaoCriouCobranca();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PIX", "CARTAO_CREDITO"})
+    void pagamentoAprovadoTemPrioridadeMesmoComOutraTentativaPendente(String novaTentativa) {
+        prepararTransacoes();
+        when(reservas.buscarPorIdComBloqueio(5L)).thenReturn(Optional.of(reserva));
+        when(pagamentos.existsByReserva_IdAndStatus_DescricaoIgnoreCase(5L, "Aprovado")).thenReturn(true);
+        when(pagamentos.existsByReserva_IdAndStatus_DescricaoIgnoreCase(5L, "Pendente")).thenReturn(true);
+        when(pagamentos.findFirstByReserva_IdAndStatus_DescricaoIgnoreCaseOrderByIdDesc(5L, "Pendente"))
+                .thenReturn(Optional.of(pagamento(MetodoCartao.CARTAO_CREDITO)));
+
+        var erro = assertThrows(ResponseStatusException.class, () -> iniciarPagamento(novaTentativa));
+
+        assertEquals(HttpStatus.CONFLICT, erro.getStatusCode());
+        assertEquals("Esta reserva já possui um pagamento aprovado.", erro.getReason());
+        var ordem = inOrder(reservas, pagamentos);
+        ordem.verify(reservas).buscarPorIdComBloqueio(5L);
+        ordem.verify(pagamentos).existsByReserva_IdAndStatus_DescricaoIgnoreCase(5L, "Aprovado");
+        verify(pagamentos, never()).existsByReserva_IdAndStatus_DescricaoIgnoreCase(5L, "Pendente");
+        verify(pagamentos, never()).findFirstByReserva_IdAndStatus_DescricaoIgnoreCaseOrderByIdDesc(5L, "Pendente");
+        verificarQueNaoCriouCobranca();
+    }
+
+    @Test
+    void verificaDeNovoNaSegundaTransacaoSeHouveAprovacaoEntreAsEtapasDoCartao() {
+        prepararTransacoes();
+        when(reservas.buscarPorIdComBloqueio(5L)).thenReturn(Optional.of(reserva));
+        when(pagamentos.existsByReserva_IdAndStatus_DescricaoIgnoreCase(5L, "Aprovado")).thenReturn(false, true);
+        when(pagamentos.findFirstByReserva_IdAndStatus_DescricaoIgnoreCaseOrderByIdDesc(5L, "Pendente"))
+                .thenReturn(Optional.of(pagamento(MetodoCartao.CARTAO_CREDITO)));
+
+        var erro = assertThrows(ResponseStatusException.class, () -> iniciarPagamento("CARTAO_CREDITO"));
+
+        assertEquals(HttpStatus.CONFLICT, erro.getStatusCode());
+        verify(reservas, times(2)).buscarPorIdComBloqueio(5L);
+        verify(pagamentos, never()).bloquearPorId(anyLong());
+        verificarQueNaoCriouCobranca();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void consultasPreservamDadosPagaveisSomenteSemAprovacao(boolean jaAprovado) {
+        Pagamento cartao = pagamento(MetodoCartao.CARTAO_CREDITO);
+        cartao.setCheckoutCartaoUrl(URL);
+        cartao.setDataExpiracao(reserva.getDataExpiracao());
+        when(pagamentos.findFirstByReserva_IdAndReserva_Usuario_IdAndMetodoPagamentoInOrderByIdDesc(
+                eq(5L), eq(1L), anyList())).thenReturn(Optional.of(cartao));
+        Pagamento pix = pagamento(MetodoCartao.CARTAO_CREDITO);
+        pix.setMetodoPagamento("PIX");
+        pix.setQrCodePix("copia-e-cola");
+        pix.setQrCodeBase64("imagem");
+        when(pagamentos.findFirstByReserva_IdAndReserva_Usuario_IdAndMetodoPagamentoIgnoreCaseOrderByIdDesc(
+                5L, 1L, "PIX")).thenReturn(Optional.of(pix));
+        when(pagamentos.existsByReserva_IdAndStatus_DescricaoIgnoreCase(5L, "Aprovado")).thenReturn(jaAprovado);
+        usuario.setPerfil("Cliente");
+        var usuarios = mock(UsuarioRepository.class);
+        when(usuarios.findById(1L)).thenReturn(Optional.of(usuario));
+        var controller = new PagamentoController(service, mock(OrcamentoPagamentoService.class),
+                usuarios, pagamentos);
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("1").build();
+
+        var consultaPix = controller.consultarPix(5L, jwt);
+        assertEquals(jaAprovado ? null : "copia-e-cola", consultaPix.codigoPix());
+        assertEquals(jaAprovado ? null : "imagem", consultaPix.qrCodeBase64());
+        assertEquals(jaAprovado ? null : URL, service.consultarCartao(5L, usuario).checkoutUrl());
+        verificarQueNaoCriouCobranca();
+    }
+
+    private void iniciarPagamento(String metodo) {
+        if ("PIX".equals(metodo)) {
+            Pagamento pix = new Pagamento();
+            pix.setReserva(reserva);
+            pix.setMetodoPagamento(metodo);
+            service.salvar(pix, usuario);
+        } else {
+            service.iniciarCartao(5L, MetodoCartao.valueOf(metodo), usuario);
+        }
+    }
+
+    private void verificarQueNaoCriouCobranca() {
+        verifyNoInteractions(mercadoPago);
+        verify(pagamentos, never()).saveAndFlush(any());
+        verify(pagamentos, never()).save(any());
+    }
+
+    private void prepararTransacoes() {
+        var transacao = mock(TransactionTemplate.class);
+        when(transacao.execute(any())).thenAnswer(chamada ->
+                chamada.<TransactionCallback<?>>getArgument(0).doInTransaction(mock(TransactionStatus.class)));
+        ReflectionTestUtils.setField(service, "transacao", transacao);
     }
 
     @Test
@@ -160,9 +276,15 @@ class PagamentoCartaoTest {
         if ("CARTAO_CREDITO".equals(metodo) && "failed".equals(estado)) {
             when(statusPagamento.findByDescricaoIgnoreCase("Recusado")).thenReturn(Optional.of(status("Recusado")));
         }
+        if ("PIX".equals(metodo) && "failed".equals(estado)) {
+            when(pagamentos.bloquearPorId(10L)).thenReturn(Optional.of(pagamento));
+            when(statusPagamento.findByDescricaoIgnoreCase("Recusado")).thenReturn(Optional.of(status("Recusado")));
+        }
         when(mercadoPago.consultarOrder("ORD-10")).thenAnswer(chamada -> Map.of(
                 "id", "ORD-10", "external_reference", "locasport-pagamento-10",
-                "total_amount", "15.00", "status", estado, "status_detail", detalhe));
+                "total_amount", "15.00", "status", estado, "status_detail", detalhe,
+                "transactions", Map.of("payments", List.of(Map.of("id", "PAY-10", "amount", "15.00",
+                        "status", estado, "payment_method", Map.of("id", "pix", "type", "bank_transfer"))))));
 
         service.processarOrderMercadoPago("ORD-10");
 

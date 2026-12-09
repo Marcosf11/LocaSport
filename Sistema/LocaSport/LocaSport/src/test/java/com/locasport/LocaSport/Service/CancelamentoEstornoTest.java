@@ -282,6 +282,141 @@ class CancelamentoEstornoTest {
         else when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> order(false));
     }
 
+    @ParameterizedTest
+    @CsvSource({"PIX,PIX", "CARTAO_CREDITO,CARTAO_CREDITO", "PIX,CARTAO_CREDITO", "CARTAO_CREDITO,PIX"})
+    void aprovaOutroMetodoOuOMesmoSemTrocarAQuitacao(String titular, String novaOrder) {
+        prepararReconciliacao(!"PIX".equals(novaOrder));
+        reserva.setStatus(statusReserva("Confirmada"));
+        Pagamento original = vincularPagamentoTitular(titular);
+
+        servicoPagamento.processarOrderMercadoPago(ORDER);
+        servicoPagamento.processarOrderMercadoPago(ORDER);
+
+        assertEquals("Aprovado", pagamento.getStatus().getDescricao());
+        assertEquals("Aprovado", original.getStatus().getDescricao());
+        assertEquals("Confirmada", reserva.getStatus().getDescricao());
+        verificarEstorno(true);
+        verify(logsPagamento).save(argThat(log -> CancelamentoService.PAGAMENTO_EXCEDENTE.equals(log.getAcao())));
+        verifyNoInteractions(logsReserva);
+        verify(reservas, never()).save(any());
+    }
+
+    @Test
+    void semVinculoHistoricoDeQuitacaoNaoSupoeQualPagamentoDeveSerEstornado() {
+        prepararReconciliacao(false);
+        reserva.setStatus(statusReserva("Confirmada"));
+
+        servicoPagamento.processarOrderMercadoPago(ORDER);
+
+        assertEquals("Aprovado", pagamento.getStatus().getDescricao());
+        verificarEstorno(false);
+        verify(logsPagamento).save(argThat(log -> CancelamentoService.QUITACAO_EM_REVISAO.equals(log.getAcao())));
+    }
+
+    @Test
+    void referenciaDivergenteNaoRegistraRecebimentoNemSolicitaEstorno() {
+        prepararReconciliacao(false);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> {
+            var divergente = new HashMap<>(order(false));
+            divergente.put("external_reference", "locasport-pagamento-999");
+            return divergente;
+        });
+
+        assertThrows(IllegalStateException.class, () -> servicoPagamento.processarOrderMercadoPago(ORDER));
+        assertEquals("Pendente", pagamento.getStatus().getDescricao());
+        verificarEstorno(false);
+        verifyNoInteractions(logsPagamento);
+    }
+
+    @Test
+    void excedenteEmReservaCanceladaTemJustificativaPropriaSemReabrirReserva() {
+        prepararReconciliacao(false);
+        vincularPagamentoTitular("PIX");
+
+        servicoPagamento.processarOrderMercadoPago(ORDER);
+
+        assertEquals("Cancelada", reserva.getStatus().getDescricao());
+        verificarEstorno(true);
+        verify(banco, never()).update(contains("SET valor_retido"), any(), any());
+        verifyNoInteractions(logsReserva);
+    }
+
+    @Test
+    void excedenteComOperacaoExistenteNaoInsereSegundaOperacao() {
+        prepararReconciliacao(false);
+        vincularPagamentoTitular("PIX");
+        when(banco.queryForObject(contains("SELECT EXISTS"), eq(Boolean.class), eq(10L), eq("ESTORNAR")))
+                .thenReturn(true);
+
+        servicoPagamento.processarOrderMercadoPago(ORDER);
+
+        verificarEstorno(false);
+        verify(logsPagamento).save(argThat(log -> CancelamentoService.PAGAMENTO_EXCEDENTE.equals(log.getAcao())));
+    }
+
+    @Test
+    void valorDivergenteNaoReconheceExcedenteNemEnfileiraEstorno() {
+        prepararReconciliacao(false);
+        vincularPagamentoTitular("PIX");
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> {
+            var divergente = new HashMap<>(order(false));
+            divergente.put("total_amount", "16.00");
+            return divergente;
+        });
+
+        assertThrows(IllegalStateException.class, () -> servicoPagamento.processarOrderMercadoPago(ORDER));
+        verificarEstorno(false);
+        verifyNoInteractions(logsPagamento);
+    }
+
+    @Test
+    void executorColocaExcedenteEmRevisaoSeVinculoComTitularDesaparecer() {
+        prepararExecutor(false);
+        when(logsPagamento.existsByPagamento_IdAndAcaoIn(eq(10L), anyList())).thenReturn(true);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> order(false));
+
+        scheduler.processar();
+
+        verify(mercadoPago, never()).estornarOrder(anyString(), anyBoolean());
+        assertNull(pagamento.getDataEstorno());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "false,true"})
+    void executorDeExcedenteReconciliaSemAlterarReservaOuTitular(boolean jaEstornado, boolean timeout) {
+        prepararExecutor(false);
+        reserva.setStatus(statusReserva("Confirmada"));
+        Pagamento original = vincularPagamentoTitular("PIX");
+        when(logsPagamento.existsByPagamento_IdAndAcaoIn(eq(10L), anyList())).thenReturn(true);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(chamada -> jaEstornado ? orderComEstorno("15.00") : order(false))
+                .thenAnswer(chamada -> orderComEstorno("15.00"));
+        if (timeout) when(mercadoPago.estornarOrder(ORDER, false)).thenThrow(new ResourceAccessException("timeout"));
+        when(banco.update(contains("SET concluida = TRUE"), eq(7L))).thenReturn(1);
+        when(statusPagamento.findByDescricaoIgnoreCase("Estornado")).thenReturn(Optional.of(statusPagamento("Estornado")));
+
+        scheduler.processar();
+
+        verify(mercadoPago, times(jaEstornado ? 0 : 1)).estornarOrder(ORDER, false);
+        assertEquals(timeout ? "Aprovado" : "Estornado", pagamento.getStatus().getDescricao());
+        assertEquals("Confirmada", reserva.getStatus().getDescricao());
+        assertEquals("Aprovado", original.getStatus().getDescricao());
+        assertNull(original.getDataEstorno());
+    }
+
+    private Pagamento vincularPagamentoTitular(String metodo) {
+        var original = new Pagamento();
+        original.setId(11L);
+        original.setReserva(reserva);
+        original.setMetodoPagamento(metodo);
+        original.setStatus(statusPagamento("Aprovado"));
+        original.setMercadoPagoOrderId("ORD-TITULAR");
+        original.setMercadoPagoPaymentId("PAY-TITULAR");
+        original.setValorTaxa(TAXA);
+        when(pagamentos.buscarQuitacoesComBloqueio(5L)).thenReturn(List.of(11L));
+        when(pagamentos.bloquearPorId(11L)).thenReturn(Optional.of(original));
+        return original;
+    }
+
     private void prepararExecutor(boolean concluida) {
         prepararVinculoDaOrder();
         doAnswer(chamada -> {

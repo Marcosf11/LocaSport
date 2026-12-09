@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import com.locasport.LocaSport.config.HorarioLocaSport;
@@ -131,12 +133,17 @@ public class MercadoPagoService {
 
         } catch (RestClientResponseException e) {
             log.error(
-                    "Mercado Pago recusou a criação da Order Pix. Pagamento ID: {}, HTTP: {}",
+                    "Resposta de erro ao criar a Order Pix. Pagamento ID: {}, HTTP: {}",
                     pagamentoId,
                     e.getStatusCode()
             );
 
-            throw new RestClientException("O Mercado Pago recusou a Order Pix.");
+            // A Orders API pode ter criado a Order antes de devolver HTTP 402.
+            if (e.getStatusCode().value() == 402) {
+                var order = buscarOrderPix(pagamentoId, HorarioLocaSport.agoraUtc());
+                if (order.isPresent()) return order.get();
+            }
+            throw new RestClientException("Não foi possível confirmar a criação da Order Pix.");
 
         } catch (RestClientException e) {
             log.error(
@@ -146,6 +153,29 @@ public class MercadoPagoService {
 
             throw new RestClientException("Falha de comunicação ao criar Order Pix.");
         }
+    }
+
+    public Optional<Map<?, ?>> buscarOrderPix(Long pagamentoId, LocalDateTime criadaEm) {
+        var inicio = criadaEm.minusMinutes(5);
+        var agora = HorarioLocaSport.agoraUtc();
+        var limite = inicio.plusDays(29);
+        var fim = agora.isBefore(limite) ? agora : limite;
+        Map<?, ?> resposta = mercadoPagoRestClient.get()
+                .uri(uri -> uri.path("/v1/orders")
+                        .queryParam("begin_date", inicio.toInstant(ZoneOffset.UTC).toString())
+                        .queryParam("end_date", fim.toInstant(ZoneOffset.UTC).toString())
+                        .queryParam("external_reference", "locasport-pagamento-" + pagamentoId)
+                        .queryParam("type", "online").queryParam("page", 1).queryParam("page_size", 2).build())
+                .retrieve().body(Map.class);
+        if (resposta == null || !(resposta.get("data") instanceof List<?> orders)) {
+            throw new RestClientException("Busca de Order Pix sem resultado verificável.");
+        }
+        if (orders.isEmpty()) return Optional.empty();
+        if (orders.size() != 1 || !(orders.getFirst() instanceof Map<?, ?> order)
+                || !(order.get("id") instanceof String id) || id.isBlank()) {
+            throw new RestClientException("A referência Pix não identifica uma única Order.");
+        }
+        return Optional.of(consultarOrder(id));
     }
 
     public Map<?, ?> criarOrderCartao(Long pagamentoId, BigDecimal taxa, Duration prazo) {
@@ -218,6 +248,11 @@ public class MercadoPagoService {
     }
 
     LocalDateTime consultarAprovacao(String referenciaPagamento, boolean checkoutPro, BigDecimal valor) {
+        return consultarAprovacao(referenciaPagamento, checkoutPro, valor, false);
+    }
+
+    LocalDateTime consultarAprovacao(String referenciaPagamento, boolean checkoutPro, BigDecimal valor,
+            boolean propagarFalhaTemporaria) {
         if (!referenciaPagamento.matches("[0-9]{1,30}")) return null;
         try {
             Map<?, ?> pagamento = cliente(checkoutPro).get().uri("/v1/payments/{id}", referenciaPagamento)
@@ -231,7 +266,14 @@ public class MercadoPagoService {
             LocalDateTime aprovadaEm = HorarioLocaSport.emUtc(
                     OffsetDateTime.parse(String.valueOf(pagamento.get("date_approved"))).toInstant());
             return aprovadaEm.isAfter(HorarioLocaSport.agoraUtc()) ? null : aprovadaEm;
-        } catch (RestClientException | DateTimeParseException | NumberFormatException erro) {
+        } catch (RestClientResponseException erro) {
+            if (propagarFalhaTemporaria && (erro.getStatusCode().is5xxServerError()
+                    || erro.getStatusCode().value() == 429)) throw erro;
+            return null;
+        } catch (RestClientException erro) {
+            if (propagarFalhaTemporaria) throw erro;
+            return null;
+        } catch (DateTimeParseException | NumberFormatException erro) {
             return null;
         }
     }

@@ -27,6 +27,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -67,6 +70,10 @@ class PagamentoServiceTest {
     @BeforeEach
     void configurar() {
         ReflectionTestUtils.setField(pagamentoService, "cancelamentos", cancelamentos);
+        var transacao = mock(TransactionTemplate.class);
+        lenient().when(transacao.execute(any())).thenAnswer(chamada ->
+                chamada.<TransactionCallback<?>>getArgument(0).doInTransaction(mock(TransactionStatus.class)));
+        ReflectionTestUtils.setField(pagamentoService, "transacao", transacao);
         usuario = new Usuario();
         usuario.setId(1L);
 
@@ -168,14 +175,16 @@ class PagamentoServiceTest {
     void deveRejeitarPagamentoPendenteDuplicado() {
         when(reservaRepository.buscarPorIdComBloqueio(10L))
             .thenReturn(Optional.of(reserva));
-        when(pagamentoRepository
-            .existsByReserva_IdAndStatus_DescricaoIgnoreCase(10L, "Pendente"))
-            .thenReturn(true);
+        doReturn(false).when(pagamentoRepository)
+            .existsByReserva_IdAndStatus_DescricaoIgnoreCase(10L, "Aprovado");
+        doReturn(true).when(pagamentoRepository)
+            .existsByReserva_IdAndStatus_DescricaoIgnoreCase(10L, "Pendente");
 
-        assertThrows(
-            IllegalArgumentException.class,
+        var erro = assertThrows(
+            ResponseStatusException.class,
             () -> pagamentoService.salvar(pagamento, usuario)
         );
+        assertEquals(HttpStatus.CONFLICT, erro.getStatusCode());
 
         verify(pagamentoRepository, never()).saveAndFlush(any());
         verifyNoInteractions(mercadoPagoService);
@@ -184,12 +193,6 @@ class PagamentoServiceTest {
     @Test
     void deveRejeitarMetodoDiferenteDePix() {
         pagamento.setMetodoPagamento("CREDITO");
-
-        when(reservaRepository.buscarPorIdComBloqueio(10L))
-            .thenReturn(Optional.of(reserva));
-        when(pagamentoRepository
-            .existsByReserva_IdAndStatus_DescricaoIgnoreCase(anyLong(), anyString()))
-            .thenReturn(false);
 
         assertThrows(
             IllegalArgumentException.class,
@@ -203,6 +206,7 @@ class PagamentoServiceTest {
 @Test
 void deveCriarPagamentoPixComSucesso() {
     usuario.setEmail("cliente@teste.com");
+    var expiracao = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(20);
 
     when(reservaRepository.buscarPorIdComBloqueio(10L))
             .thenReturn(Optional.of(reserva));
@@ -225,17 +229,20 @@ void deveCriarPagamentoPixComSucesso() {
             .thenAnswer(invocacao -> {
                 Pagamento p = invocacao.getArgument(0);
                 p.setId(50L);
+                when(pagamentoRepository.bloquearPorId(50L)).thenReturn(Optional.of(p));
                 return p;
             });
 
     Map<String, Object> respostaPix = Map.of(
     "id", "ORDER-TESTE-123",
+    "external_reference", "locasport-pagamento-50", "total_amount", "20.00",
     "transactions", Map.of(
         "payments", List.of(
             Map.of(
                 "id", "PAYMENT-TESTE-456",
-                "date_of_expiration", "2026-11-26T14:09:00-04:00",
+                "amount", "20.00", "date_of_expiration", expiracao.toString(),
                 "payment_method", Map.of(
+                    "id", "pix", "type", "bank_transfer",
                     "qr_code", "PIX-COPIA-COLA-TESTE",
                     "qr_code_base64", "BASE64-TESTE"
                 )
@@ -269,7 +276,7 @@ when(mercadoPagoService.criarOrderPix(
     assertEquals("PAYMENT-TESTE-456", resultado.getMercadoPagoPaymentId());
     assertEquals("PIX-COPIA-COLA-TESTE", resultado.getQrCodePix());
     assertEquals("BASE64-TESTE", resultado.getQrCodeBase64());
-    assertEquals(LocalDateTime.parse("2026-11-26T18:09:00"), resultado.getDataExpiracao());
+    assertEquals(expiracao.toLocalDateTime(), resultado.getDataExpiracao());
 
     assertEquals("Pendente", resultado.getStatus().getDescricao());
     assertEquals("PIX", resultado.getMetodoPagamento());
@@ -361,14 +368,16 @@ void deveCalcularTaxaEArredondarValoresCorretamente() {
             .thenAnswer(invocacao -> {
                 Pagamento p = invocacao.getArgument(0);
                 p.setId(51L);
+                when(pagamentoRepository.bloquearPorId(51L)).thenReturn(Optional.of(p));
                 return p;
             });
 
     Map<String, Object> respostaPix = Map.of(
             "id", "ORDER-TESTE-ARREDONDAMENTO",
+            "external_reference", "locasport-pagamento-51", "total_amount", "15.00",
             "transactions", Map.of("payments", List.of(Map.of(
-                    "id", "PAYMENT-TESTE-ARREDONDAMENTO",
-                    "payment_method", Map.of("qr_code", "PIX-TESTE-ARREDONDAMENTO"))))
+                    "id", "PAYMENT-TESTE-ARREDONDAMENTO", "amount", "15.00",
+                    "payment_method", Map.of("id", "pix", "type", "bank_transfer", "qr_code", "PIX-TESTE-ARREDONDAMENTO"))))
     );
 
     when(mercadoPagoService.criarOrderPix(

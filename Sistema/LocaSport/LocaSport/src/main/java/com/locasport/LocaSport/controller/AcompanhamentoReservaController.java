@@ -52,6 +52,10 @@ public class AcompanhamentoReservaController {
                    ELSE COALESCE(p.valor_restante,r.valor-r.valor_taxa_registrado) END AS valorRestante,
               p.metodo_pagamento AS formaPagamento, CASE WHEN p.aprovacao_simulada THEN 'Simulado' ELSE COALESCE(ps.descricao,'Sem cobrança') END AS statusPagamento,
               DATE_FORMAT(CASE WHEN NOT p.aprovacao_simulada THEN p.data_confirmacao END,'%Y-%m-%dT%H:%i:%sZ') AS confirmacaoPagamento, COALESCE(fin.pago,0) AS valorPago,
+              COALESCE(fin.excedente,0) AS valorRecebidoExcedente,
+              COALESCE(fin.excedentePendente,0) AS valorEstornoExcedentePendente,
+              COALESCE(fin.excedenteEstornado,0) AS valorEstornoExcedenteConfirmado,
+              COALESCE(fin.emRevisao,0) AS valorRecebidoEmRevisao,
               COALESCE(fin.estornado,0) AS valorEstornado, DATE_FORMAT(fin.dataEstorno,'%Y-%m-%dT%H:%i:%sZ') AS dataEstorno,
               CASE WHEN fin.pendentes > 0 THEN 'Solicitado'
                    WHEN fin.estornado > 0 THEN 'Confirmado'
@@ -61,6 +65,14 @@ public class AcompanhamentoReservaController {
               COALESCE(c.origem, CASE WHEN expiracao.id IS NOT NULL THEN 'SISTEMA' END) AS origem,
               COALESCE(c.direito_estorno, CASE WHEN expiracao.id IS NOT NULL THEN TRUE END) AS direitoEstorno,
               c.valor_retido AS valorRetido
+            """;
+    private static final String PAGAMENTO_EXIBIDO = """
+            LEFT JOIN pagamento p ON p.id=(
+              SELECT p2.id FROM pagamento p2 WHERE p2.reserva_id=r.id
+              ORDER BY EXISTS(SELECT 1 FROM log_pagamento l WHERE l.pagamento_id=p2.id
+                  AND l.acao IN ('PagamentoExcedenteMercadoPago', 'PagamentoEmRevisaoDeQuitacao')) ASC,
+                (p2.data_confirmacao IS NOT NULL OR p2.data_estorno IS NOT NULL) DESC, p2.id DESC LIMIT 1)
+            LEFT JOIN pagamento_status ps ON ps.id=p.status_id
             """;
     private static final String VINCULOS = """
             FROM reserva r LEFT JOIN quadra q ON q.id=r.quadra_id LEFT JOIN arena a ON a.id=q.arena_id
@@ -72,19 +84,32 @@ public class AcompanhamentoReservaController {
             LEFT JOIN log_reserva expiracao ON expiracao.id=(SELECT MIN(l.id) FROM log_reserva l
               WHERE l.reserva_id=r.id AND l.acao='ExpiracaoAutomatica')
             LEFT JOIN usuario responsavel ON responsavel.id=c.responsavel_id
-            LEFT JOIN pagamento p ON p.id=(
-              SELECT p2.id FROM pagamento p2 WHERE p2.reserva_id=r.id
-              ORDER BY (p2.data_confirmacao IS NOT NULL OR p2.data_estorno IS NOT NULL) DESC, p2.id DESC LIMIT 1)
-            LEFT JOIN pagamento_status ps ON ps.id=p.status_id
+            """ + PAGAMENTO_EXIBIDO + """
             LEFT JOIN (
               SELECT pg.reserva_id,
                 SUM(CASE WHEN NOT pg.aprovacao_simulada AND (pg.data_confirmacao IS NOT NULL OR pg.data_estorno IS NOT NULL
-                         OR LOWER(st.descricao)='aprovado') THEN pg.valor_taxa ELSE 0 END) AS pago,
-                SUM(CASE WHEN pg.data_estorno IS NOT NULL THEN pg.valor_taxa ELSE 0 END) AS estornado,
-                MAX(pg.data_estorno) AS dataEstorno,
-                SUM(CASE WHEN op.id IS NOT NULL AND op.concluida=FALSE THEN 1 ELSE 0 END) AS pendentes
+                         OR LOWER(st.descricao)='aprovado') AND classe.pagamento_id IS NULL
+                         THEN pg.valor_taxa ELSE 0 END) AS pago,
+                SUM(CASE WHEN classe.excedente THEN pg.valor_taxa ELSE 0 END) AS excedente,
+                SUM(CASE WHEN classe.excedente AND pg.data_estorno IS NULL AND op.pagamento_id IS NOT NULL
+                         THEN pg.valor_taxa ELSE 0 END) AS excedentePendente,
+                SUM(CASE WHEN classe.excedente AND pg.data_estorno IS NOT NULL
+                         THEN pg.valor_taxa ELSE 0 END) AS excedenteEstornado,
+                SUM(CASE WHEN classe.revisao THEN pg.valor_taxa ELSE 0 END) AS emRevisao,
+                SUM(CASE WHEN classe.pagamento_id IS NULL AND pg.data_estorno IS NOT NULL
+                         THEN pg.valor_taxa ELSE 0 END) AS estornado,
+                MAX(CASE WHEN classe.pagamento_id IS NULL THEN pg.data_estorno END) AS dataEstorno,
+                SUM(CASE WHEN classe.pagamento_id IS NULL AND op.pagamento_id IS NOT NULL THEN 1 ELSE 0 END) AS pendentes
               FROM pagamento pg LEFT JOIN pagamento_status st ON st.id=pg.status_id
-              LEFT JOIN pagamento_operacao op ON op.pagamento_id=pg.id AND op.operacao='ESTORNAR'
+              LEFT JOIN (
+                  SELECT pagamento_id, MAX(acao='PagamentoExcedenteMercadoPago') AS excedente,
+                         MAX(acao='PagamentoEmRevisaoDeQuitacao') AS revisao
+                  FROM log_pagamento WHERE acao IN ('PagamentoExcedenteMercadoPago','PagamentoEmRevisaoDeQuitacao')
+                  GROUP BY pagamento_id
+              ) classe ON classe.pagamento_id=pg.id
+              LEFT JOIN (
+                  SELECT DISTINCT pagamento_id FROM pagamento_operacao WHERE operacao='ESTORNAR' AND concluida=FALSE
+              ) op ON op.pagamento_id=pg.id
               GROUP BY pg.reserva_id
             ) fin ON fin.reserva_id=r.id
             """;
@@ -132,6 +157,10 @@ public class AcompanhamentoReservaController {
                    COALESCE(SUM(CASE WHEN LOWER(rs.descricao) IN ('pendente','confirmada','ativo') THEN r.valor ELSE 0 END),0) AS locacoesPrevistas,
                    COALESCE(SUM(fin.pago),0) AS taxasRecebidas,
                    COALESCE(SUM(fin.estornado),0) AS taxasEstornadas,
+                   COALESCE(SUM(fin.excedente),0) AS recebimentosExcedentes,
+                   COALESCE(SUM(fin.excedentePendente),0) AS estornosExcedentesPendentes,
+                   COALESCE(SUM(fin.excedenteEstornado),0) AS estornosExcedentesConfirmados,
+                   COALESCE(SUM(fin.emRevisao),0) AS recebimentosEmRevisao,
                    COALESCE(SUM(c.valor_retido),0) AS taxasRetidas
                 """ + VINCULOS + where, params);
         String ordem = crescente ? " ASC" : " DESC";
@@ -175,11 +204,7 @@ public class AcompanhamentoReservaController {
                   EXISTS (SELECT 1 FROM log_reserva l WHERE l.reserva_id=r.id AND l.acao='ExpiracaoAutomatica') AS expiracaoAutomatica
                 """ + LISTA + """
                 LEFT JOIN usuario u ON u.id=r.usuario_id
-                LEFT JOIN pagamento p ON p.id=(
-                    SELECT p2.id FROM pagamento p2 WHERE p2.reserva_id=r.id
-                    ORDER BY (p2.data_confirmacao IS NOT NULL OR p2.data_estorno IS NOT NULL) DESC,p2.id DESC LIMIT 1)
-                LEFT JOIN pagamento_status ps ON ps.id=p.status_id
-                """ + where + " ORDER BY r.data DESC,r.hora_inicio DESC,r.id DESC", params);
+                """ + PAGAMENTO_EXIBIDO + where + " ORDER BY r.data DESC,r.hora_inicio DESC,r.id DESC", params);
     }
 
     @GetMapping("/reservas/painel/resumo")

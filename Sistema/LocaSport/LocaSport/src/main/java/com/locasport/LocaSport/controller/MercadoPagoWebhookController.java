@@ -2,18 +2,14 @@ package com.locasport.LocaSport.controller;
 
 import com.locasport.LocaSport.config.HorarioLocaSport;
 
-import com.locasport.LocaSport.Service.PagamentoService;
-import com.locasport.LocaSport.model.NotificacaoMercadoPago;
-import com.locasport.LocaSport.repository.NotificacaoMercadoPagoRepository;
+import com.locasport.LocaSport.Service.WebhookMercadoPagoInbox;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.Mac;
@@ -39,8 +35,7 @@ public class MercadoPagoWebhookController {
     // acima estão em milissegundos (ex.: 1704908010000).
     private static final long LIMITE_TS_EM_SEGUNDOS = 100_000_000_000L;
 
-    private final PagamentoService pagamentoService;
-    private final NotificacaoMercadoPagoRepository notificacaoRepository;
+    private final WebhookMercadoPagoInbox inbox;
 
     @Value("${MERCADO_PAGO_WEBHOOK_SECRET:}")
     private String webhookSecret;
@@ -48,12 +43,8 @@ public class MercadoPagoWebhookController {
     @Value("${mercadopago.cartao.webhook-secret:}")
     private String webhookSecretCartao;
 
-    public MercadoPagoWebhookController(
-            PagamentoService pagamentoService,
-            NotificacaoMercadoPagoRepository notificacaoRepository) {
-
-        this.pagamentoService = pagamentoService;
-        this.notificacaoRepository = notificacaoRepository;
+    public MercadoPagoWebhookController(WebhookMercadoPagoInbox inbox) {
+        this.inbox = inbox;
     }
 
     @PostMapping
@@ -94,6 +85,7 @@ public class MercadoPagoWebhookController {
 
     private ResponseEntity<Void> receber(String orderIdParametro, String tipoParametro,
             Map<String, Object> body, String assinatura, String requestId, boolean checkoutPro) {
+        var recebidaEm = HorarioLocaSport.agoraUtc();
         String segredo = checkoutPro ? webhookSecretCartao : webhookSecret;
         if (segredo == null || segredo.isBlank()) {
             throw new ResponseStatusException(
@@ -139,8 +131,7 @@ public class MercadoPagoWebhookController {
                 ? orderIdBody.trim()
                 : orderIdParametro.trim();
 
-        if (orderId.isBlank() || (checkoutPro && (orderIdParametro.isBlank()
-                || !orderId.matches("[A-Za-z0-9_-]{1,120}")))) {
+        if (!orderId.matches("[A-Za-z0-9_-]{1,120}") || (checkoutPro && orderIdParametro.isBlank())) {
             log.warn("Webhook recusado: ID da Order não informado.");
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -163,64 +154,9 @@ public class MercadoPagoWebhookController {
                     "Assinatura do webhook inválida.");
         }
 
-        /*
-         * Cada transição da Order é identificada separadamente.
-         * Exemplo: ORDER_ID:order.action_required / ORDER_ID:order.processed
-         */
-        if (checkoutPro && !eventoOrder) return ResponseEntity.ok().build();
+        if (!eventoOrder) return ResponseEntity.ok().build();
 
-        String notificacaoId = checkoutPro
-                ? "cartao:" + java.util.UUID.nameUUIDFromBytes((orderId + ":" + requestId).getBytes(StandardCharsets.UTF_8))
-                : orderId + ":" + action;
-
-        if (notificacaoRepository.existsByNotificacaoId(notificacaoId)) {
-            log.info("Webhook duplicado ignorado: {}", notificacaoId);
-            return ResponseEntity.ok().build();
-        }
-
-        /*
-         * A confirmação não usa o JSON recebido: o serviço consulta a Order
-         * diretamente no Mercado Pago e confere o status real.
-         */
-        try {
-            pagamentoService.processarOrderMercadoPago(orderId, checkoutPro);
-
-        } catch (ResponseStatusException e) {
-            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
-                // Order que não pertence a nenhum pagamento do sistema: não adianta reenviar.
-                log.warn("Webhook: Order não corresponde a um pagamento conhecido.");
-                return ResponseEntity.ok().build();
-            }
-            log.error("Webhook: erro ao processar Order. HTTP={}", e.getStatusCode().value());
-            throw e;
-
-        } catch (RestClientException e) {
-            log.error("Webhook: falha de comunicação ao consultar a Order no Mercado Pago.");
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY,
-                    "Não foi possível consultar a Order no Mercado Pago.",
-                    e);
-
-        } catch (RuntimeException e) {
-            log.error("Webhook: falha de processamento da Order no Mercado Pago.");
-            throw e;
-        }
-
-        NotificacaoMercadoPago registro = new NotificacaoMercadoPago();
-        registro.setNotificacaoId(notificacaoId);
-        registro.setOrderId(orderId);
-        registro.setTipo(tipo);
-        registro.setRecebidaEm(HorarioLocaSport.agoraUtc());
-
-        try {
-            notificacaoRepository.saveAndFlush(registro);
-        } catch (DataIntegrityViolationException e) {
-            if (!notificacaoRepository.existsByNotificacaoId(notificacaoId)) {
-                throw e;
-            }
-        }
-
-        log.info("Webhook processado com sucesso: {}", notificacaoId);
+        inbox.receber(orderId, requestId, texto(body, "id"), action, checkoutPro, recebidaEm);
         return ResponseEntity.ok().build();
     }
 

@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   ActivityIndicator,
@@ -100,6 +100,8 @@ export default function ResumoReservaScreen({
   const [carregandoOrcamento, setCarregandoOrcamento] = useState(true);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
+  const envioEmAndamento = useRef(false);
+  const resultadoEnvio = useRef({ reserva: null, pagamentoGerado: false });
 
   const quadra = dadosReserva?.quadra;
 
@@ -148,19 +150,21 @@ export default function ResumoReservaScreen({
 
   async function confirmarReserva() {
     if (
-      carregando ||
+      envioEmAndamento.current ||
       carregandoOrcamento ||
       pagamento ||
+      resultadoEnvio.current.pagamentoGerado ||
       !orcamento
     ) {
       return;
     }
 
-    setCarregando(true);
-    setErro('');
+    envioEmAndamento.current = true;
 
     try {
-      let reserva = reservaCriada;
+      setCarregando(true);
+      setErro('');
+      let reserva = resultadoEnvio.current.reserva;
 
       if (!reserva) {
         reserva = await criarReserva(dadosReserva.reserva);
@@ -171,12 +175,15 @@ export default function ResumoReservaScreen({
           );
         }
 
+        resultadoEnvio.current.reserva = reserva;
         setReservaCriada(reserva);
       }
 
       if (metodoPagamento !== 'PIX') {
         const checkout = await iniciarCheckoutCartao(reserva.id, metodoPagamento);
-        setPagamento(pagamentoDoCheckout(checkout));
+        const novoPagamento = pagamentoDoCheckout(checkout);
+        resultadoEnvio.current.pagamentoGerado = true;
+        setPagamento(novoPagamento);
         return;
       }
 
@@ -191,6 +198,7 @@ export default function ResumoReservaScreen({
         throw new Error('O servidor não retornou os dados do pagamento.');
       }
 
+      resultadoEnvio.current.pagamentoGerado = true;
       setPagamento(novoPagamento);
     } catch (falha) {
       setErro(
@@ -198,8 +206,15 @@ export default function ResumoReservaScreen({
         'Não foi possível processar a reserva e gerar o pagamento.'
       );
     } finally {
+      envioEmAndamento.current = false;
       setCarregando(false);
     }
+  }
+
+  function escolherOutroPagamento() {
+    resultadoEnvio.current.pagamentoGerado = false;
+    setPagamento(null);
+    setErro('');
   }
 
   const statusPagamento = statusDoPagamento(pagamento);
@@ -326,7 +341,7 @@ export default function ResumoReservaScreen({
             <View style={styles.cartao}>
               <Text style={styles.tituloSecao}>{nomesCartao[pagamento.metodoPagamento]}</Text>
               <CheckoutCartao checkoutUrl={pagamento.checkoutUrl} status={statusPagamento}
-                onTentarNovamente={() => { setPagamento(null); setErro(''); }} />
+                onTentarNovamente={escolherOutroPagamento} />
             </View>
           ) : !pagamentoAprovado && (
             <View style={styles.cartao}>

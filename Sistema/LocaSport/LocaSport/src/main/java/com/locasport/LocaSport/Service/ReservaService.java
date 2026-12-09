@@ -39,6 +39,14 @@ import java.util.List;
 public class ReservaService {
 
         private final Clock relogio;
+
+        @org.springframework.beans.factory.annotation.Autowired
+        private PagamentoService conciliacaoPagamentos;
+
+        @org.springframework.beans.factory.annotation.Autowired
+        private org.springframework.transaction.support.TransactionTemplate transacao;
+
+        private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ReservaService.class);
         private final ReservaRepository reservaRepository;
         private final LogReservaRepository logReservaRepository;
         private final TarifaService tarifaService;
@@ -407,87 +415,88 @@ public class ReservaService {
                 return horariosDisponiveis;
         }
 
-        @Transactional
         public void cancelarReservasExpiradas() {
-
                 LocalDateTime agora = HorarioLocaSport.emUtc(relogio.instant());
-
-                List<Reserva> expiradas =
-                        reservaRepository.buscarReservasExpiradas(agora);
-
-                ReservaStatus cancelada = reservaStatusRepository
-                        .findByDescricaoIgnoreCase("Cancelada")
-                        .orElseThrow(() -> new IllegalStateException(
-                                "Status de reserva Cancelada não cadastrado."));
-
-                for (Reserva reservaEncontrada : expiradas) {
-
-                        Reserva reserva = reservaRepository
-                                .buscarPorIdComBloqueio(reservaEncontrada.getId())
-                                .orElse(null);
-
-                        if (reserva == null
-                                || reserva.getStatus() == null
-                                || reserva.getStatus().getDescricao() == null) {
-                                continue;
+                for (Long id : reservaRepository.buscarIdsReservasExpiradas(agora)) {
+                        try {
+                                transacao.executeWithoutResult(ignorado -> expirarReserva(id, agora));
+                        } catch (RuntimeException erro) {
+                                log.warn("Expiração da reserva {} será reavaliada: {}", id, erro.getClass().getSimpleName());
                         }
+                }
+        }
 
-                        if (!"Pendente".equalsIgnoreCase(
-                                reserva.getStatus().getDescricao())) {
-                                continue;
-                        }
+        private void expirarReserva(Long id, LocalDateTime agora) {
+                Reserva reserva = reservaRepository
+                        .buscarPorIdComBloqueio(id)
+                        .orElse(null);
 
-                        if (reserva.getDataExpiracao() == null
-                                || reserva.getDataExpiracao().isAfter(agora)) {
-                                continue;
-                        }
+                if (reserva == null
+                        || reserva.getStatus() == null
+                        || reserva.getStatus().getDescricao() == null) {
+                        return;
+                }
 
-                        Pagamento pagamento = pagamentoRepository
-                                .findFirstByReserva_Id(reserva.getId())
-                                .orElse(null);
+                if (!"Pendente".equalsIgnoreCase(
+                        reserva.getStatus().getDescricao())) {
+                        return;
+                }
 
-                        String anterior = RegistroLog.status(reserva);
-                        reserva.setStatus(cancelada);
-                        reservaRepository.save(reserva);
+                if (reserva.getDataExpiracao() == null
+                        || reserva.getDataExpiracao().isAfter(agora)) {
+                        return;
+                }
 
-                        LogReserva logReserva = new LogReserva();
-                        logReserva.setAcao("ExpiracaoAutomatica");
-                        logReserva.setData_hora(agora);
-                        logReserva.setUsuario(null);
-                        logReserva.setReserva(reserva);
+                conciliacaoPagamentos.reconciliarAntesDeExpirarReserva(reserva);
+                if (!"Pendente".equalsIgnoreCase(RegistroLog.status(reserva))) return;
 
-                        RegistroLog.preencher(logReserva, RegistroLog.sistema(RegistroLog.SISTEMA),
-                                "Reserva expirada automaticamente por ausência de pagamento no prazo.",
-                                anterior, RegistroLog.status(reserva), "Sucesso", RegistroLog.reserva(reserva));
-                        logReservaRepository.save(logReserva);
+                Pagamento pagamento = pagamentoRepository
+                        .findFirstByReserva_Id(reserva.getId())
+                        .orElse(null);
 
-                        if (pagamento == null || pagamento.getStatus() == null) {
-                                continue;
-                        }
+                ReservaStatus cancelada = reservaStatusRepository.findByDescricaoIgnoreCase("Cancelada")
+                        .orElseThrow(() -> new IllegalStateException("Status de reserva Cancelada não cadastrado."));
+                String anterior = RegistroLog.status(reserva);
+                reserva.setStatus(cancelada);
+                reservaRepository.save(reserva);
 
-                        String statusPagamento =
-                                pagamento.getStatus().getDescricao();
+                LogReserva logReserva = new LogReserva();
+                logReserva.setAcao("ExpiracaoAutomatica");
+                logReserva.setData_hora(agora);
+                logReserva.setUsuario(null);
+                logReserva.setReserva(reserva);
 
-                        String acaoLog = null;
+                RegistroLog.preencher(logReserva, RegistroLog.sistema(RegistroLog.SISTEMA),
+                        "Reserva expirada automaticamente por ausência de pagamento no prazo.",
+                        anterior, RegistroLog.status(reserva), "Sucesso", RegistroLog.reserva(reserva));
+                logReservaRepository.save(logReserva);
 
-                        if ("Pendente".equalsIgnoreCase(statusPagamento)) {
-                                acaoLog = "ReservaExpiradaPagamentoPendente";
-                        } else if ("Aprovado".equalsIgnoreCase(statusPagamento)) {
-                                acaoLog = "ReservaExpiradaPagamentoAprovado";
-                        }
+                if (pagamento == null || pagamento.getStatus() == null) {
+                        return;
+                }
 
-                        if (acaoLog != null) {
-                                LogPagamento logPagamento = new LogPagamento();
-                                logPagamento.setAcao(acaoLog);
-                                logPagamento.setData_hora(agora);
-                                logPagamento.setUsuario(null);
-                                logPagamento.setPagamento(pagamento);
+                String statusPagamento =
+                        pagamento.getStatus().getDescricao();
 
-                                RegistroLog.preencher(logPagamento, RegistroLog.sistema(RegistroLog.SISTEMA),
-                                        "Reserva associada ao pagamento expirou.", RegistroLog.status(pagamento),
-                                        RegistroLog.status(pagamento), "Sucesso", RegistroLog.pagamento(pagamento));
-                                logPagamentoRepository.save(logPagamento);
-                        }
+                String acaoLog = null;
+
+                if ("Pendente".equalsIgnoreCase(statusPagamento)) {
+                        acaoLog = "ReservaExpiradaPagamentoPendente";
+                } else if ("Aprovado".equalsIgnoreCase(statusPagamento)) {
+                        acaoLog = "ReservaExpiradaPagamentoAprovado";
+                }
+
+                if (acaoLog != null) {
+                        LogPagamento logPagamento = new LogPagamento();
+                        logPagamento.setAcao(acaoLog);
+                        logPagamento.setData_hora(agora);
+                        logPagamento.setUsuario(null);
+                        logPagamento.setPagamento(pagamento);
+
+                        RegistroLog.preencher(logPagamento, RegistroLog.sistema(RegistroLog.SISTEMA),
+                                "Reserva associada ao pagamento expirou.", RegistroLog.status(pagamento),
+                                RegistroLog.status(pagamento), "Sucesso", RegistroLog.pagamento(pagamento));
+                        logPagamentoRepository.save(logPagamento);
                 }
         }
 

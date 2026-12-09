@@ -7,10 +7,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import com.locasport.LocaSport.model.PagamentoStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -42,10 +40,8 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
 
     boolean existsByMercadoPagoOrderIdAndReserva_Usuario_Id(String mercadoPagoOrderId, Long usuarioId);
 
-    @Modifying
-    @Query("UPDATE Pagamento p SET p.status = :expirado WHERE p.id = :id AND p.status.id = :pendenteId")
-    int expirarPagamentoPendente(@Param("id") Long id, @Param("pendenteId") Long pendenteId,
-            @Param("expirado") PagamentoStatus expirado);
+    @Query("SELECT p.reserva.id FROM Pagamento p WHERE p.id = :id")
+    Optional<Long> buscarReservaPorPagamento(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Pagamento p WHERE p.id = :id")
@@ -57,6 +53,29 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Pagamento p WHERE p.mercadoPagoOrderId = :orderId")
     Optional<Pagamento> bloquearPorOrder(@Param("orderId") String orderId);
+
+    // Leitura corrente mesmo se a transação já tiver consultado a Order antes de bloquear a reserva.
+    @Query(value = """
+            SELECT p.id FROM log_reserva l JOIN pagamento p ON p.reserva_id = l.reserva_id
+                AND JSON_UNQUOTE(JSON_EXTRACT(l.detalhes, '$.pagamentoId')) = CAST(p.id AS CHAR)
+            WHERE l.reserva_id = :reservaId AND l.acao = 'ConfirmacaoPagamento'
+                AND JSON_UNQUOTE(JSON_EXTRACT(l.detalhes, '$.simulado')) = 'false'
+            FOR UPDATE
+            """, nativeQuery = true)
+    List<Long> buscarQuitacoesComBloqueio(@Param("reservaId") Long reservaId);
+
+    @Query(value = """
+            SELECT p.id FROM pagamento p JOIN pagamento_status st ON st.id = p.status_id
+            WHERE p.reserva_id = :reservaId AND p.id <> :pagamentoId AND NOT p.aprovacao_simulada
+                AND (p.data_confirmacao IS NOT NULL OR p.data_estorno IS NOT NULL
+                    OR LOWER(st.descricao) IN ('aprovado', 'estornado'))
+                AND NOT (p.data_estorno IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM log_pagamento l WHERE l.pagamento_id = p.id
+                        AND l.acao = 'RecebimentoSemConfirmacaoDaReserva'))
+            FOR UPDATE
+            """, nativeQuery = true)
+    List<Long> buscarOutrosRecebimentosComBloqueio(@Param("reservaId") Long reservaId,
+            @Param("pagamentoId") Long pagamentoId);
 
     @Query("""
             SELECT p.reserva.id FROM Pagamento p
@@ -99,9 +118,10 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
             @Param("agora") LocalDateTime agora, @Param("reservaId") Long reservaId);
 
     @Query("""
-            SELECT p
+            SELECT p.id
             FROM Pagamento p
             WHERE LOWER(p.status.descricao) = 'pendente'
+              AND p.mercadoPagoOrderId IS NOT NULL
               AND (
                   (p.dataExpiracao IS NOT NULL AND p.dataExpiracao <= :agora
                       AND (p.dataCriacao IS NULL OR p.dataExpiracao >= p.dataCriacao))
@@ -110,6 +130,21 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
                       AND p.reserva.dataExpiracao <= :agora)
               )
             """)
-    List<Pagamento> buscarPagamentosPendentesExpirados(
+    List<Long> buscarIdsPagamentosPendentesExpirados(
             @Param("agora") LocalDateTime agora);
+
+    @Query("""
+            SELECT p.id FROM Pagamento p WHERE p.reserva.id = :reservaId
+              AND LOWER(p.status.descricao) = 'pendente' ORDER BY p.id
+            """)
+    List<Long> buscarIdsPendentesDaReserva(@Param("reservaId") Long reservaId);
+
+    @Query("""
+            SELECT p.id FROM Pagamento p WHERE LOWER(p.status.descricao) = 'expirado'
+              AND p.mercadoPagoOrderId IS NOT NULL AND (:reservaId IS NULL OR p.reserva.id = :reservaId)
+              AND NOT EXISTS (SELECT l.id FROM LogPagamento l WHERE l.pagamento = p AND l.acao IN
+                 ('CobrancaEncerradaNoProvedor', 'CobrancaCanceladaReconciliada'))
+              ORDER BY p.id
+            """)
+    List<Long> buscarIdsExpiradosSemConfirmacao(@Param("reservaId") Long reservaId);
 }

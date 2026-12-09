@@ -63,8 +63,7 @@ public class OperacaoPagamentoScheduler {
 
     private void executar(Long id) {
         var tarefa = banco.queryForMap("""
-                SELECT o.operacao, p.id AS pagamento_id, p.mercado_pago_order_id, p.valor_taxa,
-                       p.mercado_pago_checkout_pro, p.mercado_pago_payment_id
+                SELECT o.operacao, p.mercado_pago_order_id
                 FROM pagamento_operacao o JOIN pagamento p ON p.id = o.pagamento_id WHERE o.id = ?
                 """, id);
         String orderId = (String) tarefa.get("mercado_pago_order_id");
@@ -73,26 +72,40 @@ public class OperacaoPagamentoScheduler {
             transacao.executeWithoutResult(ignorado -> executarEstorno(id, orderId));
             return;
         }
-        BigDecimal taxa = (BigDecimal) tarefa.get("valor_taxa");
-        boolean checkoutPro = "1".equals(String.valueOf(tarefa.get("mercado_pago_checkout_pro")))
-                || Boolean.TRUE.equals(tarefa.get("mercado_pago_checkout_pro"));
-        Map<?, ?> order = checkoutPro ? mercadoPago.consultarOrder(orderId, true) : mercadoPago.consultarOrder(orderId);
+        transacao.executeWithoutResult(ignorado -> executarCancelamento(id, orderId));
+    }
+
+    private void executarCancelamento(Long id, String orderId) {
+        Long reservaId = repository.buscarReservaPorOrder(orderId).orElseThrow();
+        var reserva = reservas.buscarPorIdComBloqueio(reservaId).orElseThrow();
+        var pagamento = repository.bloquearPorOrder(orderId).orElseThrow();
+        Boolean concluida = banco.queryForObject(
+                "SELECT concluida FROM pagamento_operacao WHERE id = ? FOR UPDATE", Boolean.class, id);
+        if (Boolean.TRUE.equals(concluida)) return;
+
+        boolean checkoutPro = pagamento.isMercadoPagoCheckoutPro();
+        Map<?, ?> order = consultarOrderEstorno(orderId, checkoutPro);
         Object moeda = order.get("currency") == null ? order.get("currency_id") : order.get("currency");
-        if (!orderId.equals(String.valueOf(order.get("id")))
+        if (!orderId.equals(order.get("id"))
                 || "true".equalsIgnoreCase(String.valueOf(order.get("live_mode")))
-                || (checkoutPro && !"BRL".equals(moeda))
-                || !("locasport-pagamento-" + tarefa.get("pagamento_id")).equals(order.get("external_reference"))
-                || new BigDecimal(String.valueOf(order.get("total_amount"))).compareTo(taxa) != 0) {
+                || (moeda != null && !"BRL".equals(moeda))
+                || !("locasport-pagamento-" + pagamento.getId()).equals(order.get("external_reference"))
+                || decimal(order.get("total_amount")).compareTo(pagamento.getValorTaxa()) != 0) {
             throw new IllegalStateException("Order divergente do pagamento original.");
         }
-        if ("processed".equals(order.get("status")) && "accredited".equals(order.get("status_detail"))) {
-            pagamentos.processarOrderMercadoPago(orderId);
+        if (PagamentoService.orderAprovada(order) || PagamentoService.orderEncerradaSemPagamento(order)) {
+            pagamentos.reconciliarOrderConsultada(pagamento, reserva, order, null,
+                    RegistroLog.sistema(RegistroLog.SISTEMA), pagamentos.agoraUtc());
             finalizar(id, orderId, false, order);
-            return;
-        }
-        if (!encerrada(order)) order = mercadoPago.cancelarOrderCartao(orderId, checkoutPro);
-        if (orderId.equals(String.valueOf(order.get("id"))) && encerrada(order)) {
-            finalizar(id, orderId, false, order);
+        } else if ("refunded".equals(order.get("status"))) {
+            validarOrderEstorno(orderId, pagamento, order);
+            if (valorEstornado(order).compareTo(pagamento.getValorTaxa()) == 0) {
+                finalizar(id, orderId, true, order);
+            }
+        } else if (!"Aprovado".equalsIgnoreCase(RegistroLog.status(pagamento))
+                && List.of("created", "action_required", "processing", "failed").contains(String.valueOf(order.get("status")))) {
+            // A próxima tentativa confirma o desfecho por GET, inclusive após timeout do POST.
+            mercadoPago.cancelarOrderCartao(orderId, checkoutPro);
         }
     }
 
@@ -129,7 +142,9 @@ public class OperacaoPagamentoScheduler {
         }
         exigirSaldoIntegral(order, taxa, estornado);
         var aprovadaEm = pagamentos.consultarAprovacaoEfetiva(order, pagamento);
-        var decisao = cancelamentos.decidirEstorno(pagamento, aprovadaEm, true);
+        Object moeda = order.get("currency") == null ? order.get("currency_id") : order.get("currency");
+        var decisao = cancelamentos.decidirEstorno(pagamento, aprovadaEm, true,
+                "BRL".equals(moeda) || aprovadaEm != null);
         if (decisao != CancelamentoService.DecisaoEstorno.ESTORNAR) {
             throw new IllegalStateException("Estorno sem elegibilidade validada: " + decisao);
         }
@@ -181,10 +196,6 @@ public class OperacaoPagamentoScheduler {
         return new BigDecimal(String.valueOf(valor));
     }
 
-    private boolean encerrada(Map<?, ?> order) {
-        return List.of("canceled", "expired", "failed", "refunded").contains(String.valueOf(order.get("status")));
-    }
-
     private List<?> estornos(Map<?, ?> order) {
         if (order.get("transactions") instanceof Map<?, ?> transacoes
                 && transacoes.get("refunds") instanceof List<?> itens) return itens;
@@ -217,11 +228,13 @@ public class OperacaoPagamentoScheduler {
             if (atualizou == 0) return;
             String anterior = RegistroLog.status(pagamento);
             if (estorno) {
+                if (pagamento.getDataEstorno() != null) return;
                 pagamento.setDataEstorno(HorarioLocaSport.agoraUtc());
                 pagamento.setStatus(status.findByDescricaoIgnoreCase("Estornado").orElseThrow());
                 cancelamentos.notificarEstorno(pagamento, "EstornoConfirmado", "Estorno confirmado",
                         "O Mercado Pago confirmou a devolução da taxa da reserva #" + pagamento.getReserva().getId() + ".");
-            } else if ("Pendente".equalsIgnoreCase(pagamento.getStatus().getDescricao())) {
+            } else if (PagamentoService.orderEncerradaSemPagamento(order)
+                    && "Pendente".equalsIgnoreCase(RegistroLog.status(pagamento))) {
                 pagamento.setStatus(status.findByDescricaoIgnoreCase("Expirado").orElseThrow());
             }
             String statusExterno = String.valueOf(order.get("status"));

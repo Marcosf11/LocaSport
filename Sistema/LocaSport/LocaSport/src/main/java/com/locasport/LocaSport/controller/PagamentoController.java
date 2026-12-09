@@ -101,6 +101,11 @@ public class PagamentoController {
         Usuario cliente = buscarCliente(jwt);
         try {
             return ResponseEntity.ok(pagamentoService.iniciarCartao(dados.reservaId(), dados.metodoPagamento(), cliente));
+        } catch (ResponseStatusException erro) {
+            if (erro.getStatusCode().equals(HttpStatus.CONFLICT)) {
+                return erroCheckout(HttpStatus.CONFLICT, erro.getReason());
+            }
+            throw erro;
         } catch (IllegalArgumentException erro) {
             return erroCheckout(HttpStatus.BAD_REQUEST, erro.getMessage());
         } catch (CheckoutCartaoException erro) {
@@ -174,7 +179,8 @@ public class PagamentoController {
 
         long restante = prazo == null ? 0 : Math.max(0, Duration.between(HorarioLocaSport.agoraUtc(), prazo).toMillis());
         boolean pendente = "Pendente".equalsIgnoreCase(statusPix) && "Pendente".equalsIgnoreCase(statusReserva)
-                && restante > 0;
+                && restante > 0
+                && !pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(reservaId, "Aprovado");
         return new PixDaReserva(statusReserva, statusPix, restante,
                 "Pendente".equalsIgnoreCase(statusPix) ? pix.getMercadoPagoOrderId() : null,
                 pendente ? pix.getQrCodePix() : null,

@@ -10,7 +10,9 @@ import com.locasport.LocaSport.repository.*;
 import jakarta.transaction.Transactional;
 
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -19,6 +21,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,11 +31,20 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class PagamentoService {
+        private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PagamentoService.class);
+
         @org.springframework.beans.factory.annotation.Autowired
         private CancelamentoService cancelamentos;
 
         @org.springframework.beans.factory.annotation.Autowired
         private TransactionTemplate transacao;
+
+        @org.springframework.beans.factory.annotation.Autowired
+        private Clock relogio = Clock.systemUTC();
+
+        LocalDateTime agoraUtc() {
+                return HorarioLocaSport.emUtc(relogio.instant());
+        }
 
         private final PagamentoRepository pagamentoRepository;
         private final LogPagamentoRepository logPagamentoRepository;
@@ -66,125 +78,244 @@ public class PagamentoService {
                 this.mercadoPagoService = mercadoPagoService;
         }
 
-        @Transactional
+        @org.springframework.beans.factory.annotation.Value("${pagamentos.pix.janela-reenvio-segundos:0}")
+        private int janelaReenvioPixSegundos;
+
+        private record TentativaPix(Long reservaId, Long id, LocalDateTime criadaEm, BigDecimal taxa,
+                String email, String orderId, boolean nova) {}
+        private record PixVinculado(Pagamento pagamento, boolean reservaElegivel) {}
+
+        @Transactional(Transactional.TxType.NOT_SUPPORTED)
         public Pagamento salvar(Pagamento pagamento, Usuario usuario) {
-
-                if (pagamento == null || pagamento.getReserva() == null
-                        || pagamento.getReserva().getId() == null) {
-                        throw new IllegalArgumentException(
-                                "Informe uma reserva já cadastrada.");
+                if (pagamento == null || pagamento.getReserva() == null || pagamento.getReserva().getId() == null) {
+                        throw new IllegalArgumentException("Informe uma reserva já cadastrada.");
                 }
-
-                LocalDateTime agoraUtc = HorarioLocaSport.agoraUtc();
-                Reserva reserva = buscarReservaPendente(pagamento.getReserva().getId(), usuario, agoraUtc);
-
-                boolean pagamentoPendente =
-                        pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(
-                                reserva.getId(), "Pendente");
-
-                boolean pagamentoAprovado =
-                        pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(
-                                reserva.getId(), "Aprovado");
-
-                if (pagamentoPendente) {
-                        throw new IllegalArgumentException(
-                                "Esta reserva já possui um pagamento pendente.");
-                }
-
-                if (pagamentoAprovado) {
-                        throw new IllegalArgumentException(
-                                "Esta reserva já possui um pagamento aprovado.");
-                }
-
                 String metodo = pagamento.getMetodoPagamento();
-
-                if (metodo == null || !metodo.trim().equalsIgnoreCase("PIX")) {
-                        throw new IllegalArgumentException(
-                                "No momento, somente Pix está integrado.");
+                if (metodo == null || !"PIX".equalsIgnoreCase(metodo.trim())) {
+                        throw new IllegalArgumentException("No momento, somente Pix está integrado.");
                 }
 
-                Pagamento salvo = prepararPagamento(reserva, usuario, "PIX", agoraUtc);
-                BigDecimal valorTaxa = salvo.getValorTaxa();
-                Usuario pagador = reserva.getUsuario();
-
-                String chaveIdempotencia = "locasport-pagamento-" + salvo.getId();
-
-                Map<?, ?> resposta = mercadoPagoService.criarOrderPix(
-                        salvo.getId(), valorTaxa, pagador.getEmail(), chaveIdempotencia);
-                return concluirPix(salvo, usuario, resposta);
-        }
-
-        private Pagamento concluirPix(Pagamento salvo, Usuario usuario, Map<?, ?> resposta) {
-                if (resposta == null || resposta.get("id") == null) {
-                        throw new IllegalStateException(
-                                "O Mercado Pago não retornou o ID da Order.");
-                }
-
-                salvo.setMercadoPagoOrderId(resposta.get("id").toString());
-
-                Object transactionsObj = resposta.get("transactions");
-
-                if (!(transactionsObj instanceof Map<?, ?> transactions)) {
-                        throw new IllegalStateException(
-                                "O Mercado Pago não retornou os dados da transação Pix.");
-                }
-
-                Object paymentsObj = transactions.get("payments");
-
-                if (!(paymentsObj instanceof List<?> payments)
-                        || payments.isEmpty()
-                        || !(payments.get(0) instanceof Map<?, ?> primeiroPagamento)) {
-                        throw new IllegalStateException(
-                                "O Mercado Pago não retornou os dados do pagamento Pix.");
-                }
-
-                Object paymentId = primeiroPagamento.get("id");
-
-                if (paymentId == null) {
-                        throw new IllegalStateException(
-                                "O Mercado Pago não retornou o ID do pagamento Pix.");
-                }
-
-                Object methodObj = primeiroPagamento.get("payment_method");
-
-                if (!(methodObj instanceof Map<?, ?> paymentMethod)) {
-                        throw new IllegalStateException(
-                                "O Mercado Pago não retornou os dados do método Pix.");
-                }
-
-                Object qrCode = paymentMethod.get("qr_code");
-
-                if (qrCode == null || qrCode.toString().isBlank()) {
-                        throw new IllegalStateException(
-                                "O Mercado Pago não retornou o código Pix para pagamento.");
-                }
-
-                salvo.setMercadoPagoPaymentId(paymentId.toString());
-                salvo.setQrCodePix(qrCode.toString());
-
-                Object qrBase64 = paymentMethod.get("qr_code_base64");
-
-                if (qrBase64 != null && !qrBase64.toString().isBlank()) {
-                        salvo.setQrCodeBase64(qrBase64.toString());
-                }
-
-                Object expiracao = primeiroPagamento.get("date_of_expiration");
-
-                if (expiracao != null) {
-                        try {
-                                salvo.setDataExpiracao(
-                                        HorarioLocaSport.emUtc(OffsetDateTime.parse(expiracao.toString()).toInstant()));
-                        } catch (DateTimeParseException e) {
-                                throw new IllegalStateException(
-                                        "O Mercado Pago retornou uma data de expiração inválida.", e);
+                Long reservaId = pagamento.getReserva().getId();
+                TentativaPix tentativa = transacao.execute(ignorado -> prepararPix(reservaId, usuario));
+                Map<?, ?> order;
+                if (tentativa.nova()) {
+                        order = enviarPix(tentativa);
+                } else if (tentativa.orderId() != null) {
+                        order = mercadoPagoService.consultarOrder(tentativa.orderId());
+                } else {
+                        if (tentativa.criadaEm() == null) {
+                                throw new ResponseStatusException(HttpStatus.CONFLICT, "A tentativa Pix exige reconciliação.");
+                        }
+                        var recuperada = mercadoPagoService.buscarOrderPix(tentativa.id(), tentativa.criadaEm());
+                        if (recuperada.isPresent()) {
+                                order = recuperada.get();
+                        } else {
+                                transacao.executeWithoutResult(ignorado -> autorizarReenvioPix(tentativa, usuario));
+                                order = enviarPix(tentativa);
                         }
                 }
 
-                Pagamento atualizado = pagamentoRepository.save(salvo);
-                logPagamentoRepository.save(RegistroLog.logPagamento(atualizado, usuario, RegistroLog.autor(usuario),
-                        "PixGerado", "Pix gerado e associado ao pagamento da reserva.", RegistroLog.status(atualizado),
-                        "Sucesso", RegistroLog.dados()));
-                return atualizado;
+                PixVinculado resultado = transacao.execute(ignorado ->
+                        vincularPix(reservaId, tentativa.id(), usuario, order));
+                if (orderAprovada(order)) {
+                        transacao.execute(ignorado ->
+                                processarOrderMercadoPago(texto(order, "id"), false, usuario));
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "O Pix já foi recebido. Consulte a reserva.");
+                }
+                if (!resultado.reservaElegivel()) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "A reserva não está disponível para pagar.");
+                }
+                String statusPix = RegistroLog.status(resultado.pagamento());
+                if ("Recusado".equalsIgnoreCase(statusPix)) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "O Pix foi recusado. Você pode tentar novamente na mesma reserva.");
+                }
+                if (!"Pendente".equalsIgnoreCase(statusPix)) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "A cobrança Pix foi encerrada.");
+                }
+                if (resultado.pagamento().getQrCodePix() == null) {
+                        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "O código Pix ainda não está disponível.");
+                }
+                return resultado.pagamento();
+        }
+
+        private TentativaPix prepararPix(Long reservaId, Usuario usuario) {
+                Reserva reserva = bloquearReservaDoUsuario(reservaId, usuario);
+                impedirOutroPagamentoAprovado(reservaId);
+                var pendente = pagamentoRepository.findFirstByReserva_IdAndStatus_DescricaoIgnoreCaseOrderByIdDesc(
+                        reservaId, "Pendente");
+                if (pendente.isPresent() && "PIX".equalsIgnoreCase(pendente.get().getMetodoPagamento())) {
+                        var pix = pendente.get();
+                        return new TentativaPix(reservaId, pix.getId(), pix.getDataCriacao(), pix.getValorTaxa(),
+                                reserva.getUsuario().getEmail(), pix.getMercadoPagoOrderId(), false);
+                }
+                var agora = agoraUtc();
+                validarReservaParaPagar(reserva, agora);
+                if (pendente.isPresent() || pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(reservaId, "Pendente")) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta reserva já possui um pagamento pendente.");
+                }
+
+                bloquearSubstituicaoSemEncerramento(reservaId);
+                Pagamento pix = prepararPagamento(reserva, usuario, "PIX", agora);
+                var tentativa = new TentativaPix(reservaId, pix.getId(), pix.getDataCriacao(), pix.getValorTaxa(),
+                        reserva.getUsuario().getEmail(), null, true);
+                logPagamentoRepository.save(RegistroLog.logPagamento(pix, usuario, RegistroLog.autor(usuario),
+                        "PixPreparado", "Tentativa Pix persistida antes de consultar o provedor.", "Pendente",
+                        "Iniciado", RegistroLog.dados("assinatura", assinaturaPix(tentativa))));
+                registrarEnvioPix(pix, usuario);
+                return tentativa;
+        }
+
+        private void autorizarReenvioPix(TentativaPix tentativa, Usuario usuario) {
+                Reserva reserva = buscarReservaPendente(tentativa.reservaId(), usuario, agoraUtc());
+                Pagamento pix = pagamentoRepository.bloquearPorId(tentativa.id()).orElseThrow();
+                var agora = agoraUtc();
+                var ultimoEnvio = logPagamentoRepository.findFirstByPagamento_IdAndAcaoOrderByIdDesc(pix.getId(), "PixEnvioIniciado");
+                if (janelaReenvioPixSegundos <= 0 || janelaReenvioPixSegundos > 60
+                        || !agora.isBefore(pix.getDataCriacao().plusSeconds(janelaReenvioPixSegundos))
+                        || pix.getMercadoPagoOrderId() != null || !"Pendente".equalsIgnoreCase(RegistroLog.status(pix))
+                        || ultimoEnvio.isEmpty() || ultimoEnvio.get().getData_hora().plusSeconds(10).isAfter(agora)
+                        || !java.util.Objects.equals(tentativa.email(), reserva.getUsuario().getEmail())
+                        || logPagamentoRepository.buscarAssinaturaPix(pix.getId()).filter(assinaturaPix(tentativa)::equals).isEmpty()) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "A tentativa Pix ainda aguarda confirmação do Mercado Pago.");
+                }
+                registrarEnvioPix(pix, usuario);
+        }
+
+        private void registrarEnvioPix(Pagamento pix, Usuario usuario) {
+                logPagamentoRepository.save(RegistroLog.logPagamento(pix, usuario, RegistroLog.autor(usuario),
+                        "PixEnvioIniciado", "Envio de tentativa Pix ao Mercado Pago.", "Pendente",
+                        "Iniciado", RegistroLog.dados()));
+        }
+
+        private static String assinaturaPix(TentativaPix tentativa) {
+                String dados = "pix-v1|" + tentativa.id() + "|" + tentativa.taxa().setScale(2).toPlainString() + "|" + tentativa.email();
+                try {
+                        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(dados.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                } catch (java.security.NoSuchAlgorithmException erro) {
+                        throw new IllegalStateException(erro);
+                }
+        }
+
+        private Map<?, ?> enviarPix(TentativaPix tentativa) {
+                return mercadoPagoService.criarOrderPix(tentativa.id(), tentativa.taxa(), tentativa.email(),
+                        "locasport-pagamento-" + tentativa.id());
+        }
+
+        @Transactional(Transactional.TxType.NOT_SUPPORTED)
+        public boolean recuperarPixNotificado(String orderId) {
+                return vincularPixNotificado(orderId, mercadoPagoService.consultarOrder(orderId));
+        }
+
+        private boolean vincularPixNotificado(String orderId, Map<?, ?> order) {
+                String referencia = texto(order, "external_reference");
+                if (referencia.isBlank() && orderAprovada(order)) {
+                        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                                "A Order Pix aprovada está sem referência para reconciliação.");
+                }
+                if (!referencia.startsWith("locasport-pagamento-")) return false;
+                if (!orderId.equals(texto(order, "id")) || !referencia.matches("locasport-pagamento-[0-9]{1,19}")) {
+                        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "A Order Pix exige reconciliação.");
+                }
+                Long id = Long.valueOf(referencia.substring("locasport-pagamento-".length()));
+                transacao.executeWithoutResult(ignorado -> {
+                        Long reservaId = pagamentoRepository.buscarReservaPorPagamento(id).orElseThrow(() ->
+                                new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "A tentativa Pix ainda não está vinculada."));
+                        vincularPix(reservaId, id, null, order);
+                });
+                return true;
+        }
+
+        private PixVinculado vincularPix(Long reservaId, Long id, Usuario usuario, Map<?, ?> order) {
+                Reserva reserva = reservaRepository.buscarPorIdComBloqueio(reservaId).orElseThrow();
+                Pagamento pix = pagamentoRepository.bloquearPorId(id).orElseThrow();
+                String orderId = texto(order, "id");
+                String moeda = texto(order, "currency");
+                if (moeda.isBlank()) moeda = texto(order, "currency_id");
+                if (!"PIX".equalsIgnoreCase(pix.getMetodoPagamento()) || pix.isMercadoPagoCheckoutPro()
+                        || !reservaId.equals(pix.getReserva().getId())
+                        || orderId.isBlank() || !("locasport-pagamento-" + id).equals(texto(order, "external_reference"))
+                        || !valorIgual(texto(order, "total_amount"), pix.getValorTaxa())
+                        || "true".equalsIgnoreCase(texto(order, "live_mode"))
+                        || (!moeda.isBlank() && !"BRL".equals(moeda))
+                        || (pix.getMercadoPagoOrderId() != null && !pix.getMercadoPagoOrderId().equals(orderId))
+                        || !(order.get("transactions") instanceof Map<?, ?> transacoes)
+                        || !(transacoes.get("payments") instanceof List<?> itens) || itens.size() != 1
+                        || !(itens.getFirst() instanceof Map<?, ?> item)
+                        || !valorIgual(texto(item, "amount"), pix.getValorTaxa())
+                        || texto(item, "id").isBlank()
+                        || (pix.getMercadoPagoPaymentId() != null && !pix.getMercadoPagoPaymentId().equals(texto(item, "id")))
+                        || !meioPixCompativel(order, item)) {
+                        throw new RestClientException("A Order não corresponde à tentativa Pix persistida.");
+                }
+
+                var agora = agoraUtc();
+                boolean elegivel = "Pendente".equalsIgnoreCase(RegistroLog.status(reserva))
+                        && (reserva.getDataExpiracao() == null || reserva.getDataExpiracao().isAfter(agora))
+                        && !pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(reservaId, "Aprovado");
+                if (!"Pendente".equalsIgnoreCase(RegistroLog.status(pix))) return new PixVinculado(pix, elegivel);
+
+                boolean primeiroVinculo = pix.getMercadoPagoOrderId() == null;
+                pix.setMercadoPagoOrderId(orderId);
+                pix.setMercadoPagoPaymentId(texto(item, "id"));
+                atualizarEstadoTerminalPix(pix, order, usuario);
+                if ("Pendente".equalsIgnoreCase(RegistroLog.status(pix))) registrarPrazoPix(pix, item);
+                Map<?, ?> meio = item.get("payment_method") instanceof Map<?, ?> dadosMeio ? dadosMeio : Map.of();
+                if ("Pendente".equalsIgnoreCase(RegistroLog.status(pix)) && !orderAprovada(order)) {
+                        if (pix.getQrCodePix() == null && !texto(meio, "qr_code").isBlank()) {
+                                pix.setQrCodePix(texto(meio, "qr_code"));
+                                String base64 = texto(meio, "qr_code_base64");
+                                if (!base64.isBlank()) pix.setQrCodeBase64(base64);
+                        }
+                        var prazo = prazoEfetivo(pix);
+                        elegivel = elegivel && (prazo == null || agora.isBefore(prazo));
+                        if (!elegivel) cancelamentos.solicitarCancelamentoCobranca(pix);
+                }
+                Pagamento salvo = pagamentoRepository.save(pix);
+                if (primeiroVinculo) {
+                        var autor = usuario == null ? RegistroLog.sistema(RegistroLog.WEBHOOK) : RegistroLog.autor(usuario);
+                        logPagamentoRepository.save(RegistroLog.logPagamento(salvo, usuario, autor,
+                                "PixVinculado", "Order vinculada à tentativa Pix.", "Pendente", "Sucesso", RegistroLog.dados()));
+                }
+                return new PixVinculado(salvo, elegivel);
+        }
+
+        static boolean orderAprovada(Map<?, ?> order) {
+                return "processed".equalsIgnoreCase(texto(order, "status"))
+                        && "accredited".equalsIgnoreCase(texto(order, "status_detail"));
+        }
+
+        private static boolean meioPixCompativel(Map<?, ?> order, Map<?, ?> item) {
+                Object dados = item.get("payment_method");
+                if (dados == null) return orderEncerradaSemPagamento(order);
+                return dados instanceof Map<?, ?> meio && "pix".equals(texto(meio, "id"))
+                        && "bank_transfer".equals(texto(meio, "type"));
+        }
+
+        private void atualizarEstadoTerminalPix(Pagamento pix, Map<?, ?> order, Usuario usuario) {
+                if (!orderEncerradaSemPagamento(order)) {
+                        if (Set.of("failed", "canceled", "expired").contains(texto(order, "status"))) {
+                                throw new RestClientException("O encerramento da Order Pix ainda não foi confirmado.");
+                        }
+                        return;
+                }
+                boolean recusado = "failed".equals(texto(order, "status"))
+                        && !"expired".equals(texto(order, "status_detail"));
+                pix.setStatus(buscarStatusPagamento(recusado ? "Recusado" : "Expirado"));
+                if (recusado) {
+                        var autor = usuario == null ? RegistroLog.sistema(RegistroLog.WEBHOOK) : RegistroLog.autor(usuario);
+                        logPagamentoRepository.save(RegistroLog.logPagamento(pix, usuario, autor,
+                                "PixRecusadoMercadoPago", "Recusa definitiva da cobrança Pix confirmada pelo Mercado Pago.",
+                                "Pendente", "Recusado", RegistroLog.dados("statusExterno", texto(order, "status"))));
+                } else {
+                        registrarEncerramentoExterno(pix, order);
+                }
+        }
+
+        private static boolean valorAusenteOuZero(String valor) {
+                return valor.isBlank() || valorIgual(valor, BigDecimal.ZERO);
         }
 
         public CheckoutCartaoResponse iniciarCartao(Long reservaId, MetodoCartao metodo, Usuario usuario) {
@@ -200,7 +331,7 @@ public class PagamentoService {
         }
 
         private Long prepararCheckoutCartao(Long reservaId, MetodoCartao metodo, Usuario usuario) {
-                LocalDateTime agoraUtc = HorarioLocaSport.agoraUtc();
+                LocalDateTime agoraUtc = agoraUtc();
                 Reserva reserva = buscarReservaPendente(reservaId, usuario, agoraUtc);
                 if (reserva.getData() == null || reserva.getHora_Inicio() == null) {
                         throw new IllegalArgumentException("A reserva precisa ter data e horário de início.");
@@ -218,13 +349,12 @@ public class PagamentoService {
                 if (existente.isPresent()) {
                         Pagamento anterior = existente.get();
                         if (!metodo.name().equals(anterior.getMetodoPagamento())) {
-                                throw new IllegalArgumentException("Esta reserva já possui outro pagamento pendente.");
+                                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                        "Esta reserva já possui outro pagamento pendente.");
                         }
                         return anterior.getId();
                 }
-                if (pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(reservaId, "Aprovado")) {
-                        throw new IllegalArgumentException("Esta reserva já possui um pagamento aprovado.");
-                }
+                bloquearSubstituicaoSemEncerramento(reservaId);
                 mercadoPagoService.validarConfiguracaoCartao();
                 Pagamento pagamento = prepararPagamento(reserva, usuario, metodo.name(), agoraUtc.withNano(0));
                 pagamento.setMercadoPagoCheckoutPro(true);
@@ -233,7 +363,7 @@ public class PagamentoService {
         }
 
         private CheckoutCartaoResponse criarCheckoutCartao(Long reservaId, Long pagamentoId, Usuario usuario) {
-                LocalDateTime agoraUtc = HorarioLocaSport.agoraUtc();
+                LocalDateTime agoraUtc = agoraUtc();
                 buscarReservaPendente(reservaId, usuario, agoraUtc);
                 Pagamento pagamento = pagamentoRepository.bloquearPorId(pagamentoId).orElseThrow();
                 if (!"Pendente".equalsIgnoreCase(pagamento.getStatus().getDescricao())
@@ -268,7 +398,7 @@ public class PagamentoService {
                 logPagamentoRepository.save(RegistroLog.logPagamento(atualizado, usuario, RegistroLog.autor(usuario),
                         "CheckoutCartaoDisponibilizado", "Checkout de cartão de crédito disponibilizado.",
                         RegistroLog.status(atualizado), "Sucesso", RegistroLog.dados()));
-                return respostaCartao(atualizado, HorarioLocaSport.agoraUtc());
+                return respostaCartao(atualizado, agoraUtc());
         }
 
         @Transactional
@@ -279,7 +409,12 @@ public class PagamentoService {
                                 reservaId, usuario.getId(), List.of(MetodoCartao.CARTAO_CREDITO.name(),
                                         MetodoCartao.CARTAO_DEBITO.name()))
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento de cartão não encontrado."));
-                return respostaCartao(pagamento, HorarioLocaSport.agoraUtc());
+                CheckoutCartaoResponse resposta = respostaCartao(pagamento, agoraUtc());
+                if (resposta.checkoutUrl() != null
+                        && pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(reservaId, "Aprovado")) {
+                        return CheckoutCartaoResponse.de(pagamento, null);
+                }
+                return resposta;
         }
 
         private static CheckoutCartaoResponse respostaCartao(Pagamento pagamento, LocalDateTime agora) {
@@ -312,6 +447,13 @@ public class PagamentoService {
         }
 
         private Reserva buscarReservaPendente(Long reservaId, Usuario usuario, LocalDateTime agoraUtc) {
+                Reserva reserva = bloquearReservaDoUsuario(reservaId, usuario);
+                impedirOutroPagamentoAprovado(reservaId);
+                validarReservaParaPagar(reserva, agoraUtc);
+                return reserva;
+        }
+
+        private Reserva bloquearReservaDoUsuario(Long reservaId, Usuario usuario) {
                 validarUsuario(usuario);
 
                 Reserva reserva = reservaRepository.buscarPorIdComBloqueio(
@@ -320,7 +462,17 @@ public class PagamentoService {
                                 HttpStatus.NOT_FOUND, "Reserva não encontrada."));
 
                 validarProprietarioReserva(reserva, usuario);
+                return reserva;
+        }
 
+        private void impedirOutroPagamentoAprovado(Long reservaId) {
+                if (pagamentoRepository.existsByReserva_IdAndStatus_DescricaoIgnoreCase(reservaId, "Aprovado")) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Esta reserva já possui um pagamento aprovado.");
+                }
+        }
+
+        private void validarReservaParaPagar(Reserva reserva, LocalDateTime agoraUtc) {
                 if (reserva.getStatus() == null
                         || !"Pendente".equalsIgnoreCase(
                         reserva.getStatus().getDescricao())) {
@@ -331,8 +483,6 @@ public class PagamentoService {
                 if (reserva.getDataExpiracao() != null && !reserva.getDataExpiracao().isAfter(agoraUtc)) {
                         throw new IllegalArgumentException("O prazo para pagar esta reserva terminou.");
                 }
-
-                return reserva;
         }
 
         private Pagamento prepararPagamento(Reserva reserva, Usuario usuario, String metodo, LocalDateTime agoraUtc) {
@@ -445,7 +595,7 @@ public class PagamentoService {
 
                 if (aprovado) {
                         pagamento.setAprovacaoSimulada(true);
-                        pagamento.setDataConfirmacao(HorarioLocaSport.agoraUtc());
+                        pagamento.setDataConfirmacao(agoraUtc());
 
                         ReservaStatus confirmada = reservaStatusRepository
                                 .findByDescricaoIgnoreCase("Confirmada")
@@ -495,6 +645,15 @@ public class PagamentoService {
                                 "O ID do pedido do Mercado Pago é obrigatório.");
                 }
 
+                var dados = bloquearOrder(orderId, origemWebhookCheckoutPro);
+                Map<?, ?> order = dados.pagamento().isMercadoPagoCheckoutPro()
+                        ? mercadoPagoService.consultarOrder(orderId, true) : mercadoPagoService.consultarOrder(orderId);
+                return reconciliarOrderConsultada(dados.pagamento(), dados.reserva(), order, responsavel, autor, agoraUtc());
+        }
+
+        private record OrderBloqueada(Reserva reserva, Pagamento pagamento) {}
+
+        private OrderBloqueada bloquearOrder(String orderId, Boolean origemWebhookCheckoutPro) {
                 Long reservaId = pagamentoRepository.buscarReservaPorOrder(orderId)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento não encontrado."));
                 Reserva reserva = reservaRepository.buscarPorIdComBloqueio(reservaId)
@@ -502,14 +661,56 @@ public class PagamentoService {
                 Pagamento pagamento = pagamentoRepository.bloquearPorOrder(orderId)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento não encontrado."));
 
-                boolean checkoutPro = pagamento.isMercadoPagoCheckoutPro();
-                if (origemWebhookCheckoutPro != null && origemWebhookCheckoutPro != checkoutPro) {
+                if (origemWebhookCheckoutPro != null && origemWebhookCheckoutPro != pagamento.isMercadoPagoCheckoutPro()) {
                         throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento não encontrado nesta aplicação.");
                 }
 
+                return new OrderBloqueada(reserva, pagamento);
+        }
+
+        record OrderDaInbox(String id, boolean checkoutPro, Map<?, ?> order,
+                LocalDateTime observadaEm, LocalDateTime aprovadaEm) {}
+
+        OrderDaInbox consultarOrderDaInbox(String orderId, boolean checkoutPro) {
                 Map<?, ?> order = checkoutPro ? mercadoPagoService.consultarOrder(orderId, true)
                         : mercadoPagoService.consultarOrder(orderId);
-                if (!orderId.equals(texto(order, "id"))) {
+                LocalDateTime observadaEm = agoraUtc();
+                return new OrderDaInbox(orderId, checkoutPro, order, observadaEm, consultarAprovacaoDaInbox(order, checkoutPro));
+        }
+
+        void aplicarOrderDaInbox(OrderDaInbox consulta) {
+                String orderId = consulta.id();
+                if (!consulta.checkoutPro() && pagamentoRepository.buscarReservaPorOrder(orderId).isEmpty()) {
+                        vincularPixNotificado(orderId, consulta.order());
+                }
+                var dados = bloquearOrder(orderId, consulta.checkoutPro());
+                reconciliarOrderConsultada(dados.pagamento(), dados.reserva(), consulta.order(), null,
+                        RegistroLog.sistema(RegistroLog.WEBHOOK), consulta.observadaEm(), p -> consulta.aprovadaEm());
+        }
+
+        private LocalDateTime consultarAprovacaoDaInbox(Map<?, ?> order, boolean checkoutPro) {
+                if (!orderAprovada(order) || !(order.get("transactions") instanceof Map<?, ?> transacoes)
+                        || !(transacoes.get("payments") instanceof List<?> itens)) return null;
+                for (Object item : itens) {
+                        if (item instanceof Map<?, ?> transacao && orderAprovada(transacao)) {
+                                return mercadoPagoService.consultarAprovacao(texto(transacao, "reference_id"), checkoutPro,
+                                        new BigDecimal(texto(order, "total_amount")), true);
+                        }
+                }
+                return null;
+        }
+
+        Pagamento reconciliarOrderConsultada(Pagamento pagamento, Reserva reserva, Map<?, ?> order,
+                        Usuario responsavel, RegistroLog.Autor autor, LocalDateTime observadaEm) {
+                return reconciliarOrderConsultada(pagamento, reserva, order, responsavel, autor, observadaEm,
+                        p -> consultarAprovacaoEfetiva(order, p));
+        }
+
+        private Pagamento reconciliarOrderConsultada(Pagamento pagamento, Reserva reserva, Map<?, ?> order,
+                        Usuario responsavel, RegistroLog.Autor autor, LocalDateTime observadaEm,
+                        Function<Pagamento, LocalDateTime> consultarAprovacao) {
+                String orderId = pagamento.getMercadoPagoOrderId();
+                if (!orderId.equals(texto(order, "id")) || "true".equalsIgnoreCase(texto(order, "live_mode"))) {
                         throw new IllegalStateException("A Order consultada não corresponde ao pedido recebido.");
                 }
 
@@ -537,36 +738,63 @@ public class PagamentoService {
                                 "O valor da Order não corresponde à taxa do pagamento.");
                 }
 
-                String status = String.valueOf(order.get("status"));
-                String detalhe = String.valueOf(order.get("status_detail"));
+                String moeda = texto(order, "currency");
+                if (moeda.isBlank()) moeda = texto(order, "currency_id");
+                if (!moeda.isBlank() && !"BRL".equals(moeda)) {
+                        throw new IllegalStateException("A moeda da Order não corresponde à cobrança da reserva.");
+                }
 
-                boolean cartao = MetodoCartao.corresponde(pagamento.getMetodoPagamento());
-                if (!"processed".equalsIgnoreCase(status) || !"accredited".equalsIgnoreCase(detalhe)) {
-                        if (cartao && Set.of("failed", "canceled", "expired").contains(status)) {
-                                encerrarCheckoutCartao(pagamento, "failed".equals(status) ? "Recusado" : "Expirado",
-                                        responsavel, autor, status);
-                        }
+                // Uma entrega antiga pode conter uma consulta anterior ao estorno já registrado.
+                if (pagamento.getDataEstorno() != null || "Estornado".equalsIgnoreCase(RegistroLog.status(pagamento))) {
                         return pagamento;
                 }
 
-                if ("true".equalsIgnoreCase(texto(order, "live_mode"))) {
-                        throw new IllegalStateException("Pedidos de produção não podem confirmar reservas.");
+                String status = String.valueOf(order.get("status"));
+
+                boolean cartao = MetodoCartao.corresponde(pagamento.getMetodoPagamento());
+                if (!orderAprovada(order)) {
+                        if (cartao && orderEncerradaSemPagamento(order)) {
+                                encerrarCheckoutCartao(pagamento, "failed".equals(status) ? "Recusado" : "Expirado",
+                                        responsavel, autor, status);
+                                registrarEncerramentoExterno(pagamento, order);
+                        } else if ("PIX".equalsIgnoreCase(pagamento.getMetodoPagamento())
+                                && orderEncerradaSemPagamento(order)) {
+                                if ("Pendente".equalsIgnoreCase(RegistroLog.status(pagamento))) {
+                                        return vincularPix(reserva.getId(), pagamento.getId(), responsavel, order).pagamento();
+                                }
+                                registrarEncerramentoExterno(pagamento, order);
+                        }
+                        return pagamento;
                 }
 
                 if (cartao) {
                         validarCartaoAprovado(order, pagamento);
                 } else {
                         validarPixAprovado(order, pagamento);
+                        var transacoes = (Map<?, ?>) order.get("transactions");
+                        if (!"Aprovado".equalsIgnoreCase(RegistroLog.status(pagamento)) || pagamento.isAprovacaoSimulada()) {
+                                registrarPrazoPix(pagamento, (Map<?, ?>) ((List<?>) transacoes.get("payments")).getFirst());
+                        }
                 }
                 BigDecimal valorPago = null;
                 try {
                         String recebido = texto(order, "total_paid_amount");
+                        if (recebido.isBlank() && order.get("transactions") instanceof Map<?, ?> transacoes
+                                && transacoes.get("payments") instanceof List<?> itens && itens.size() == 1
+                                && itens.getFirst() instanceof Map<?, ?> item) recebido = texto(item, "paid_amount");
                         if (!recebido.isBlank()) valorPago = new BigDecimal(recebido);
                 } catch (NumberFormatException ignorado) {
                         // O campo opcional de auditoria não altera o processamento da aprovação.
                 }
-                confirmarPagamentoMercadoPago(pagamento, reserva, responsavel, autor, valorPago, order);
+                confirmarPagamentoMercadoPago(pagamento, reserva, responsavel, autor, valorPago, moeda, observadaEm, consultarAprovacao);
                 return pagamento;
+        }
+
+        private static void registrarPrazoPix(Pagamento pagamento, Map<?, ?> transacao) {
+                String expiracao = texto(transacao, "date_of_expiration");
+                if (pagamento.getDataExpiracao() == null && !expiracao.isBlank()) {
+                        pagamento.setDataExpiracao(HorarioLocaSport.emUtc(OffsetDateTime.parse(expiracao).toInstant()));
+                }
         }
 
         static void validarPixAprovado(Map<?, ?> order, Pagamento pagamento) {
@@ -678,7 +906,8 @@ public class PagamentoService {
         }
 
         private void confirmarPagamentoMercadoPago(Pagamento pagamento, Reserva reserva, Usuario responsavel,
-                        RegistroLog.Autor autor, BigDecimal valorPago, Map<?, ?> order) {
+                        RegistroLog.Autor autor, BigDecimal valorPago, String moeda, LocalDateTime observadaEm,
+                        Function<Pagamento, LocalDateTime> consultarAprovacao) {
 
                 String statusPagamento = pagamento.getStatus() == null
                         ? ""
@@ -689,19 +918,18 @@ public class PagamentoService {
                         return;
                 }
 
-                boolean pagamentoPendente =
-                        "Pendente".equalsIgnoreCase(statusPagamento);
+                boolean conciliavel = Set.of("pendente", "expirado", "recusado")
+                        .contains(statusPagamento.toLowerCase(java.util.Locale.ROOT));
 
-                boolean pagamentoExpirado =
-                        "Expirado".equalsIgnoreCase(statusPagamento);
-
-                if (!pagamentoPendente && !pagamentoExpirado && !pagamento.isAprovacaoSimulada()
+                var quitacao = cancelamentos.classificarQuitacao(pagamento);
+                if (!conciliavel && !pagamento.isAprovacaoSimulada()
+                        && quitacao != CancelamentoService.Quitacao.OUTRA_ORDER
                         && (reserva.getStatus() == null || !"Cancelada".equalsIgnoreCase(reserva.getStatus().getDescricao()))) {
                         throw new IllegalStateException(
-                                "O pagamento não está pendente nem expirado e não pode ser confirmado.");
+                                "O status local não permite reconciliar a aprovação.");
                 }
 
-                LocalDateTime agora = HorarioLocaSport.agoraUtc();
+                LocalDateTime agora = agoraUtc();
 
                 String statusReserva = reserva.getStatus() == null
                         ? ""
@@ -710,19 +938,16 @@ public class PagamentoService {
                 boolean reservaPendente =
                         "Pendente".equalsIgnoreCase(statusReserva);
 
-                boolean reservaConfirmada =
-                        "Confirmada".equalsIgnoreCase(statusReserva);
-
-                boolean reservaExpirada = reserva.getDataExpiracao() != null
-                        && !reserva.getDataExpiracao().isAfter(agora);
-                boolean cartao = MetodoCartao.corresponde(pagamento.getMetodoPagamento());
-                boolean checkoutExpirado = cartao && pagamento.getDataExpiracao() != null
-                        && !pagamento.getDataExpiracao().isAfter(agora);
-
-                boolean avaliarEstorno = "Cancelada".equalsIgnoreCase(statusReserva)
-                        || "Expirada".equalsIgnoreCase(statusReserva) || (reservaPendente && reservaExpirada)
-                        || checkoutExpirado;
-                LocalDateTime aprovadaEm = avaliarEstorno ? consultarAprovacaoEfetiva(order, pagamento) : null;
+                LocalDateTime prazo = prazoEfetivo(pagamento);
+                LocalDateTime aprovadaEm = consultarAprovacao.apply(pagamento);
+                // Uma consulta concluída antes do vencimento comprova que o crédito já existia.
+                LocalDateTime limiteSuperior = aprovadaEm == null ? observadaEm : aprovadaEm;
+                boolean dentroDoPrazo = prazo == null || limiteSuperior.isBefore(prazo);
+                boolean outraOrder = quitacao == CancelamentoService.Quitacao.OUTRA_ORDER;
+                boolean excedente = outraOrder && valorPago != null && valorPago.compareTo(pagamento.getValorTaxa()) == 0
+                        && ("BRL".equals(moeda) || (moeda.isBlank() && aprovadaEm != null));
+                boolean revisarQuitacao = quitacao == CancelamentoService.Quitacao.INDETERMINADA
+                        || (outraOrder && !excedente);
 
                 PagamentoStatus aprovado = pagamentoStatusRepository
                         .findByDescricaoIgnoreCase("Aprovado")
@@ -731,17 +956,22 @@ public class PagamentoService {
 
                 pagamento.setStatus(aprovado);
                 pagamento.setAprovacaoSimulada(false);
-                pagamento.setDataConfirmacao(avaliarEstorno ? aprovadaEm : agora);
+                pagamento.setDataConfirmacao(aprovadaEm);
 
                 String acaoLog;
 
-                if (reservaPendente && !reservaExpirada && !checkoutExpirado) {
+                if (excedente || revisarQuitacao) {
+                        acaoLog = excedente ? CancelamentoService.PAGAMENTO_EXCEDENTE : CancelamentoService.QUITACAO_EM_REVISAO;
+                } else if (reservaPendente && dentroDoPrazo
+                                && (valorPago == null || valorPago.compareTo(pagamento.getValorTaxa()) == 0)) {
 
                         ReservaStatus confirmada = reservaStatusRepository
                                 .findByDescricaoIgnoreCase("Confirmada")
                                 .orElseThrow(() -> new IllegalStateException(
                                         "Status de reserva Confirmada não cadastrado."));
 
+                        // O instante de confirmação local serve como evidência de quitação anterior ao cancelamento.
+                        if (aprovadaEm == null) pagamento.setDataConfirmacao(observadaEm);
                         reserva.setStatus(confirmada);
                         if (MetodoCartao.corresponde(pagamento.getMetodoPagamento())) reserva.setStatus_Pagamento(true);
                         reservaRepository.save(reserva);
@@ -750,24 +980,23 @@ public class PagamentoService {
                                 "Reserva confirmada após aprovação do pagamento pelo Mercado Pago.");
                         acaoLog = "PagamentoAprovadoMercadoPago";
 
-                } else if (reservaConfirmada && !checkoutExpirado) {
-
-                        acaoLog = "PagamentoAprovadoMercadoPago";
-
                 } else {
-
-                        acaoLog = "PagamentoAprovadoMercadoPagoReservaCanceladaOuExpirada";
-                        if (avaliarEstorno) {
-                                cancelamentos.tratarAprovacaoTardia(pagamento, aprovadaEm, valorPago, autor.origem());
-                        }
+                        acaoLog = reservaPendente ? CancelamentoService.RECEBIMENTO_SEM_CONFIRMACAO
+                                : "PagamentoAprovadoMercadoPagoReservaCanceladaOuExpirada";
+                        cancelamentos.tratarAprovacaoTardia(pagamento, aprovadaEm, valorPago, autor.origem());
                 }
 
                 pagamentoRepository.save(pagamento);
 
                 logPagamentoRepository.save(RegistroLog.logPagamento(pagamento, responsavel, autor, acaoLog,
-                        "Pagamento aprovado pelo Mercado Pago.", statusPagamento, "Sucesso",
+                        excedente ? "Recebimento excedente aprovado pelo Mercado Pago."
+                                : revisarQuitacao ? "Recebimento aprovado. Quitação requer revisão."
+                                : "Pagamento aprovado pelo Mercado Pago.", statusPagamento,
+                        revisarQuitacao ? "Pendente" : "Sucesso",
                         RegistroLog.dados("valorPago", valorPago, "statusReserva", RegistroLog.status(reserva),
-                                "aprovadaEmProvedor", aprovadaEm, "processadaEmUtc", agora)));
+                                "aprovadaEmProvedor", aprovadaEm, "observadaEmUtc", observadaEm,
+                                "processadaEmUtc", agora)));
+                if (excedente) cancelamentos.enfileirarEstornoExcedente(pagamento, autor.origem());
 
         }
 
@@ -851,7 +1080,7 @@ public class PagamentoService {
 
                 LogReserva log = new LogReserva();
                 log.setAcao("ConfirmacaoSemTaxa");
-                log.setData_hora(HorarioLocaSport.agoraUtc());
+                log.setData_hora(agoraUtc());
                 log.setUsuario(usuario);
                 log.setReserva(reservaSalva);
 
@@ -929,7 +1158,7 @@ public class PagamentoService {
 
                 LogPagamento log = new LogPagamento();
                 log.setAcao(acao);
-                log.setData_hora(HorarioLocaSport.agoraUtc());
+                log.setData_hora(agoraUtc());
                 log.setUsuario(usuario);
                 log.setPagamento(pagamento);
 
@@ -938,49 +1167,91 @@ public class PagamentoService {
                 logPagamentoRepository.save(log);
         }
 
-        @Transactional
+        static LocalDateTime prazoEfetivo(Pagamento pagamento) {
+                LocalDateTime reserva = pagamento.getReserva().getDataExpiracao();
+                LocalDateTime cobranca = pagamento.getDataExpiracao();
+                if (cobranca != null && pagamento.getDataCriacao() != null
+                        && cobranca.isBefore(pagamento.getDataCriacao())) cobranca = null;
+                return cobranca != null && (reserva == null || cobranca.isBefore(reserva)) ? cobranca : reserva;
+        }
+
+        static boolean orderEncerradaSemPagamento(Map<?, ?> order) {
+                var terminais = Set.of("failed", "canceled", "expired");
+                if (!terminais.contains(texto(order, "status"))
+                        || !valorAusenteOuZero(texto(order, "total_paid_amount"))) return false;
+                if (!order.containsKey("transactions")) return true;
+                if (!(order.get("transactions") instanceof Map<?, ?> transacoes)) return false;
+                if (!transacoes.containsKey("payments")) return true;
+                if (!(transacoes.get("payments") instanceof List<?> itens)) return false;
+                return itens.stream().allMatch(item -> item instanceof Map<?, ?> pagamento
+                        && terminais.contains(texto(pagamento, "status"))
+                        && valorAusenteOuZero(texto(pagamento, "paid_amount")));
+        }
+
+        private void bloquearSubstituicaoSemEncerramento(Long reservaId) {
+                if (!pagamentoRepository.buscarIdsExpiradosSemConfirmacao(reservaId).isEmpty()) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Aguarde a confirmação do encerramento da cobrança anterior.");
+                }
+        }
+
+        private void registrarEncerramentoExterno(Pagamento pagamento, Map<?, ?> order) {
+                if (!"Expirado".equalsIgnoreCase(RegistroLog.status(pagamento))
+                        || logPagamentoRepository.existsByPagamento_IdAndAcaoIn(pagamento.getId(),
+                                List.of("CobrancaEncerradaNoProvedor", "CobrancaCanceladaReconciliada"))) return;
+                logPagamentoRepository.save(RegistroLog.logPagamento(pagamento, null,
+                        RegistroLog.sistema(RegistroLog.SISTEMA), "CobrancaEncerradaNoProvedor",
+                        "Encerramento confirmado pelo Mercado Pago.", "Expirado", "Sucesso",
+                        RegistroLog.dados("statusExterno", texto(order, "status"))));
+        }
+
         public void expirarPagamentosPendentes() {
-
-                LocalDateTime agora = HorarioLocaSport.agoraUtc();
-
-                List<Pagamento> pagamentosExpirados =
-                        pagamentoRepository.buscarPagamentosPendentesExpirados(agora);
-
-                if (pagamentosExpirados.isEmpty()) {
-                        return;
-                }
-
-                PagamentoStatus statusExpirado = pagamentoStatusRepository
-                        .findByDescricaoIgnoreCase("Expirado")
-                        .orElseThrow(() -> new IllegalStateException(
-                                "Status de pagamento Expirado não cadastrado."));
-
-                for (Pagamento pagamento : pagamentosExpirados) {
-
-                        if (pagamento.getStatus() == null
-                                || !"Pendente".equalsIgnoreCase(
-                                pagamento.getStatus().getDescricao())) {
-                                continue;
+                var candidatos = new LinkedHashSet<>(pagamentoRepository.buscarIdsPagamentosPendentesExpirados(agoraUtc()));
+                candidatos.addAll(pagamentoRepository.buscarIdsExpiradosSemConfirmacao(null));
+                for (Long id : candidatos) {
+                        try {
+                                transacao.executeWithoutResult(ignorado -> encaminharExpiracao(id));
+                        } catch (RuntimeException erro) {
+                                log.warn("Expiração da cobrança {} será reavaliada: {}", id, erro.getClass().getSimpleName());
                         }
-
-                        boolean cartao = MetodoCartao.corresponde(pagamento.getMetodoPagamento());
-                        if (pagamentoRepository.expirarPagamentoPendente(
-                                pagamento.getId(), pagamento.getStatus().getId(), statusExpirado) == 0) continue;
-
-                        if (pagamento.isMercadoPagoCheckoutPro()) cancelamentos.solicitarCancelamentoCobranca(pagamento);
-
-                        LogPagamento log = new LogPagamento();
-                        log.setAcao(cartao
-                                ? "PagamentoCartaoExpirado" : "PagamentoPixExpirado");
-                        log.setData_hora(agora);
-                        log.setUsuario(null);
-                        log.setPagamento(pagamento);
-
-                        var detalhes = RegistroLog.pagamento(pagamento);
-                        detalhes.put("status", "Expirado");
-                        RegistroLog.preencher(log, RegistroLog.sistema(RegistroLog.SISTEMA), "Prazo do pagamento expirado.",
-                                "Pendente", "Expirado", "Sucesso", detalhes);
-                        logPagamentoRepository.save(log);
                 }
+        }
+
+        private void encaminharExpiracao(Long id) {
+                Long reservaId = pagamentoRepository.buscarReservaPorPagamento(id).orElseThrow();
+                reservaRepository.buscarPorIdComBloqueio(reservaId).orElseThrow();
+                Pagamento pagamento = pagamentoRepository.bloquearPorId(id).orElseThrow();
+                var prazo = prazoEfetivo(pagamento);
+                if ("Expirado".equalsIgnoreCase(RegistroLog.status(pagamento))) {
+                        reconciliarCobranca(pagamento);
+                        if (pagamentoRepository.buscarIdsExpiradosSemConfirmacao(reservaId).contains(id)) {
+                                cancelamentos.solicitarCancelamentoCobranca(pagamento);
+                        }
+                } else if ("Pendente".equalsIgnoreCase(RegistroLog.status(pagamento))
+                        && prazo != null && !agoraUtc().isBefore(prazo)) {
+                        cancelamentos.solicitarCancelamentoCobranca(pagamento);
+                }
+        }
+
+        void reconciliarAntesDeExpirarReserva(Reserva reserva) {
+                var candidatos = new LinkedHashSet<>(pagamentoRepository.buscarIdsPendentesDaReserva(reserva.getId()));
+                candidatos.addAll(pagamentoRepository.buscarIdsExpiradosSemConfirmacao(reserva.getId()));
+                for (Long id : candidatos) {
+                        Pagamento pagamento = pagamentoRepository.bloquearPorId(id).orElseThrow();
+                        reconciliarCobranca(pagamento);
+                        if ("Pendente".equalsIgnoreCase(RegistroLog.status(pagamento))) {
+                                cancelamentos.solicitarCancelamentoCobranca(pagamento);
+                        }
+                }
+        }
+
+        private void reconciliarCobranca(Pagamento pagamento) {
+                String orderId = pagamento.getMercadoPagoOrderId();
+                if (orderId == null) return;
+                Map<?, ?> order = pagamento.isMercadoPagoCheckoutPro()
+                        ? mercadoPagoService.consultarOrder(orderId, true)
+                        : mercadoPagoService.consultarOrder(orderId);
+                reconciliarOrderConsultada(pagamento, pagamento.getReserva(), order, null,
+                        RegistroLog.sistema(RegistroLog.SISTEMA), agoraUtc());
         }
 }

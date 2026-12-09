@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -20,9 +21,12 @@ public class MercadoPagoConfig {
 
     @Bean
     public RestClient mercadoPagoRestClient() {
-        RestClient contas = RestClient.create(API);
-        return RestClient.builder()
-                .baseUrl(API)
+        var http = new SimpleClientHttpRequestFactory();
+        http.setConnectTimeout(5_000);
+        http.setReadTimeout(10_000);
+        RestClient.Builder cliente = RestClient.builder().baseUrl(API).requestFactory(http);
+        RestClient contas = cliente.build();
+        return cliente
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken.trim())
                 .requestInterceptor((request, body, execution) -> {
                     String autorizacao = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);

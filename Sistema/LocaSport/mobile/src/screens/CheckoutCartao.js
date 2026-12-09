@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import styles from './ResumoReservaScreen.styles';
 
@@ -9,10 +9,16 @@ export const nomesCartao = {
 
 export default function CheckoutCartao({ checkoutUrl, status, onTentarNovamente }) {
   const [erro, setErro] = useState('');
+  const [abrindo, setAbrindo] = useState(false);
+  const aberturaEmAndamento = useRef(false);
 
   async function abrir() {
-    setErro('');
+    if (aberturaEmAndamento.current) return;
+    aberturaEmAndamento.current = true;
+
     try {
+      setAbrindo(true);
+      setErro('');
       const enderecoValido = /^https:\/\/(?:(?:www|sandbox)\.)?mercadopago\.com\.br(?::443)?\/checkout\/[^\s\\]+$/i;
       if (typeof checkoutUrl !== 'string' || !enderecoValido.test(checkoutUrl) || checkoutUrl !== checkoutUrl.trim()) {
         setErro('Endereço de checkout inválido.');
@@ -21,6 +27,9 @@ export default function CheckoutCartao({ checkoutUrl, status, onTentarNovamente 
       await Linking.openURL(checkoutUrl);
     } catch {
       setErro('Não foi possível abrir o Mercado Pago. Tente novamente.');
+    } finally {
+      aberturaEmAndamento.current = false;
+      setAbrindo(false);
     }
   }
 
@@ -43,7 +52,8 @@ export default function CheckoutCartao({ checkoutUrl, status, onTentarNovamente 
         <Text style={styles.instrucaoPix}>
           Pague a taxa no checkout do Mercado Pago. Depois, volte ao LocaSport para acompanhar a confirmação.
         </Text>
-        {!!checkoutUrl && <Pressable accessibilityRole="button" style={styles.botaoConfirmar} onPress={abrir}>
+        {!!checkoutUrl && <Pressable accessibilityRole="button" accessibilityState={{ busy: abrindo }}
+          style={styles.botaoConfirmar} disabled={abrindo} onPress={abrir}>
           <Text style={styles.textoBotaoConfirmar}>Abrir Mercado Pago</Text>
         </Pressable>}
         <Text accessibilityLiveRegion="polite" style={styles.textoStatusCartao}>Aguardando confirmação do Mercado Pago.</Text>

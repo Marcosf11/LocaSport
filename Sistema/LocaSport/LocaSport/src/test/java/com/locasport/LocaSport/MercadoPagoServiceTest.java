@@ -20,6 +20,25 @@ import java.util.Map;
 class MercadoPagoServiceTest {
 
     @Test
+    void buscaOrderPixPorReferenciaEConsultaOResultadoCompleto() {
+        var builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
+        var servidor = MockRestServiceServer.bindTo(builder).build();
+        servidor.expect(requestTo(org.hamcrest.Matchers.startsWith("https://api.mercadopago.com/v1/orders?")))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(queryParam("external_reference", "locasport-pagamento-10"))
+                .andExpect(queryParam("page_size", "2"))
+                .andRespond(withSuccess("{\"data\":[{\"id\":\"ORD-10\"}]}", MediaType.APPLICATION_JSON));
+        servidor.expect(requestTo("https://api.mercadopago.com/v1/orders/ORD-10"))
+                .andRespond(withSuccess("{\"id\":\"ORD-10\",\"status\":\"processed\"}", MediaType.APPLICATION_JSON));
+
+        var recuperada = new MercadoPagoService(builder.build()).buscarOrderPix(10L,
+                java.time.LocalDateTime.of(2026, 12, 1, 0, 0)).orElseThrow();
+
+        assertEquals("processed", recuperada.get("status"));
+        servidor.verify();
+    }
+
+    @Test
     void enviaSomenteOsTiposDeExclusaoDefinidosParaOCheckoutDeCredito() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
         MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();

@@ -74,6 +74,12 @@ class ReservaServiceTest {
     @Mock
     private Clock relogio;
 
+    @Mock
+    private com.locasport.LocaSport.Service.PagamentoService conciliacaoPagamentos;
+
+    @Mock
+    private org.springframework.transaction.support.TransactionTemplate transacao;
+
     @InjectMocks
     private ReservaService reservaService;
 
@@ -89,8 +95,15 @@ class ReservaServiceTest {
         when(reservaRepository.buscarPorIdComBloqueio(1L)).thenReturn(Optional.of(reserva));
         ReservaStatus cancelada = new ReservaStatus();
 
-        when(reservaRepository.buscarReservasExpiradas(any(LocalDateTime.class)))
-                .thenReturn(List.of(reserva));
+        when(reservaRepository.buscarIdsReservasExpiradas(any(LocalDateTime.class)))
+                .thenReturn(List.of(1L));
+        org.springframework.test.util.ReflectionTestUtils.setField(reservaService, "transacao", transacao);
+        org.springframework.test.util.ReflectionTestUtils.setField(reservaService, "conciliacaoPagamentos", conciliacaoPagamentos);
+        doAnswer(chamada -> {
+            chamada.<java.util.function.Consumer<org.springframework.transaction.TransactionStatus>>getArgument(0)
+                    .accept(mock(org.springframework.transaction.TransactionStatus.class));
+            return null;
+        }).when(transacao).executeWithoutResult(any());
 
         when(reservaStatusRepository.findByDescricaoIgnoreCase("Cancelada"))
                 .thenReturn(Optional.of(cancelada));
@@ -111,10 +124,8 @@ class ReservaServiceTest {
 @Test
 void naoDeveFazerNadaQuandoNaoExistiremReservasExpiradas() {
     when(relogio.instant()).thenReturn(Instant.parse("2026-11-26T17:39:00Z"));
-    when(reservaStatusRepository.findByDescricaoIgnoreCase("Cancelada"))
-            .thenReturn(Optional.of(new ReservaStatus()));
 
-    when(reservaRepository.buscarReservasExpiradas(any(LocalDateTime.class)))
+    when(reservaRepository.buscarIdsReservasExpiradas(any(LocalDateTime.class)))
             .thenReturn(List.of());
 
     reservaService.cancelarReservasExpiradas();
