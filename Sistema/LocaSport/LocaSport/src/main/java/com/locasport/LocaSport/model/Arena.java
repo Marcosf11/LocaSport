@@ -27,6 +27,7 @@ public class Arena {
 
     private String telefone;
 
+    @Column(length = 1000)
     private String descricao;
 
     @Column(unique = true)

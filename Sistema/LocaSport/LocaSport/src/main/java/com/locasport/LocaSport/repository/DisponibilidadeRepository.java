@@ -9,9 +9,13 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface DisponibilidadeRepository
         extends JpaRepository<Disponibilidade, Long> {
+
+    @Query("SELECT d.quadra.id FROM Disponibilidade d WHERE d.id = :id")
+    Optional<Long> buscarQuadraId(@Param("id") Long id);
 
     @Query("""
             SELECT d FROM Disponibilidade d

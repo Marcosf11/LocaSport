@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.locasport.LocaSport.model.BloqueioQuadra;
@@ -39,7 +40,7 @@ public class BloqueioQuadraService {
         this.reservaRepository = reservaRepository;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BloqueioQuadra salvar(
             BloqueioQuadra bloqueio,
             Usuario usuario) {
@@ -76,9 +77,9 @@ public class BloqueioQuadraService {
                     "Informe o motivo do bloqueio.");
         }
 
-        Quadra quadra = buscarQuadraDoAdministrador(
-                bloqueio.getQuadra().getId(), usuario);
+        Quadra quadra = bloquearQuadraDoAdministrador(bloqueio.getQuadra().getId(), usuario);
 
+        bloqueio.setId(null);
         bloqueio.setQuadra(quadra);
 
         Long quadraId = quadra.getId();
@@ -126,23 +127,17 @@ public class BloqueioQuadraService {
                         quadraId);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void excluir(Long id, Usuario usuario) {
 
         validarAdministrador(usuario);
 
-        BloqueioQuadra bloqueio = bloqueioRepository.findById(id)
+        Long quadraId = bloqueioRepository.buscarQuadraId(id)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Bloqueio não encontrado."));
-
-        if (bloqueio.getQuadra() == null
-                || bloqueio.getQuadra().getId() == null) {
-            throw new IllegalStateException(
-                    "O bloqueio não possui uma quadra válida.");
-        }
-
-        buscarQuadraDoAdministrador(
-                bloqueio.getQuadra().getId(), usuario);
+        bloquearQuadraDoAdministrador(quadraId, usuario);
+        BloqueioQuadra bloqueio = bloqueioRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Bloqueio não encontrado."));
 
         if (!bloqueio.isFlAtivo()) {
             throw new IllegalArgumentException(
@@ -216,6 +211,16 @@ public class BloqueioQuadraService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Quadra não encontrada."));
 
+        return validarProprietario(quadra, usuario);
+    }
+
+    private Quadra bloquearQuadraDoAdministrador(Long quadraId, Usuario usuario) {
+        Quadra quadra = quadraRepository.buscarPorIdComBloqueio(quadraId)
+                .orElseThrow(() -> new IllegalArgumentException("Quadra não encontrada."));
+        return validarProprietario(quadra, usuario);
+    }
+
+    private Quadra validarProprietario(Quadra quadra, Usuario usuario) {
         if (quadra.getArena() == null
                 || quadra.getArena().getAdministrador() == null
                 || !usuario.getId().equals(

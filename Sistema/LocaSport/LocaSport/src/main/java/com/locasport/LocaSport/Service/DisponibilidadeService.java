@@ -17,6 +17,7 @@ import java.time.DayOfWeek;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -36,7 +37,7 @@ public class DisponibilidadeService {
         this.quadraRepository = quadraRepository;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Disponibilidade salvar(
             Disponibilidade disponibilidade,
             Usuario usuario) {
@@ -50,9 +51,10 @@ public class DisponibilidadeService {
                     "Informe a quadra da disponibilidade.");
         }
 
-        Quadra quadra = buscarQuadraDoAdministrador(
+        Quadra quadra = bloquearQuadraDoAdministrador(
                 disponibilidade.getQuadra().getId(), usuario);
 
+        disponibilidade.setId(null);
         disponibilidade.setQuadra(quadra);
 
         Disponibilidade salva =
@@ -63,7 +65,7 @@ public class DisponibilidadeService {
         return salva;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Disponibilidade atualizar(
             Long id,
             Disponibilidade dadosAtualizados,
@@ -76,37 +78,25 @@ public class DisponibilidadeService {
                     "Os dados da disponibilidade são obrigatórios.");
         }
 
-        Disponibilidade existente = disponibilidadeRepository
-                .findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Disponibilidade não encontrada."));
+        Long origemId = buscarQuadraId(id);
+        Long destinoId = dadosAtualizados.getQuadra() == null || dadosAtualizados.getQuadra().getId() == null
+                ? origemId : dadosAtualizados.getQuadra().getId();
 
-        if (existente.getQuadra() == null
-                || existente.getQuadra().getId() == null) {
-            throw new IllegalStateException(
-                    "A disponibilidade não possui uma quadra válida.");
+        Quadra primeira = bloquearQuadraDoAdministrador(Math.min(origemId, destinoId), usuario);
+        Quadra destino = primeira;
+        if (!origemId.equals(destinoId)) {
+            Quadra segunda = bloquearQuadraDoAdministrador(Math.max(origemId, destinoId), usuario);
+            destino = destinoId.equals(primeira.getId()) ? primeira : segunda;
         }
 
-        // Confere se o administrador tem acesso à quadra atual.
-        buscarQuadraDoAdministrador(
-                existente.getQuadra().getId(), usuario);
-
-        // Se uma nova quadra for informada, também verifica a propriedade.
-        Long quadraId = existente.getQuadra().getId();
-
-        if (dadosAtualizados.getQuadra() != null
-                && dadosAtualizados.getQuadra().getId() != null) {
-            quadraId = dadosAtualizados.getQuadra().getId();
-        }
-
-        Quadra quadra = buscarQuadraDoAdministrador(quadraId, usuario);
+        Disponibilidade existente = relerNaQuadra(id, origemId);
 
         var antes = RegistroLog.disponibilidade(existente);
         existente.setDiaSemana(dadosAtualizados.getDiaSemana());
         existente.setHoraInicio(dadosAtualizados.getHoraInicio());
         existente.setHoraFim(dadosAtualizados.getHoraFim());
         existente.setDisponivel(dadosAtualizados.isDisponivel());
-        existente.setQuadra(quadra);
+        existente.setQuadra(destino);
 
         Disponibilidade atualizada =
                 disponibilidadeRepository.save(existente);
@@ -116,24 +106,14 @@ public class DisponibilidadeService {
         return atualizada;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void excluir(Long id, Usuario usuario) {
 
         validarAdministrador(usuario);
 
-        Disponibilidade disponibilidade = disponibilidadeRepository
-                .findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Disponibilidade não encontrada."));
-
-        if (disponibilidade.getQuadra() == null
-                || disponibilidade.getQuadra().getId() == null) {
-            throw new IllegalStateException(
-                    "A disponibilidade não possui uma quadra válida.");
-        }
-
-        buscarQuadraDoAdministrador(
-                disponibilidade.getQuadra().getId(), usuario);
+        Long quadraId = buscarQuadraId(id);
+        bloquearQuadraDoAdministrador(quadraId, usuario);
+        Disponibilidade disponibilidade = relerNaQuadra(id, quadraId);
 
         if (!disponibilidade.isFlAtivo()) {
             throw new IllegalArgumentException(
@@ -207,7 +187,21 @@ public class DisponibilidadeService {
         }
     }
 
-    private Quadra buscarQuadraDoAdministrador(
+    private Long buscarQuadraId(Long id) {
+        return disponibilidadeRepository.buscarQuadraId(id)
+                .orElseThrow(() -> new IllegalArgumentException("Disponibilidade não encontrada."));
+    }
+
+    private Disponibilidade relerNaQuadra(Long id, Long quadraId) {
+        Disponibilidade disponibilidade = disponibilidadeRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Disponibilidade não encontrada."));
+        if (disponibilidade.getQuadra() == null || !quadraId.equals(disponibilidade.getQuadra().getId())) {
+            throw new IllegalArgumentException("A quadra da disponibilidade mudou. Atualize os dados e tente novamente.");
+        }
+        return disponibilidade;
+    }
+
+    private Quadra bloquearQuadraDoAdministrador(
             Long quadraId,
             Usuario usuario) {
 
@@ -216,7 +210,7 @@ public class DisponibilidadeService {
                     "A quadra deve ser informada.");
         }
 
-        Quadra quadra = quadraRepository.findById(quadraId)
+        Quadra quadra = quadraRepository.buscarPorIdComBloqueio(quadraId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Quadra não encontrada."));
 

@@ -1001,14 +1001,22 @@ public class PagamentoService {
         }
 
         LocalDateTime consultarAprovacaoEfetiva(Map<?, ?> order, Pagamento pagamento) {
+                return consultarAprovacaoEfetiva(order, pagamento, false);
+        }
+
+        LocalDateTime consultarAprovacaoEfetiva(Map<?, ?> order, Pagamento pagamento, boolean propagarFalha) {
                 if (pagamento.getMercadoPagoPaymentId() == null
                         || !(order.get("transactions") instanceof Map<?, ?> transacoes)
                         || !(transacoes.get("payments") instanceof List<?> itens)) return null;
                 for (Object item : itens) {
                         if (item instanceof Map<?, ?> transacao
                                 && pagamento.getMercadoPagoPaymentId().equals(texto(transacao, "id"))) {
-                                return mercadoPagoService.consultarAprovacao(texto(transacao, "reference_id"),
-                                        pagamento.isMercadoPagoCheckoutPro(), pagamento.getValorTaxa());
+                                String referencia = texto(transacao, "reference_id");
+                                return propagarFalha
+                                        ? mercadoPagoService.consultarAprovacaoParaOperacao(referencia,
+                                                pagamento.isMercadoPagoCheckoutPro(), pagamento.getValorTaxa())
+                                        : mercadoPagoService.consultarAprovacao(referencia, pagamento.isMercadoPagoCheckoutPro(),
+                                                pagamento.getValorTaxa());
                         }
                 }
                 return null;

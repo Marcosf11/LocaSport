@@ -4,6 +4,7 @@ package com.locasport.LocaSport.repository;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +14,9 @@ import com.locasport.LocaSport.model.BloqueioQuadra;
 
 public interface BloqueioQuadraRepository
         extends JpaRepository<BloqueioQuadra, Long> {
+
+    @Query("SELECT b.quadra.id FROM BloqueioQuadra b WHERE b.id = :id")
+    Optional<Long> buscarQuadraId(@Param("id") Long id);
 
     List<BloqueioQuadra> findByQuadraIdAndFlAtivoTrueOrderByDataAscHoraInicioAsc(
             Long quadraId

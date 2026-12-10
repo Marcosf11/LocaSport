@@ -4,6 +4,9 @@ package com.locasport.LocaSport.model;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import jakarta.persistence.Column;
@@ -36,7 +39,8 @@ public class Tarifa {
     private BigDecimal valor;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "dia_semana", nullable = false)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "dia_semana")
     private DiaSemana diaSemana;
 
     @ManyToOne

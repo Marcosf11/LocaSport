@@ -3,14 +3,26 @@ package com.locasport.LocaSport.Service;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 import com.locasport.LocaSport.model.MetodoCartao;
 import com.locasport.LocaSport.model.Pagamento;
+import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.repository.*;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 @Component
 public class OperacaoPagamentoScheduler {
@@ -23,11 +35,30 @@ public class OperacaoPagamentoScheduler {
     private final PagamentoStatusRepository status;
     private final LogPagamentoRepository logs;
     private final CancelamentoService cancelamentos;
+    private final int maxTentativas;
+    private final int backoffInicial;
+    private final int backoffMaximo;
+
+    private enum Falha { TEMPORARIA, PERMANENTE, DESCONHECIDA }
+
+    private static final class ResultadoDesconhecido extends RuntimeException {
+        ResultadoDesconhecido() {}
+
+        ResultadoDesconhecido(RestClientException causa) {
+            super(causa);
+        }
+    }
 
     public OperacaoPagamentoScheduler(JdbcTemplate banco, TransactionTemplate transacao,
             MercadoPagoService mercadoPago, PagamentoService pagamentos, PagamentoRepository repository,
             ReservaRepository reservas, PagamentoStatusRepository status, LogPagamentoRepository logs,
-            CancelamentoService cancelamentos) {
+            CancelamentoService cancelamentos,
+            @Value("${pagamentos.operacoes.max-tentativas:5}") int maxTentativas,
+            @Value("${pagamentos.operacoes.backoff-inicial-segundos:60}") int backoffInicial,
+            @Value("${pagamentos.operacoes.backoff-maximo-segundos:3600}") int backoffMaximo) {
+        if (maxTentativas < 1 || backoffInicial < 1 || backoffMaximo < backoffInicial) {
+            throw new IllegalArgumentException("Configuração inválida de tentativas de operações de pagamento.");
+        }
         this.banco = banco;
         this.transacao = transacao;
         this.mercadoPago = mercadoPago;
@@ -37,54 +68,145 @@ public class OperacaoPagamentoScheduler {
         this.status = status;
         this.logs = logs;
         this.cancelamentos = cancelamentos;
+        this.maxTentativas = maxTentativas;
+        this.backoffInicial = backoffInicial;
+        this.backoffMaximo = backoffMaximo;
     }
 
     @Scheduled(fixedDelay = 30000)
     public void processar() {
         var fila = banco.queryForList("""
-                SELECT id FROM pagamento_operacao WHERE concluida = FALSE
+                SELECT id, tentativas FROM pagamento_operacao WHERE concluida = FALSE
+                AND tentativas < ? AND (ultimo_erro IS NULL OR ultimo_erro NOT LIKE 'REVISAO:%')
                 AND proxima_tentativa <= UTC_TIMESTAMP() ORDER BY proxima_tentativa, id LIMIT 30
-                """, Long.class);
-        for (Long id : fila) {
+                """, maxTentativas);
+        for (var tarefa : fila) {
+            long id = ((Number) tarefa.get("id")).longValue();
+            int anteriores = ((Number) tarefa.get("tentativas")).intValue();
+            if (anteriores >= maxTentativas) continue;
             int assumiu = banco.update("""
                     UPDATE pagamento_operacao SET proxima_tentativa = UTC_TIMESTAMP() + INTERVAL 5 MINUTE,
                     tentativas = tentativas + 1 WHERE id = ? AND concluida = FALSE
+                    AND tentativas = ? AND tentativas < ?
+                    AND (ultimo_erro IS NULL OR ultimo_erro NOT LIKE 'REVISAO:%')
                     AND proxima_tentativa <= UTC_TIMESTAMP()
-                    """, id);
+                    """, id, anteriores, maxTentativas);
             if (assumiu == 0) continue;
+            int tentativa = anteriores + 1;
             try {
-                executar(id);
+                executar(id, tentativa);
             } catch (RuntimeException erro) {
-                banco.update("UPDATE pagamento_operacao SET ultimo_erro = ? WHERE id = ? AND concluida = FALSE",
-                        erro.getClass().getSimpleName(), id);
+                registrarFalha(id, tentativa, erro);
             }
         }
     }
 
-    private void executar(Long id) {
+    private void registrarFalha(long id, int tentativa, RuntimeException erro) {
+        RestClientResponseException http = respostaHttp(erro);
+        Falha falha = classificar(erro, http);
+        String motivo = falha.name() + (http == null ? "" : ":HTTP_" + http.getStatusCode().value());
+        if (falha == Falha.PERMANENTE || tentativa >= maxTentativas) {
+            banco.update("""
+                    UPDATE pagamento_operacao SET ultimo_erro = ?
+                    WHERE id = ? AND concluida = FALSE AND tentativas = ?
+                    """, "REVISAO:" + motivo, id, tentativa);
+            return;
+        }
+        long espera = Math.max(backoff(tentativa), retryAfter(http, Instant.now()));
+        banco.update("""
+                UPDATE pagamento_operacao SET ultimo_erro = ?,
+                    proxima_tentativa = TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP())
+                WHERE id = ? AND concluida = FALSE AND tentativas = ?
+                """, motivo, espera, id, tentativa);
+    }
+
+    private long backoff(int tentativa) {
+        long espera = backoffInicial;
+        for (int i = 1; i < tentativa && espera < backoffMaximo; i++) {
+            espera = Math.min(espera * 2, backoffMaximo);
+        }
+        return espera;
+    }
+
+    private static RestClientResponseException respostaHttp(Throwable erro) {
+        for (Throwable causa = erro; causa != null; causa = causa.getCause()) {
+            if (causa instanceof RestClientResponseException http) return http;
+        }
+        return null;
+    }
+
+    private static Falha classificar(RuntimeException erro, RestClientResponseException http) {
+        if (http != null) {
+            int codigo = http.getStatusCode().value();
+            if (codigo == 423 || codigo == 425 || codigo == 429) return Falha.TEMPORARIA;
+            if (codigo == 408 || codigo == 409 || http.getStatusCode().is5xxServerError()) {
+                return erro instanceof ResultadoDesconhecido ? Falha.DESCONHECIDA : Falha.TEMPORARIA;
+            }
+            if (http.getStatusCode().is4xxClientError()) return Falha.PERMANENTE;
+        }
+        if (erro instanceof RestClientException || erro instanceof DataAccessException) return Falha.TEMPORARIA;
+        if (erro instanceof IllegalStateException || erro instanceof IllegalArgumentException
+                || erro instanceof NoSuchElementException) return Falha.PERMANENTE;
+        return Falha.DESCONHECIDA;
+    }
+
+    static long retryAfter(RestClientResponseException http, Instant agora) {
+        if (http == null || http.getResponseHeaders() == null) return 0;
+        String valor = http.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+        if (valor == null || valor.isBlank()) return 0;
+        valor = valor.strip();
+        try {
+            return Math.max(0, Long.parseLong(valor));
+        } catch (NumberFormatException ignorada) {
+            try {
+                var espera = Duration.between(agora, ZonedDateTime.parse(valor,
+                        DateTimeFormatter.RFC_1123_DATE_TIME).toInstant());
+                return espera.isNegative() ? 0 : espera.toSeconds() + (espera.getNano() == 0 ? 0 : 1);
+            } catch (DateTimeParseException invalida) {
+                return 0;
+            }
+        }
+    }
+
+    private void executar(Long id, int tentativa) {
         var tarefa = banco.queryForMap("""
                 SELECT o.operacao, p.mercado_pago_order_id
                 FROM pagamento_operacao o JOIN pagamento p ON p.id = o.pagamento_id WHERE o.id = ?
                 """, id);
         String orderId = (String) tarefa.get("mercado_pago_order_id");
         if (orderId == null) throw new IllegalStateException("Pagamento sem Order.");
-        if ("ESTORNAR".equals(tarefa.get("operacao"))) {
-            transacao.executeWithoutResult(ignorado -> executarEstorno(id, orderId));
-            return;
-        }
-        transacao.executeWithoutResult(ignorado -> executarCancelamento(id, orderId));
+        transacao.executeWithoutResult(ignorado -> {
+            Long reservaId = repository.buscarReservaPorOrder(orderId).orElseThrow();
+            var reserva = reservas.buscarPorIdComBloqueio(reservaId).orElseThrow();
+            var pagamento = repository.bloquearPorOrder(orderId).orElseThrow();
+            var operacao = banco.queryForMap("""
+                    SELECT concluida, tentativas FROM pagamento_operacao WHERE id = ? FOR UPDATE
+                    """, id);
+            if (Boolean.TRUE.equals(operacao.get("concluida"))
+                    || ((Number) operacao.get("tentativas")).intValue() != tentativa) return;
+            switch (String.valueOf(tarefa.get("operacao"))) {
+                case "ESTORNAR" -> executarEstorno(id, orderId, pagamento);
+                case "CANCELAR" -> executarCancelamento(id, orderId, pagamento, reserva);
+                default -> throw new IllegalStateException("Operação de pagamento desconhecida.");
+            }
+        });
     }
 
-    private void executarCancelamento(Long id, String orderId) {
-        Long reservaId = repository.buscarReservaPorOrder(orderId).orElseThrow();
-        var reserva = reservas.buscarPorIdComBloqueio(reservaId).orElseThrow();
-        var pagamento = repository.bloquearPorOrder(orderId).orElseThrow();
-        Boolean concluida = banco.queryForObject(
-                "SELECT concluida FROM pagamento_operacao WHERE id = ? FOR UPDATE", Boolean.class, id);
-        if (Boolean.TRUE.equals(concluida)) return;
-
+    private void executarCancelamento(Long id, String orderId, Pagamento pagamento, Reserva reserva) {
         boolean checkoutPro = pagamento.isMercadoPagoCheckoutPro();
         Map<?, ?> order = consultarOrderEstorno(orderId, checkoutPro);
+        if (reconciliarCancelamento(id, orderId, pagamento, reserva, order)) return;
+        if (!"Aprovado".equalsIgnoreCase(RegistroLog.status(pagamento))
+                && List.of("created", "action_required", "processing", "failed").contains(String.valueOf(order.get("status")))) {
+            enviarAoProvedor(() -> mercadoPago.cancelarOrderCartao(orderId, checkoutPro, false));
+            order = consultarAposEnvio(orderId, checkoutPro);
+            if (reconciliarCancelamento(id, orderId, pagamento, reserva, order)) return;
+        }
+        throw new ResultadoDesconhecido();
+    }
+
+    private boolean reconciliarCancelamento(Long id, String orderId, Pagamento pagamento, Reserva reserva,
+            Map<?, ?> order) {
         Object moeda = order.get("currency") == null ? order.get("currency_id") : order.get("currency");
         if (!orderId.equals(order.get("id"))
                 || "true".equalsIgnoreCase(String.valueOf(order.get("live_mode")))
@@ -97,26 +219,19 @@ public class OperacaoPagamentoScheduler {
             pagamentos.reconciliarOrderConsultada(pagamento, reserva, order, null,
                     RegistroLog.sistema(RegistroLog.SISTEMA), pagamentos.agoraUtc());
             finalizar(id, orderId, false, order);
-        } else if ("refunded".equals(order.get("status"))) {
+            return true;
+        }
+        if ("refunded".equals(order.get("status"))) {
             validarOrderEstorno(orderId, pagamento, order);
             if (valorEstornado(order).compareTo(pagamento.getValorTaxa()) == 0) {
                 finalizar(id, orderId, true, order);
+                return true;
             }
-        } else if (!"Aprovado".equalsIgnoreCase(RegistroLog.status(pagamento))
-                && List.of("created", "action_required", "processing", "failed").contains(String.valueOf(order.get("status")))) {
-            // A próxima tentativa confirma o desfecho por GET, inclusive após timeout do POST.
-            mercadoPago.cancelarOrderCartao(orderId, checkoutPro);
         }
+        return false;
     }
 
-    private void executarEstorno(Long id, String orderId) {
-        Long reservaId = repository.buscarReservaPorOrder(orderId).orElseThrow();
-        reservas.buscarPorIdComBloqueio(reservaId).orElseThrow();
-        var pagamento = repository.bloquearPorOrder(orderId).orElseThrow();
-        Boolean concluida = banco.queryForObject(
-                "SELECT concluida FROM pagamento_operacao WHERE id = ? FOR UPDATE", Boolean.class, id);
-        if (Boolean.TRUE.equals(concluida)) return;
-
+    private void executarEstorno(Long id, String orderId, Pagamento pagamento) {
         boolean checkoutPro = pagamento.isMercadoPagoCheckoutPro();
         BigDecimal taxa = pagamento.getValorTaxa();
         Map<?, ?> order = consultarOrderEstorno(orderId, checkoutPro);
@@ -126,7 +241,7 @@ public class OperacaoPagamentoScheduler {
             finalizar(id, orderId, true, order);
             return;
         }
-        if (estornoEmProcessamento(order)) return;
+        if (estornoEmProcessamento(order)) throw new ResultadoDesconhecido();
 
         if (!"processed".equals(order.get("status")) || !"accredited".equals(order.get("status_detail"))) {
             throw new IllegalStateException("Order sem crédito confirmado para estorno.");
@@ -141,26 +256,44 @@ public class OperacaoPagamentoScheduler {
             PagamentoService.validarPixAprovado(order, pagamento);
         }
         exigirSaldoIntegral(order, taxa, estornado);
-        var aprovadaEm = pagamentos.consultarAprovacaoEfetiva(order, pagamento);
+        var aprovadaEm = pagamentos.consultarAprovacaoEfetiva(order, pagamento, true);
         Object moeda = order.get("currency") == null ? order.get("currency_id") : order.get("currency");
         var decisao = cancelamentos.decidirEstorno(pagamento, aprovadaEm, true,
                 "BRL".equals(moeda) || aprovadaEm != null);
         if (decisao != CancelamentoService.DecisaoEstorno.ESTORNAR) {
             throw new IllegalStateException("Estorno sem elegibilidade validada: " + decisao);
         }
-        mercadoPago.estornarOrder(orderId, checkoutPro);
+        enviarAoProvedor(() -> mercadoPago.estornarOrder(orderId, checkoutPro));
 
-        Map<?, ?> reconciliada = consultarOrderEstorno(orderId, checkoutPro);
+        Map<?, ?> reconciliada = consultarAposEnvio(orderId, checkoutPro);
         validarOrderEstorno(orderId, pagamento, reconciliada);
         if (valorEstornado(reconciliada).compareTo(taxa) == 0) {
             finalizar(id, orderId, true, reconciliada);
-        } else if (!estornoEmProcessamento(reconciliada)) {
-            throw new IllegalStateException("Estorno integral ainda não confirmado.");
+        } else {
+            throw new ResultadoDesconhecido();
+        }
+    }
+
+    private void enviarAoProvedor(Runnable envio) {
+        try {
+            envio.run();
+        } catch (RestClientException erro) {
+            throw new ResultadoDesconhecido(erro);
+        }
+    }
+
+    private Map<?, ?> consultarAposEnvio(String orderId, boolean checkoutPro) {
+        try {
+            return consultarOrderEstorno(orderId, checkoutPro);
+        } catch (RestClientException erro) {
+            throw new ResultadoDesconhecido(erro);
         }
     }
 
     private Map<?, ?> consultarOrderEstorno(String orderId, boolean checkoutPro) {
-        return checkoutPro ? mercadoPago.consultarOrder(orderId, true) : mercadoPago.consultarOrder(orderId);
+        Map<?, ?> order = checkoutPro ? mercadoPago.consultarOrder(orderId, true) : mercadoPago.consultarOrder(orderId);
+        if (order == null) throw new RestClientException("Order não retornada pelo Mercado Pago.");
+        return order;
     }
 
     private void validarOrderEstorno(String orderId, Pagamento pagamento, Map<?, ?> order) {

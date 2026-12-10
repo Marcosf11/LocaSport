@@ -253,6 +253,15 @@ public class MercadoPagoService {
 
     LocalDateTime consultarAprovacao(String referenciaPagamento, boolean checkoutPro, BigDecimal valor,
             boolean propagarFalhaTemporaria) {
+        return consultarAprovacao(referenciaPagamento, checkoutPro, valor, propagarFalhaTemporaria, false);
+    }
+
+    LocalDateTime consultarAprovacaoParaOperacao(String referenciaPagamento, boolean checkoutPro, BigDecimal valor) {
+        return consultarAprovacao(referenciaPagamento, checkoutPro, valor, true, true);
+    }
+
+    private LocalDateTime consultarAprovacao(String referenciaPagamento, boolean checkoutPro, BigDecimal valor,
+            boolean propagarFalhaTemporaria, boolean propagarFalhaHttp) {
         if (!referenciaPagamento.matches("[0-9]{1,30}")) return null;
         try {
             Map<?, ?> pagamento = cliente(checkoutPro).get().uri("/v1/payments/{id}", referenciaPagamento)
@@ -267,8 +276,8 @@ public class MercadoPagoService {
                     OffsetDateTime.parse(String.valueOf(pagamento.get("date_approved"))).toInstant());
             return aprovadaEm.isAfter(HorarioLocaSport.agoraUtc()) ? null : aprovadaEm;
         } catch (RestClientResponseException erro) {
-            if (propagarFalhaTemporaria && (erro.getStatusCode().is5xxServerError()
-                    || erro.getStatusCode().value() == 429)) throw erro;
+            if (propagarFalhaHttp || (propagarFalhaTemporaria && (erro.getStatusCode().is5xxServerError()
+                    || erro.getStatusCode().value() == 429))) throw erro;
             return null;
         } catch (RestClientException erro) {
             if (propagarFalhaTemporaria) throw erro;
@@ -285,7 +294,7 @@ public class MercadoPagoService {
                     .retrieve().body(Map.class);
         } catch (RestClientResponseException erro) {
             log.warn("Falha ao solicitar estorno. Mercado Pago HTTP: {}", erro.getStatusCode());
-            throw new RestClientException("Não foi possível solicitar o estorno.");
+            throw new RestClientException("Não foi possível solicitar o estorno.", erro);
         }
     }
 
@@ -294,13 +303,17 @@ public class MercadoPagoService {
     }
 
     public Map<?, ?> cancelarOrderCartao(String orderId, boolean checkoutPro) {
+        return cancelarOrderCartao(orderId, checkoutPro, true);
+    }
+
+    Map<?, ?> cancelarOrderCartao(String orderId, boolean checkoutPro, boolean consultarEmConflito) {
         try {
             return cliente(checkoutPro).post().uri("/v1/orders/{id}/cancel", orderId)
                     .header("X-Idempotency-Key", chaveCartao("cancelar-" + orderId))
                     .retrieve().body(Map.class);
         } catch (RestClientResponseException erro) {
-            if (erro.getStatusCode().value() == 409) return consultarOrder(orderId, checkoutPro);
-            throw new RestClientException("Não foi possível cancelar a cobrança de cartão.");
+            if (consultarEmConflito && erro.getStatusCode().value() == 409) return consultarOrder(orderId, checkoutPro);
+            throw new RestClientException("Não foi possível cancelar a cobrança de cartão.", erro);
         }
     }
 
@@ -328,14 +341,14 @@ public class MercadoPagoService {
 
         } catch (RestClientResponseException e) {
             log.warn("Erro ao consultar Order no Mercado Pago. HTTP: {}", e.getStatusCode());
-            throw new RestClientException("Não foi possível consultar a Order no Mercado Pago.");
+            throw new RestClientException("Não foi possível consultar a Order no Mercado Pago.", e);
 
         } catch (RestClientException e) {
             log.error(
                     "Falha de comunicação ao consultar Order no Mercado Pago."
             );
 
-            throw new RestClientException("Falha de comunicação ao consultar a Order.");
+            throw new RestClientException("Falha de comunicação ao consultar a Order.", e);
         }
     }
 }

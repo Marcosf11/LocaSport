@@ -155,6 +155,7 @@ public class ReservaService {
                         .orElseThrow(() -> new IllegalStateException(
                                 "Status de reserva Pendente não cadastrado."));
 
+                reserva.setId(null);
                 reserva.setUsuario(usuario);
                 reserva.setStatus(pendente);
 

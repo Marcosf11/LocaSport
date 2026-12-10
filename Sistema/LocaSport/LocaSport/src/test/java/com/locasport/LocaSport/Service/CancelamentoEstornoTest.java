@@ -50,7 +50,8 @@ class CancelamentoEstornoTest {
     private final PagamentoService servicoPagamento = new PagamentoService(pagamentos, logsPagamento,
             statusPagamento, reservas, statusReserva, logsReserva, mercadoPago);
     private final OperacaoPagamentoScheduler scheduler = new OperacaoPagamentoScheduler(banco, transacao,
-            mercadoPago, servicoPagamento, pagamentos, reservas, statusPagamento, logsPagamento, cancelamentos);
+            mercadoPago, servicoPagamento, pagamentos, reservas, statusPagamento, logsPagamento, cancelamentos,
+            5, 60, 3600);
     private final Reserva reserva = new Reserva();
     private final Usuario cliente = new Usuario();
     private final Pagamento pagamento = new Pagamento();
@@ -197,6 +198,57 @@ class CancelamentoEstornoTest {
         assertNull(pagamento.getDataEstorno());
     }
 
+    @ParameterizedTest
+    @CsvSource({"1,180", "2,240", "3,480"})
+    void falhaTemporariaAgendaBackoffERespeitaRetryAfter(int anteriores, long espera) {
+        prepararExecutor(false, anteriores);
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.set("Retry-After", "180");
+        var erro = org.springframework.web.client.HttpClientErrorException.create(
+                org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "", headers, null, null);
+        when(mercadoPago.consultarOrder(ORDER)).thenThrow(
+                new org.springframework.web.client.RestClientException("Indisponível", erro));
+
+        scheduler.processar();
+
+        verify(banco).update(contains("TIMESTAMPADD"), eq("TEMPORARIA:HTTP_429"), eq(espera), eq(7L),
+                eq(anteriores + 1));
+        verify(mercadoPago, never()).estornarOrder(anyString(), anyBoolean());
+        verifyNoInteractions(logsPagamento);
+    }
+
+    @Test
+    void limiteEncaminhaUltimaFalhaESuspendeOperacaoLegadaSemAlterarRegistro() {
+        prepararExecutor(false, 4);
+        when(mercadoPago.consultarOrder(ORDER)).thenThrow(new ResourceAccessException("Timeout de consulta"));
+        when(banco.queryForList(contains("tentativas < ?"), eq(5))).thenReturn(
+                List.of(Map.of("id", 7L, "tentativas", 4)),
+                List.of(Map.of("id", 7L, "tentativas", 5), Map.of("id", 42L, "tentativas", 12)));
+
+        scheduler.processar();
+        scheduler.processar();
+
+        verify(mercadoPago, times(1)).consultarOrder(ORDER);
+        verify(banco).update(contains("SET ultimo_erro"), eq("REVISAO:TEMPORARIA"), eq(7L), eq(5));
+        verify(banco, never()).update(contains("tentativas = tentativas + 1"), eq(42L), anyInt(), anyInt());
+        verifyNoInteractions(logsPagamento);
+    }
+
+    @Test
+    void falhaPermanenteEncaminhaParaRevisaoSemReagendar() {
+        prepararExecutor(false);
+        var erro = org.springframework.web.client.HttpClientErrorException.create(
+                org.springframework.http.HttpStatus.FORBIDDEN, "", null, null, null);
+        when(mercadoPago.consultarOrder(ORDER)).thenThrow(erro);
+
+        scheduler.processar();
+
+        verify(banco).update(contains("SET ultimo_erro"), eq("REVISAO:PERMANENTE:HTTP_403"), eq(7L), eq(1));
+        verify(banco, never()).update(contains("TIMESTAMPADD"), anyString(), anyLong(), anyLong(), anyInt());
+        verify(mercadoPago, never()).estornarOrder(anyString(), anyBoolean());
+        verifyNoInteractions(logsPagamento);
+    }
+
     @Test
     void timeoutDoEstornoPreservaOperacaoParaReconciliacao() throws Exception {
         prepararExecutor(false);
@@ -207,7 +259,7 @@ class CancelamentoEstornoTest {
         scheduler.processar();
 
         verify(mercadoPago).estornarOrder(ORDER, false);
-        verify(banco).update(contains("SET ultimo_erro"), eq("ResourceAccessException"), eq(7L));
+        verify(banco).update(contains("TIMESTAMPADD"), eq("DESCONHECIDA"), eq(60L), eq(7L), eq(1));
         verify(banco, never()).update(contains("SET concluida = TRUE"), anyLong());
         assertNull(pagamento.getDataEstorno());
     }
@@ -235,6 +287,7 @@ class CancelamentoEstornoTest {
         verify(mercadoPago, never()).estornarOrder(anyString(), anyBoolean());
         assertEquals("Estornado", pagamento.getStatus().getDescricao());
         assertNotNull(pagamento.getDataEstorno());
+        verify(banco).update(contains("SET concluida = TRUE"), eq(7L));
     }
 
     @Test
@@ -418,16 +471,22 @@ class CancelamentoEstornoTest {
     }
 
     private void prepararExecutor(boolean concluida) {
+        prepararExecutor(concluida, 0);
+    }
+
+    private void prepararExecutor(boolean concluida, int anteriores) {
         prepararVinculoDaOrder();
         doAnswer(chamada -> {
             chamada.<Consumer<TransactionStatus>>getArgument(0).accept(mock(TransactionStatus.class));
             return null;
         }).when(transacao).executeWithoutResult(any());
-        when(banco.queryForList(contains("ORDER BY proxima_tentativa"), eq(Long.class))).thenReturn(List.of(7L));
-        when(banco.update(contains("tentativas = tentativas + 1"), eq(7L))).thenReturn(1);
+        when(banco.queryForList(contains("ORDER BY proxima_tentativa"), eq(5)))
+                .thenReturn(List.of(Map.of("id", 7L, "tentativas", anteriores)));
+        when(banco.update(contains("tentativas = tentativas + 1"), eq(7L), eq(anteriores), eq(5))).thenReturn(1);
         when(banco.queryForMap(contains("FROM pagamento_operacao o JOIN"), eq(7L)))
                 .thenReturn(Map.of("operacao", "ESTORNAR", "mercado_pago_order_id", ORDER));
-        when(banco.queryForObject(contains("SELECT concluida"), eq(Boolean.class), eq(7L))).thenReturn(concluida);
+        when(banco.queryForMap(contains("SELECT concluida"), eq(7L)))
+                .thenReturn(Map.of("concluida", concluida, "tentativas", anteriores + 1));
     }
 
     private void prepararVinculoDaOrder() {

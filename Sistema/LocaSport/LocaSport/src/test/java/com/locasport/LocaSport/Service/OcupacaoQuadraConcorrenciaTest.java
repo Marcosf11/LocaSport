@@ -1,0 +1,229 @@
+package com.locasport.LocaSport.Service;
+
+import com.locasport.LocaSport.config.HorarioLocaSport;
+import com.locasport.LocaSport.model.*;
+import com.locasport.LocaSport.repository.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.*;
+import java.util.concurrent.locks.ReentrantLock;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+// Threads reais com repositórios simulados. O lock é liberado na fronteira
+// que representa o fim da transação, sem depender de um servidor MySQL.
+class OcupacaoQuadraConcorrenciaTest {
+    private static final LocalTime INICIO = LocalTime.of(10, 0);
+    private static final LocalTime FIM = LocalTime.of(11, 0);
+
+    private final QuadraRepository quadras = mock(QuadraRepository.class);
+    private final ReservaRepository reservas = mock(ReservaRepository.class);
+    private final BloqueioQuadraRepository bloqueios = mock(BloqueioQuadraRepository.class);
+    private final DisponibilidadeRepository horarios = mock(DisponibilidadeRepository.class);
+    private final ReservaStatusRepository statusReserva = mock(ReservaStatusRepository.class);
+    private final ArenaRepository arenas = mock(ArenaRepository.class);
+    private final QuadraStatusRepository statusQuadra = mock(QuadraStatusRepository.class);
+    private final TarifaService tarifas = mock(TarifaService.class);
+    private final CancelamentoService cancelamentos = mock(CancelamentoService.class);
+    private final LogQuadraRepository logsQuadra = mock(LogQuadraRepository.class);
+    private final BloqueioQuadraService bloquear = new BloqueioQuadraService(bloqueios, quadras, reservas, logsQuadra);
+    private final DisponibilidadeService disponibilidade = new DisponibilidadeService(
+            horarios, mock(LogDisponibilidadeRepository.class), quadras);
+    private final ReservaService reservar = new ReservaService(reservas, mock(LogReservaRepository.class),
+            tarifas, disponibilidade, statusReserva, quadras, mock(PagamentoRepository.class),
+            mock(LogPagamentoRepository.class), bloquear, Clock.systemUTC(), cancelamentos);
+    private final QuadraService interditar = new QuadraService(quadras, logsQuadra, arenas,
+            statusQuadra, reservas, cancelamentos);
+    private final Map<Long, ReentrantLock> locks = Map.of(1L, new ReentrantLock(), 2L, new ReentrantLock());
+    private final Set<Long> reservasGravadas = ConcurrentHashMap.newKeySet();
+    private final Set<Long> bloqueiosGravados = ConcurrentHashMap.newKeySet();
+    private final LocalDate data = HorarioLocaSport.hoje().plusDays(2);
+    private final Usuario administrador = new Usuario();
+    private final Usuario cliente = new Usuario();
+    private final QuadraStatus interditada = new QuadraStatus();
+    private final CountDownLatch primeiraAntesDoCommit = new CountDownLatch(1);
+    private final CountDownLatch liberarPrimeira = new CountDownLatch(1);
+    private final CountDownLatch segundaPediuLock = new CountDownLatch(1);
+    private final ThreadLocal<Boolean> segundaThread = ThreadLocal.withInitial(() -> false);
+
+    @BeforeEach
+    void preparar() throws InterruptedException {
+        administrador.setId(1L);
+        administrador.setPerfil("Administrador");
+        cliente.setId(2L);
+        cliente.setPerfil("Cliente");
+        var arena = new Arena();
+        arena.setId(1L);
+        arena.setAdministrador(administrador);
+        when(arenas.findById(1L)).thenReturn(Optional.of(arena));
+        var ativa = new ArenaStatus();
+        ativa.setDescricao("Ativa");
+        arena.setStatus(ativa);
+        arena.setPercentualTaxaReserva(BigDecimal.ZERO);
+        var entidades = Map.of(1L, quadra(1L, arena), 2L, quadra(2L, arena));
+        when(quadras.buscarPorIdComBloqueio(anyLong())).thenAnswer(chamada -> {
+            long id = chamada.getArgument(0);
+            if (segundaThread.get()) segundaPediuLock.countDown();
+            assertTrue(locks.get(id).tryLock(5, TimeUnit.SECONDS));
+            return Optional.of(entidades.get(id));
+        });
+        var pendente = new ReservaStatus();
+        pendente.setDescricao("Pendente");
+        when(statusReserva.findByDescricaoIgnoreCase("Pendente")).thenReturn(Optional.of(pendente));
+        interditada.setId(9L);
+        interditada.setDescricao("Interditada");
+        when(statusQuadra.findById(9L)).thenReturn(Optional.of(interditada));
+        when(quadras.save(any(Quadra.class))).thenAnswer(chamada -> chamada.getArgument(0));
+        var horario = new Disponibilidade();
+        horario.setHoraInicio(INICIO);
+        horario.setHoraFim(FIM);
+        when(horarios.buscarIntervalosDisponiveis(anyLong(), anyString())).thenReturn(List.of(horario));
+        var tarifa = new Tarifa();
+        tarifa.setHora_Inicio(INICIO);
+        tarifa.setHoraFim(FIM);
+        tarifa.setValor(BigDecimal.TEN);
+        when(tarifas.listarPorQuadraEDia(anyLong(), any())).thenReturn(List.of(tarifa));
+        when(reservas.existeConflito(anyLong(), eq(data), eq(INICIO), eq(FIM))).thenAnswer(
+                chamada -> reservasGravadas.contains(chamada.<Long>getArgument(0)));
+        when(bloqueios.existeConflito(anyLong(), eq(data), eq(INICIO), eq(FIM))).thenAnswer(
+                chamada -> bloqueiosGravados.contains(chamada.<Long>getArgument(0)));
+        when(reservas.save(any(Reserva.class))).thenAnswer(chamada -> {
+            Reserva reserva = chamada.getArgument(0);
+            reservasGravadas.add(reserva.getQuadra().getId());
+            return reserva;
+        });
+        when(bloqueios.save(any(BloqueioQuadra.class))).thenAnswer(chamada -> {
+            BloqueioQuadra bloqueio = chamada.getArgument(0);
+            bloqueiosGravados.add(bloqueio.getQuadra().getId());
+            return bloqueio;
+        });
+    }
+
+    @Test
+    void duasReservasDaMesmaQuadraRevalidamAposEsperar() throws Exception {
+        concorrer(() -> reservar.salvar(reserva(1L), cliente), () -> reservar.salvar(reserva(1L), cliente),
+                "já possui uma reserva");
+        verify(reservas).save(any(Reserva.class));
+    }
+
+    @Test
+    void bloqueioConcorrenteRevalidaReservaAposEsperar() throws Exception {
+        concorrer(() -> reservar.salvar(reserva(1L), cliente), () -> bloquear.salvar(bloqueio(1L), administrador),
+                "já existe uma reserva");
+        verify(bloqueios, never()).save(any());
+    }
+
+    @Test
+    void reservaConcorrenteRevalidaInterdicaoAposEsperar() throws Exception {
+        var dados = new Quadra();
+        dados.setStatus(interditada);
+        concorrer(() -> interditar.atualizar(1L, dados, administrador, "Manutenção", 0),
+                () -> reservar.salvar(reserva(1L), cliente), "está interditada");
+        verify(cancelamentos).interditar(1L, administrador, "Manutenção", 0);
+        verify(reservas, never()).save(any(Reserva.class));
+    }
+
+    @Test
+    void reservaDeOutraQuadraTerminaAntesDeLiberarAPrimeira() throws Exception {
+        concorrer(() -> reservar.salvar(reserva(1L), cliente), () -> reservar.salvar(reserva(2L), cliente), null);
+        assertEquals(Set.of(1L, 2L), reservasGravadas);
+    }
+
+    @Test
+    void deslocarDisponibilidadeBloqueiaQuadrasPorIdAntesDeRelerRegistro() {
+        var existente = new Disponibilidade();
+        existente.setId(7L);
+        existente.setQuadra(quadra(2L, null));
+        var novosDados = new Disponibilidade();
+        novosDados.setQuadra(quadra(1L, null));
+        when(horarios.buscarQuadraId(7L)).thenReturn(Optional.of(2L));
+        when(horarios.findById(7L)).thenReturn(Optional.of(existente));
+        when(horarios.save(existente)).thenReturn(existente);
+
+        naTransacao(() -> disponibilidade.atualizar(7L, novosDados, administrador), true);
+
+        var ordem = inOrder(quadras, horarios);
+        ordem.verify(horarios).buscarQuadraId(7L);
+        ordem.verify(quadras).buscarPorIdComBloqueio(1L);
+        ordem.verify(quadras).buscarPorIdComBloqueio(2L);
+        ordem.verify(horarios).findById(7L);
+        ordem.verify(horarios).save(existente);
+        assertEquals(1L, existente.getQuadra().getId());
+    }
+
+    private void concorrer(Runnable primeira, Runnable segunda, String conflito) throws Exception {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var inicial = executor.submit(() -> naTransacao(primeira, false));
+            try {
+                if (!primeiraAntesDoCommit.await(5, TimeUnit.SECONDS)) {
+                    inicial.get(1, TimeUnit.SECONDS);
+                    fail("A primeira transação não chegou à barreira.");
+                }
+                var concorrente = executor.submit(() -> naTransacao(segunda, true));
+                assertTrue(segundaPediuLock.await(5, TimeUnit.SECONDS));
+                if (conflito == null) {
+                    concorrente.get(5, TimeUnit.SECONDS);
+                } else {
+                    assertThrows(TimeoutException.class, () -> concorrente.get(150, TimeUnit.MILLISECONDS));
+                    liberarPrimeira.countDown();
+                    var erro = assertThrows(ExecutionException.class, () -> concorrente.get(5, TimeUnit.SECONDS));
+                    assertInstanceOf(IllegalArgumentException.class, erro.getCause());
+                    assertTrue(erro.getCause().getMessage().contains(conflito));
+                }
+            } finally {
+                liberarPrimeira.countDown();
+            }
+            inicial.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    private void naTransacao(Runnable acao, boolean segunda) {
+        segundaThread.set(segunda);
+        try {
+            acao.run();
+            if (!segunda) {
+                primeiraAntesDoCommit.countDown();
+                assertTrue(liberarPrimeira.await(5, TimeUnit.SECONDS));
+            }
+        } catch (InterruptedException erro) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(erro);
+        } finally {
+            locks.values().stream().filter(ReentrantLock::isHeldByCurrentThread).forEach(ReentrantLock::unlock);
+            segundaThread.remove();
+        }
+    }
+
+    private Reserva reserva(long quadraId) {
+        var reserva = new Reserva();
+        reserva.setQuadra(quadra(quadraId, null));
+        reserva.setData(data);
+        reserva.setHora_Inicio(INICIO);
+        reserva.setHora_Fim(FIM);
+        return reserva;
+    }
+
+    private BloqueioQuadra bloqueio(long quadraId) {
+        var bloqueio = new BloqueioQuadra();
+        bloqueio.setQuadra(quadra(quadraId, null));
+        bloqueio.setData(data);
+        bloqueio.setHoraInicio(INICIO);
+        bloqueio.setHoraFim(FIM);
+        bloqueio.setMotivo("Manutenção");
+        return bloqueio;
+    }
+
+    private static Quadra quadra(long id, Arena arena) {
+        var quadra = new Quadra();
+        quadra.setId(id);
+        quadra.setArena(arena);
+        return quadra;
+    }
+}

@@ -24,6 +24,7 @@ public class Usuario {
 
     private String nome;
 
+    @Column(nullable = false, unique = true)
     private String email;
 
     private String Telefone;

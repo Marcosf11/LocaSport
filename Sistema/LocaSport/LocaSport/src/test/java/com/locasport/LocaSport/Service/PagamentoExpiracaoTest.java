@@ -50,7 +50,8 @@ class PagamentoExpiracaoTest {
             statusReserva, null, pagamentos, logsPagamento, null, relogio, cancelamentos);
     private final ReservaExpiracaoScheduler scheduler = new ReservaExpiracaoScheduler(servicoReservas, servico);
     private final OperacaoPagamentoScheduler operacoes = new OperacaoPagamentoScheduler(banco, transacao,
-            mercadoPago, servico, pagamentos, reservas, statusPagamento, logsPagamento, cancelamentos);
+            mercadoPago, servico, pagamentos, reservas, statusPagamento, logsPagamento, cancelamentos,
+            5, 60, 3600);
     private final Reserva reserva = new Reserva();
     private final Pagamento pagamento = new Pagamento();
     private final Usuario cliente = new Usuario();
@@ -292,7 +293,7 @@ class PagamentoExpiracaoTest {
         when(mercadoPago.consultarOrder(ORDER))
                 .thenAnswer(c -> order(false, "action_required", "waiting_transfer"))
                 .thenAnswer(c -> order(false, "canceled", "expired"));
-        when(mercadoPago.cancelarOrderCartao(ORDER, false)).thenThrow(new ResourceAccessException("timeout"));
+        when(mercadoPago.cancelarOrderCartao(ORDER, false, false)).thenThrow(new ResourceAccessException("timeout"));
 
         operacoes.processar();
 
@@ -302,7 +303,7 @@ class PagamentoExpiracaoTest {
         operacoes.processar();
 
         assertEquals("Expirado", RegistroLog.status(pagamento));
-        verify(mercadoPago).cancelarOrderCartao(ORDER, false);
+        verify(mercadoPago).cancelarOrderCartao(ORDER, false, false);
         verify(banco).update(contains("SET concluida = TRUE"), eq(7L));
         verify(logsPagamento).save(argThat(log -> "CobrancaEncerradaNoProvedor".equals(log.getAcao())));
     }
@@ -316,12 +317,15 @@ class PagamentoExpiracaoTest {
 
         assertEquals("Aprovado", RegistroLog.status(pagamento));
         verificarEstorno(1);
-        verify(mercadoPago, never()).cancelarOrderCartao(anyString(), anyBoolean());
+        verify(mercadoPago, never()).cancelarOrderCartao(anyString(), anyBoolean(), anyBoolean());
     }
 
     private void prepararOperacao() {
-        when(banco.queryForList(contains("FROM pagamento_operacao"), eq(Long.class))).thenReturn(List.of(7L));
-        when(banco.update(contains("SET proxima_tentativa"), eq(7L))).thenReturn(1);
+        when(banco.queryForList(contains("FROM pagamento_operacao"), eq(5))).thenReturn(
+                List.of(Map.of("id", 7L, "tentativas", 0)), List.of(Map.of("id", 7L, "tentativas", 1)));
+        when(banco.update(contains("SET proxima_tentativa"), eq(7L), anyInt(), eq(5))).thenReturn(1);
+        when(banco.queryForMap(contains("SELECT concluida"), eq(7L))).thenReturn(
+                Map.of("concluida", false, "tentativas", 1), Map.of("concluida", false, "tentativas", 2));
         when(banco.queryForMap(contains("JOIN pagamento"), eq(7L)))
                 .thenReturn(Map.of("operacao", "CANCELAR", "mercado_pago_order_id", ORDER));
         when(banco.update(contains("SET concluida = TRUE"), eq(7L))).thenReturn(1);
