@@ -12,7 +12,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.FetchType;
 import java.time.LocalDateTime;
 
 @Entity
@@ -102,11 +101,6 @@ public class Usuario {
     @JoinColumn(name = "status_id")
     private UsuarioStatus status;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "administrador_id")
-    @JsonIgnore
-    private Usuario administrador;
-
     public Usuario() {
     }
 
@@ -183,14 +177,6 @@ public class Usuario {
 
     public void setStatus(UsuarioStatus status) {
         this.status = status;
-    }
-
-    public Usuario getAdministrador() {
-        return administrador;
-    }
-
-    public void setAdministrador(Usuario administrador) {
-        this.administrador = administrador;
     }
 
     public int getTentativasLogin() {

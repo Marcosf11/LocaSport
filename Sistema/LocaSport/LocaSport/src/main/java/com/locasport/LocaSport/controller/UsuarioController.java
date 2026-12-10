@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.SQLException;
 
 @RestController
 @RequestMapping("/api/usuarios")
@@ -36,6 +37,22 @@ public class UsuarioController {
             UsuarioRepository usuarioRepository) {
         this.usuarioService = usuarioService;
         this.usuarioRepository = usuarioRepository;
+    }
+
+    @ExceptionHandler(UsuarioService.EmailEmUsoException.class)
+    public ResponseEntity<String> emailEmUso(UsuarioService.EmailEmUsoException erro) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(erro.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<String> conflitoDeUnicidade(DataIntegrityViolationException erro) {
+        for (Throwable causa = erro; causa != null; causa = causa.getCause()) {
+            if (causa instanceof SQLException sql && sql.getErrorCode() == 1062) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body("Não foi possível salvar. Verifique se o e-mail ou CPF já está em uso.");
+            }
+        }
+        throw erro;
     }
 
     private Usuario obterUsuarioAutenticado(Jwt jwt) {
@@ -131,6 +148,8 @@ public class UsuarioController {
             return ResponseEntity.ok(
                     "Processo de criação do administrador executado.");
 
+        } catch (UsuarioService.EmailEmUsoException | DataIntegrityViolationException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("Erro ao configurar administrador inicial:");
             e.printStackTrace();
@@ -183,9 +202,6 @@ public class UsuarioController {
                     .body(usuarioService.atualizarMinhaConta(jwt, dados));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (DataIntegrityViolationException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body("Não foi possível salvar. Verifique se o e-mail já está em uso.");
         }
     }
 

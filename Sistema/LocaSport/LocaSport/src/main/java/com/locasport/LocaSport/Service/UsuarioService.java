@@ -30,6 +30,12 @@ import java.util.Optional;
 @Service
 public class UsuarioService {
 
+    public static class EmailEmUsoException extends RuntimeException {
+        public EmailEmUsoException() {
+            super("Esse e-mail já está cadastrado em outra conta.");
+        }
+    }
+
     private static final int LIMITE_TROCA_SENHA = 5;
     private static final int JANELA_TROCA_SENHA_MINUTOS = 15;
 
@@ -121,7 +127,8 @@ public class UsuarioService {
     @Transactional
     public void criarAdministradorInicial(Usuario usuario) {
 
-        if (usuarioRepository.existsByEmailIgnoreCase(usuario.getEmail())) {
+        usuario.setEmail(normalizarEmail(usuario.getEmail()));
+        if (usuarioRepository.existeUsuarioComEmail(usuario.getEmail())) {
             System.out.println("Administrador inicial já cadastrado.");
             return;
         }
@@ -207,12 +214,28 @@ public class UsuarioService {
 
     }
 
-    private void validarEmail(String email) {
-        if (email == null || email.isBlank()
+    private String normalizarEmail(String valor) {
+        String email = valor == null ? "" : valor.strip().toLowerCase(Locale.ROOT);
+        if (email.length() > 254) {
+            throw new IllegalArgumentException("Informe um e-mail de até 254 caracteres.");
+        }
+        if (email.isBlank()
                 || !email.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
             throw new IllegalArgumentException(
                     "Informe um endereço de e-mail válido.");
         }
+        return email;
+    }
+
+    private void atualizarEmail(Usuario usuario, String valor) {
+        if (valor == null) {
+            return;
+        }
+        String email = normalizarEmail(valor);
+        if (usuarioRepository.existeOutroUsuarioComEmail(email, usuario.getId())) {
+            throw new EmailEmUsoException();
+        }
+        usuario.setEmail(email);
     }
 
     private void validarSenha(String senha) {
@@ -245,12 +268,11 @@ public class UsuarioService {
     private void prepararNovoUsuario(Usuario usuario) {
         validarSenha(usuario.getSenha());
         String cpfValidado = validarCpf(usuario.getCpf());
-        validarEmail(usuario.getEmail());
-
-        if (usuarioRepository.existsByEmailIgnoreCase(usuario.getEmail())) {
-            throw new IllegalArgumentException(
-                    "Já existe um usuário cadastrado com esse e-mail.");
+        String email = normalizarEmail(usuario.getEmail());
+        if (usuarioRepository.existeUsuarioComEmail(email)) {
+            throw new EmailEmUsoException();
         }
+        usuario.setEmail(email);
 
         usuario.setCpf(cpfValidado);
 
@@ -321,17 +343,7 @@ public class UsuarioService {
             existente.setNome(dados.getNome());
         }
 
-        if (dados.getEmail() != null) {
-            validarEmail(dados.getEmail());
-
-            if (usuarioRepository.existsByEmailIgnoreCaseAndIdNot(
-                    dados.getEmail(), id)) {
-                throw new IllegalArgumentException(
-                        "Esse e-mail já está cadastrado em outra conta.");
-            }
-
-            existente.setEmail(dados.getEmail());
-        }
+        atualizarEmail(existente, dados.getEmail());
 
         if (administrador) {
             if (dados.getPerfil() != null) {
@@ -393,17 +405,7 @@ public class UsuarioService {
             usuario.setNome(nome);
         }
 
-        if (dados.email() != null) {
-            String email = dados.email().strip().toLowerCase(Locale.ROOT);
-            validarEmail(email);
-            if (email.length() > 254) {
-                throw new IllegalArgumentException("Informe um e-mail de até 254 caracteres.");
-            }
-            if (usuarioRepository.existsByEmailIgnoreCaseAndIdNot(email, usuario.getId())) {
-                throw new IllegalArgumentException("Esse e-mail já está em uso.");
-            }
-            usuario.setEmail(email);
-        }
+        atualizarEmail(usuario, dados.email());
 
         if (dados.telefone() != null) {
             String telefone = dados.telefone().strip();
