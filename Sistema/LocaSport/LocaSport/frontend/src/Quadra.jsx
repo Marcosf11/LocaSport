@@ -28,29 +28,6 @@ function criarDiasIniciais() {
     }))
 }
 
-function obterUsuarioId(token) {
-    try {
-        const partes = token.split('.')
-        const payload = partes[1]
-            .replace(/-/g, '+')
-            .replace(/_/g, '/')
-
-        const dados = JSON.parse(
-            atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))
-        )
-
-        const usuarioId = Number(dados.sub)
-
-        if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
-            throw new Error()
-        }
-
-        return usuarioId
-    } catch {
-        throw new Error('Não foi possível identificar o usuário autenticado.')
-    }
-}
-
 function Quadra({ arenaInicial, acaoInicial }) {
 
     const [quadras, setQuadras] = useState([])
@@ -365,36 +342,15 @@ function Quadra({ arenaInicial, acaoInicial }) {
     }
 
 
-    async function salvarHorariosEPrecos(quadraId, token, usuarioId) {
-        const diasAtivos = diasConfigurados.filter(dia => dia.ativo)
-
-        for (const dia of diasAtivos) {
-
-            if (!progressoCadastro.current.disponibilidades.has(dia.valor)) {
-                await enviarDados('/disponibilidades', token, {
-                    Dia_semana: dia.valor,
-                    Hora_Inicio: dia.horaInicio,
-                    HoraFim: dia.horaFim,
-                    disponivel: true,
-                    quadra: {
-                        id: quadraId
-                    }
-                })
-
-                progressoCadastro.current.disponibilidades.add(dia.valor)
-            }
-
-            if (progressoCadastro.current.tarifas.has(dia.valor)) continue
-            await enviarDados(`/tarifas/usuario/${usuarioId}`, token, {
+    async function salvarHorariosEPrecos(quadraId, token) {
+        const faixas = diasConfigurados.filter(dia => dia.ativo).map(dia => ({
                 diaSemana: dia.valor,
-                Hora_Inicio: dia.horaInicio,
-                HoraFim: dia.horaFim,
-                Valor: Number(dia.preco),
-                quadra: {
-                    id: quadraId
-                }
-            })
-            progressoCadastro.current.tarifas.add(dia.valor)
+                inicio: dia.horaInicio,
+                fim: dia.horaFim,
+                valor: dia.preco
+        }))
+        if (faixas.length > 0) {
+            await enviarDados(`/quadras/${quadraId}/faixas`, token, faixas)
         }
     }
 
@@ -411,7 +367,6 @@ function Quadra({ arenaInicial, acaoInicial }) {
             validarFormulario()
 
             const token = localStorage.getItem('token')
-            const usuarioId = obterUsuarioId(token)
 
             if (!progressoCadastro.current) {
                 const resposta = await fetch(`${url}/quadras`, {
@@ -455,7 +410,7 @@ function Quadra({ arenaInicial, acaoInicial }) {
                     setCadastroIncerto(true)
                     throw new Error('A resposta não confirmou o cadastro. Confira a listagem antes de enviar novamente.')
                 }
-                progressoCadastro.current = { id: novaQuadra.id, foto: false, disponibilidades: new Set(), tarifas: new Set() }
+                progressoCadastro.current = { id: novaQuadra.id, foto: false }
                 setCadastroParcial(true)
             }
             const cadastro = progressoCadastro.current
@@ -486,8 +441,7 @@ function Quadra({ arenaInicial, acaoInicial }) {
 
             await salvarHorariosEPrecos(
                 cadastro.id,
-                token,
-                usuarioId
+                token
             )
 
             progressoCadastro.current = null

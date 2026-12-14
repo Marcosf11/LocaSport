@@ -12,6 +12,9 @@ RUN mvn -B -DskipTests package
 # Etapa 2: imagem menor para executar a aplicação
 FROM eclipse-temurin:21-jre
 
+ARG LOCASPORT_IMAGE_REVISION
+ENV LOCASPORT_IMAGE_REVISION=${LOCASPORT_IMAGE_REVISION}
+
 WORKDIR /app
 
 RUN groupadd --system spring && useradd --system --gid spring --create-home spring

@@ -14,14 +14,16 @@ import com.locasport.LocaSport.repository.QuadraRepository;
 import java.util.Map;
 
 import java.util.List;
-import java.util.ArrayList;
+import java.util.TreeSet;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalTime;
+import java.time.Duration;
 
 @Service
 public class TarifaService {
@@ -39,10 +41,12 @@ public class TarifaService {
         this.logTarifaRepository = logTarifaRepository;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Tarifa salvar(Tarifa tarifa, Usuario usuario) {
         validarAdministrador(usuario);
-        Quadra quadra = buscarQuadraDoAdministrador(tarifa.getQuadra(), usuario);
+        validarDados(tarifa);
+        Quadra quadra = bloquearQuadraDoAdministrador(quadraInformada(tarifa), usuario);
+        validarConflito(tarifa, quadra.getId(), null, tarifa.isFlAtivo());
 
         tarifa.setId(null);
         tarifa.setQuadra(quadra);
@@ -53,12 +57,20 @@ public class TarifaService {
         return tarifaSalva;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Tarifa atualizar(Long id, Tarifa dadosAtualizados, Usuario usuario) {
         validarAdministrador(usuario);
-        Tarifa tarifaExistente = buscarTarifa(id);
-        buscarQuadraDoAdministrador(tarifaExistente.getQuadra(), usuario);
-        Quadra destino = buscarQuadraDoAdministrador(dadosAtualizados.getQuadra(), usuario);
+        validarDados(dadosAtualizados);
+        Long origemId = buscarQuadraId(id);
+        Long destinoId = quadraInformada(dadosAtualizados);
+        Quadra primeira = bloquearQuadraDoAdministrador(Math.min(origemId, destinoId), usuario);
+        Quadra destino = primeira;
+        if (!origemId.equals(destinoId)) {
+            Quadra segunda = bloquearQuadraDoAdministrador(Math.max(origemId, destinoId), usuario);
+            destino = destinoId.equals(primeira.getId()) ? primeira : segunda;
+        }
+        Tarifa tarifaExistente = relerNaQuadra(id, origemId);
+        validarConflito(dadosAtualizados, destinoId, id, tarifaExistente.isFlAtivo());
 
         var antes = dadosTarifa(tarifaExistente);
         tarifaExistente.setDiaSemana(dadosAtualizados.getDiaSemana());
@@ -74,11 +86,12 @@ public class TarifaService {
         return tarifaAtualizada;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void excluir(Long id, Usuario usuario) {
         validarAdministrador(usuario);
-        Tarifa tarifa = buscarTarifa(id);
-        buscarQuadraDoAdministrador(tarifa.getQuadra(), usuario);
+        Long origemId = buscarQuadraId(id);
+        bloquearQuadraDoAdministrador(origemId, usuario);
+        Tarifa tarifa = relerNaQuadra(id, origemId);
 
         if (!tarifa.isFlAtivo()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tarifa já está inativa.");
@@ -100,22 +113,74 @@ public class TarifaService {
         }
     }
 
-    private Tarifa buscarTarifa(Long id) {
-        return tarifaRepository.findById(id)
+    private Long buscarQuadraId(Long id) {
+        return tarifaRepository.buscarQuadraId(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tarifa não encontrada."));
     }
 
-    private Quadra buscarQuadraDoAdministrador(Quadra referencia, Usuario usuario) {
-        if (referencia == null || referencia.getId() == null) {
+    private Tarifa relerNaQuadra(Long id, Long origemId) {
+        Tarifa tarifa = tarifaRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tarifa não encontrada."));
+        if (tarifa.getQuadra() == null || !origemId.equals(tarifa.getQuadra().getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A quadra da tarifa mudou. Atualize os dados e tente novamente.");
+        }
+        return tarifa;
+    }
+
+    private Long quadraInformada(Tarifa tarifa) {
+        if (tarifa.getQuadra() == null || tarifa.getQuadra().getId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A quadra deve ser informada.");
         }
-        Quadra quadra = quadras.findById(referencia.getId())
+        return tarifa.getQuadra().getId();
+    }
+
+    private Quadra bloquearQuadraDoAdministrador(Long id, Usuario usuario) {
+        Quadra quadra = quadras.buscarPorIdComBloqueio(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
         if (quadra.getArena() == null || quadra.getArena().getAdministrador() == null
                 || !usuario.getId().equals(quadra.getArena().getAdministrador().getId())) {
             throw new AccessDeniedException("Você não tem permissão para gerenciar tarifas desta quadra.");
         }
         return quadra;
+    }
+
+    private void validarDados(Tarifa tarifa) {
+        if (tarifa == null || tarifa.getValor() == null || tarifa.getValor().signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O valor por hora deve ser maior que zero.");
+        }
+        if (!CapacidadeMonetaria.cabeEmDecimalDeCentavos(tarifa.getValor(), 38)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "O valor por hora deve caber em DECIMAL(38,2), sem arredondamento.");
+        }
+        if (tarifa.getDiaSemana() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o dia da semana da tarifa.");
+        }
+        if (tarifa.getHora_Inicio() == null || tarifa.getHoraFim() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe os horários inicial e final da tarifa.");
+        }
+        if (!tarifa.getHoraFim().isAfter(tarifa.getHora_Inicio())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O horário final deve ser posterior ao inicial.");
+        }
+        if (tarifa.getHora_Inicio().getNano() != 0 || tarifa.getHoraFim().getNano() != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe horários sem frações de segundo.");
+        }
+    }
+
+    private void validarConflito(Tarifa tarifa, Long quadraId, Long idIgnorado, boolean ativa) {
+        if (ativa && tarifaRepository.existeSobreposicao(quadraId, tarifa.getDiaSemana(),
+                tarifa.getHora_Inicio(), tarifa.getHoraFim(), idIgnorado)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Já existe uma tarifa ativa que coincide com este período.");
+        }
+    }
+
+    static boolean utilizavel(Tarifa tarifa) {
+        return tarifa.isFlAtivo() && tarifa.getDiaSemana() != null
+                && tarifa.getHora_Inicio() != null && tarifa.getHoraFim() != null
+                && tarifa.getHoraFim().isAfter(tarifa.getHora_Inicio())
+                && tarifa.getValor() != null && tarifa.getValor().signum() > 0
+                && CapacidadeMonetaria.cabeEmDecimalDeCentavos(tarifa.getValor(), 38);
     }
 
     private Map<String, Object> dadosTarifa(Tarifa tarifa) {
@@ -155,26 +220,22 @@ public class TarifaService {
         throw new IllegalArgumentException("A duração deve ser maior que zero");
         }
 
-        List<Tarifa> tarifas = tarifaRepository.findByQuadraIdAndDiaSemanaAndFlAtivoTrue(quadraId, diaSemana);
-
-        List<LocalTime> horarios = new ArrayList<>();
-
-        for(Tarifa tarifa : tarifas) {
-            LocalTime inicio = tarifa.getHora_Inicio();
-            LocalTime fim = tarifa.getHoraFim();
-
-            while(!inicio.plusHours(duracaoHoras).isAfter(fim)){
-                if(!horarios.contains(inicio)) {
-                    horarios.add(inicio);
-                }
-                inicio = inicio.plusHours(1);
-            }
-            
+        if (duracaoHoras >= 24) {
+            return List.of();
         }
-
-        horarios.sort(LocalTime::compareTo);
-
-        return horarios;
+        long duracao = Duration.ofHours(duracaoHoras).toNanos();
+        long passo = Duration.ofHours(1).toNanos();
+        var horarios = new TreeSet<LocalTime>();
+        for (Tarifa tarifa : listarPorQuadraEDia(quadraId, diaSemana)) {
+            if (!utilizavel(tarifa)) {
+                continue;
+            }
+            long ultimoInicio = tarifa.getHoraFim().toNanoOfDay() - duracao;
+            for (long inicio = tarifa.getHora_Inicio().toNanoOfDay(); inicio <= ultimoInicio; inicio += passo) {
+                horarios.add(LocalTime.ofNanoOfDay(inicio));
+            }
+        }
+        return List.copyOf(horarios);
 
     }
 }

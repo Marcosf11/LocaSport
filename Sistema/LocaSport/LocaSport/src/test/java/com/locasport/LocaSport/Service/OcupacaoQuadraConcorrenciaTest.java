@@ -86,6 +86,15 @@ class OcupacaoQuadraConcorrenciaTest {
         horario.setHoraFim(FIM);
         when(horarios.buscarIntervalosDisponiveis(anyLong(), anyString())).thenReturn(List.of(horario));
         var tarifa = new Tarifa();
+        tarifa.setDiaSemana(DiaSemana.valueOf(switch (data.getDayOfWeek()) {
+            case MONDAY -> "SEGUNDA_FEIRA";
+            case TUESDAY -> "TERCA_FEIRA";
+            case WEDNESDAY -> "QUARTA_FEIRA";
+            case THURSDAY -> "QUINTA_FEIRA";
+            case FRIDAY -> "SEXTA_FEIRA";
+            case SATURDAY -> "SABADO";
+            case SUNDAY -> "DOMINGO";
+        }));
         tarifa.setHora_Inicio(INICIO);
         tarifa.setHoraFim(FIM);
         tarifa.setValor(BigDecimal.TEN);

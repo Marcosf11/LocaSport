@@ -15,23 +15,6 @@ const diasSemana = [
     { valor: 'DOMINGO', nome: 'Domingo' }
 ]
 
-function obterUsuarioId(token) {
-    try {
-        const parte = token.split('.')[1]
-        const base64 = parte.replace(/-/g, '+').replace(/_/g, '/')
-        const dados = JSON.parse(atob(base64))
-        const usuarioId = Number(dados.sub)
-
-        if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
-            throw new Error()
-        }
-
-        return usuarioId
-    } catch {
-        throw new Error('Não foi possível identificar o usuário autenticado. Faça login novamente.')
-    }
-}
-
 function cabecalho(token, json = false) {
     return {
         ...(json ? { 'Content-Type': 'application/json' } : {}),
@@ -49,7 +32,6 @@ function Disponibilidade({ quadra, voltar, embutido }) {
     const [preco, setPreco] = useState('')
 
     const [editandoId, setEditandoId] = useState(null)
-    const [tarifaEditandoId, setTarifaEditandoId] = useState(null)
 
     const [carregando, setCarregando] = useState(false)
     const [salvando, setSalvando] = useState(false)
@@ -111,7 +93,6 @@ function Disponibilidade({ quadra, voltar, embutido }) {
         setHoraFim('22:00')
         setPreco('')
         setEditandoId(null)
-        setTarifaEditandoId(null)
         setErro('')
     }
 
@@ -129,7 +110,6 @@ function Disponibilidade({ quadra, voltar, embutido }) {
         const tarifa = buscarTarifa(item)
 
         setEditandoId(item.id)
-        setTarifaEditandoId(tarifa?.id ?? null)
         setDiaSemana(item.Dia_semana ?? item.diaSemana)
         setHoraInicio(String(item.Hora_Inicio ?? item.horaInicio).slice(0, 5))
         setHoraFim(String(item.HoraFim ?? item.horaFim).slice(0, 5))
@@ -179,50 +159,21 @@ function Disponibilidade({ quadra, voltar, embutido }) {
             setErro('')
 
             const token = localStorage.getItem('token')
-            const usuarioId = obterUsuarioId(token)
-
-            const dadosDisponibilidade = {
-                Dia_semana: diaSemana,
-                Hora_Inicio: horaInicio,
-                HoraFim: horaFim,
-                disponivel: true,
-                quadra: { id: quadra.id }
-            }
-
-            const dadosTarifa = {
+            const faixa = {
                 diaSemana,
-                Hora_Inicio: horaInicio,
-                HoraFim: horaFim,
-                Valor: Number(preco),
-                quadra: { id: quadra.id }
+                inicio: horaInicio,
+                fim: horaFim,
+                valor: preco
             }
 
             const editando = editandoId !== null
 
             await enviarRequisicao(
-                editando
-                    ? `/disponibilidades/${editandoId}`
-                    : '/disponibilidades',
+                `/quadras/${quadra.id}/faixas${editando ? `/${editandoId}` : ''}`,
                 editando ? 'PUT' : 'POST',
                 token,
-                dadosDisponibilidade
+                editando ? faixa : [faixa]
             )
-
-            if (tarifaEditandoId !== null) {
-                await enviarRequisicao(
-                    `/tarifas/${tarifaEditandoId}/usuario/${usuarioId}`,
-                    'PUT',
-                    token,
-                    dadosTarifa
-                )
-            } else {
-                await enviarRequisicao(
-                    `/tarifas/usuario/${usuarioId}`,
-                    'POST',
-                    token,
-                    dadosTarifa
-                )
-            }
 
             limparFormulario()
             await carregarDisponibilidades()
@@ -245,29 +196,19 @@ function Disponibilidade({ quadra, voltar, embutido }) {
         if (salvando) return
         setSalvando(true)
         setSucesso('')
-        const item = disponibilidades.find(disponibilidade => disponibilidade.id === id)
-        const tarifa = item ? buscarTarifa(item) : null
 
 
         try {
             setErro('')
 
             const token = localStorage.getItem('token')
-            const usuarioId = obterUsuarioId(token)
 
             await enviarRequisicao(
-                `/disponibilidades/${id}`,
+                `/quadras/${quadra.id}/faixas/${id}`,
                 'DELETE',
                 token
             )
 
-            if (tarifa) {
-                await enviarRequisicao(
-                    `/tarifas/${tarifa.id}/usuario/${usuarioId}`,
-                    'DELETE',
-                    token
-                )
-            }
 
             if (editandoId === id) {
                 limparFormulario()

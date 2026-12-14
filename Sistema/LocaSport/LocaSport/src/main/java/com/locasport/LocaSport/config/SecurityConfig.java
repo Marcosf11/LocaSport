@@ -1,4 +1,3 @@
-
 package com.locasport.LocaSport.config;
 
 import java.util.Arrays;
@@ -24,6 +23,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -81,6 +82,7 @@ public class SecurityConfig {
                     + "http://localhost:5173,"
                     + "https://locasport-admin-ghcxfxhpg8cybsa2.southafricanorth-01.azurewebsites.net}}")
             String origensPermitidas) {
+
         CorsConfiguration configuracao = new CorsConfiguration();
 
         configuracao.setAllowedOrigins(
@@ -105,11 +107,16 @@ public class SecurityConfig {
         return origem;
     }
 
-    private static boolean rotaWebhookMercadoPago(jakarta.servlet.http.HttpServletRequest request) {
-        String caminho = request.getRequestURI().substring(request.getContextPath().length());
+    private static boolean rotaWebhookMercadoPago(
+            jakarta.servlet.http.HttpServletRequest request) {
+
+        String caminho = request.getRequestURI()
+                .substring(request.getContextPath().length());
+
         return switch (caminho) {
-            case "/api/webhooks/mercado-pago", "/api/webhooks/mercado-pago/",
-                    "/api/webhooks/mercado-pago/cartao" -> true;
+            case "/api/webhooks/mercado-pago",
+                 "/api/webhooks/mercado-pago/",
+                 "/api/webhooks/mercado-pago/cartao" -> true;
             default -> false;
         };
     }
@@ -123,9 +130,12 @@ public class SecurityConfig {
 
         http
                 .securityMatcher(SecurityConfig::rotaWebhookMercadoPago)
+
                 .csrf(csrf -> csrf.disable())
+
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().permitAll());
 
@@ -138,12 +148,24 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             UsuarioAtivoFilter usuarioAtivoFilter,
-            LoginRateLimitFilter loginRateLimitFilter) throws Exception {
+            LoginRateLimitFilter loginRateLimitFilter,
+            @Value("${LOCASPORT_IMAGE_REVISION:}") String imageRevision) throws Exception {
+
+        if (imageRevision.matches("[0-9a-f]{40}-[0-9]+-[0-9]+")) {
+            http.headers(headers -> headers.addHeaderWriter(
+                    new DelegatingRequestMatcherHeaderWriter(
+                            request -> "GET".equals(request.getMethod())
+                                    && request.getRequestURI().equals(request.getContextPath() + "/actuator/health"),
+                            new StaticHeadersWriter("X-LocaSport-Revision", imageRevision))));
+        }
 
         http
                 .securityMatcher(request -> !rotaWebhookMercadoPago(request))
+
                 .cors(Customizer.withDefaults())
+
                 .csrf(csrf -> csrf.disable())
+
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
@@ -167,9 +189,15 @@ public class SecurityConfig {
                                 "/v3/api-docs/**")
                         .permitAll()
 
+                        // Endpoint inicial da aplicação
                         .requestMatchers(HttpMethod.GET, "/")
                         .permitAll()
 
+                        // Health check utilizado pelo CI/CD
+                        .requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .permitAll()
+
+                        // Demais endpoints exigem autenticação
                         .anyRequest().authenticated())
 
                 .oauth2ResourceServer(oauth2 ->

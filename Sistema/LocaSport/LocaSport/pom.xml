@@ -116,6 +116,12 @@
     <artifactId>flyway-mysql</artifactId>
 </dependency>
 
+<!-- Monitoramento da saude da aplicacao -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+
 </dependencies>
 
 <build>

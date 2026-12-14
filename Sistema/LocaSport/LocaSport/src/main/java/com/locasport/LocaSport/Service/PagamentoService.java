@@ -534,6 +534,12 @@ public class PagamentoService {
                 BigDecimal valorRestante = valorTotal.subtract(valorTaxa)
                         .setScale(2, RoundingMode.HALF_UP);
 
+                if (!CapacidadeMonetaria.cabeEmDecimalDeCentavos(valorTotal, 10)
+                        || !CapacidadeMonetaria.cabeEmDecimalDeCentavos(valorTaxa, 10)
+                        || !CapacidadeMonetaria.cabeEmDecimalDeCentavos(valorRestante, 10)) {
+                        throw new IllegalArgumentException("Os valores calculados excedem a capacidade de armazenamento do pagamento.");
+                }
+
                 Pagamento pagamento = new Pagamento();
                 pagamento.setReserva(reserva);
                 pagamento.setValorTotal(valorTotal);

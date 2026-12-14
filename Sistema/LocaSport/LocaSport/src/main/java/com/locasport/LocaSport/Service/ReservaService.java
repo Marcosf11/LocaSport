@@ -20,8 +20,10 @@ import com.locasport.LocaSport.repository.ReservaRepository;
 import com.locasport.LocaSport.repository.ReservaStatusRepository;
 import com.locasport.LocaSport.repository.QuadraRepository;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -162,6 +164,10 @@ public class ReservaService {
                 BigDecimal percentualTaxa = obterPercentualTaxaReserva(reserva);
 
                 reserva.registrarValores(HorarioLocaSport.emUtc(instante), percentualTaxa);
+                if (reserva.valorTaxaRegistrado() != null
+                        && !CapacidadeMonetaria.cabeEmDecimalDeCentavos(reserva.valorTaxaRegistrado(), 38)) {
+                        throw new IllegalArgumentException("O valor da taxa excede a capacidade de armazenamento da reserva.");
+                }
 
                 if (percentualTaxa != null
                         && percentualTaxa.compareTo(BigDecimal.ZERO) > 0) {
@@ -242,7 +248,11 @@ public class ReservaService {
 
                 long horas = minutos / 60;
 
-                return valorPorHora.multiply(BigDecimal.valueOf(horas));
+                BigDecimal total = valorPorHora.multiply(BigDecimal.valueOf(horas));
+                if (!CapacidadeMonetaria.cabeEmDecimalDeCentavos(total, 38)) {
+                        throw new IllegalArgumentException("O total não pode ser armazenado como valor da reserva em centavos.");
+                }
+                return total;
         }
 
         public Tarifa buscarTarifaDoPeriodo(Reserva reserva) {
@@ -274,14 +284,22 @@ public class ReservaService {
                         reserva.getQuadra().getId(),
                         diaSemana);
 
-                return tarifas.stream()
+                var correspondentes = tarifas.stream()
+                        .filter(TarifaService::utilizavel)
                         .filter(tarifa -> !reserva.getHora_Inicio().isBefore(
                                 tarifa.getHora_Inicio())
                                 && !reserva.getHora_Fim().isAfter(
                                 tarifa.getHoraFim()))
-                        .findFirst()
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "Nenhuma tarifa cobre todo o período solicitado."));
+                        .limit(2)
+                        .toList();
+                if (correspondentes.isEmpty()) {
+                        throw new IllegalArgumentException("Nenhuma tarifa válida cobre todo o período solicitado.");
+                }
+                if (correspondentes.size() > 1) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Mais de uma tarifa ativa cobre o período solicitado.");
+                }
+                return correspondentes.getFirst();
         }
 
         public BigDecimal calcularValorReserva(Reserva reserva) {

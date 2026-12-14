@@ -8,6 +8,7 @@ import com.locasport.LocaSport.model.Arena;
 import com.locasport.LocaSport.model.ArenaStatus;
 import com.locasport.LocaSport.model.DiaSemana;
 import com.locasport.LocaSport.model.Quadra;
+import com.locasport.LocaSport.model.Tarifa;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.PagamentoRepository;
 import com.locasport.LocaSport.model.LogReserva;
@@ -25,7 +26,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -82,6 +86,47 @@ class ReservaServiceTest {
 
     @InjectMocks
     private ReservaService reservaService;
+
+    @Test
+    void exigeUmaUnicaTarifaValidaQueCubraTodaAReserva() {
+        var quadra = new Quadra();
+        quadra.setId(1L);
+        var reserva = new Reserva();
+        reserva.setQuadra(quadra);
+        reserva.setData(LocalDate.of(2030, 1, 7));
+        reserva.setHora_Inicio(LocalTime.of(9, 0));
+        reserva.setHora_Fim(LocalTime.of(11, 0));
+        var integral = tarifa(8, 12, true);
+        when(tarifaService.listarPorQuadraEDia(1L, DiaSemana.SEGUNDA_FEIRA))
+                .thenReturn(List.of(integral, tarifa(8, 12, false), new Tarifa()),
+                        List.of(tarifa(8, 10, true), tarifa(10, 12, true)),
+                        List.of(integral, tarifa(9, 11, true)));
+        assertEquals(new BigDecimal("160.00"), reservaService.calcularValorReserva(reserva));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> reservaService.calcularValorReserva(reserva))
+                .getMessage().contains("Nenhuma tarifa"));
+        assertEquals(HttpStatus.CONFLICT,
+                assertThrows(ResponseStatusException.class, () -> reservaService.calcularValorReserva(reserva))
+                        .getStatusCode());
+    }
+
+    @Test
+    void rejeitaTotalQueUltrapassaADimensaoMonetariaDaReserva() {
+        var valorPorHora = new BigDecimal("6e35");
+        assertEquals(0, valorPorHora.compareTo(
+                reservaService.calcularValorReserva(valorPorHora, LocalTime.NOON, LocalTime.of(13, 0))));
+        assertThrows(IllegalArgumentException.class, () ->
+                reservaService.calcularValorReserva(valorPorHora, LocalTime.NOON, LocalTime.of(14, 0)));
+    }
+
+    private Tarifa tarifa(int inicio, int fim, boolean ativa) {
+        var tarifa = new Tarifa();
+        tarifa.setDiaSemana(DiaSemana.SEGUNDA_FEIRA);
+        tarifa.setHora_Inicio(LocalTime.of(inicio, 0));
+        tarifa.setHoraFim(LocalTime.of(fim, 0));
+        tarifa.setValor(new BigDecimal("80.00"));
+        tarifa.setFlAtivo(ativa);
+        return tarifa;
+    }
 
     @Test
     void deveCancelarReservaExpiradaERegistrarLog() {

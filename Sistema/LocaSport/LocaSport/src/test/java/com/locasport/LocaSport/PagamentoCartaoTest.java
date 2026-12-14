@@ -188,6 +188,16 @@ class PagamentoCartaoTest {
         verificarQueNaoCriouCobranca();
     }
 
+    @Test
+    void rejeitaTotalForaDaCapacidadeAntesDeGravarPagamento() {
+        prepararTransacoes();
+        reserva.setValor(new BigDecimal("100000000.00"));
+        when(reservas.buscarPorIdComBloqueio(5L)).thenReturn(Optional.of(reserva));
+        var erro = assertThrows(IllegalArgumentException.class, () -> iniciarPagamento("PIX"));
+        assertTrue(erro.getMessage().contains("capacidade de armazenamento"));
+        verificarQueNaoCriouCobranca();
+    }
+
     private void iniciarPagamento(String metodo) {
         if ("PIX".equals(metodo)) {
             Pagamento pix = new Pagamento();

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.time.LocalTime;
 import java.util.Optional;
 
 public interface DisponibilidadeRepository
@@ -29,6 +30,12 @@ public interface DisponibilidadeRepository
             @Param("diaSemana") String diaSemana);
 
     List<Disponibilidade> findByFlAtivoTrueAndDisponivelTrue();
+
+    boolean existsByQuadraIdAndDiaSemanaIgnoreCaseAndHoraInicioAndHoraFimAndFlAtivoTrue(
+            Long quadraId, String dia, LocalTime inicio, LocalTime fim);
+
+    boolean existsByQuadraIdAndDiaSemanaIgnoreCaseAndHoraInicioAndHoraFimAndFlAtivoTrueAndIdNot(
+            Long quadraId, String dia, LocalTime inicio, LocalTime fim, Long id);
 
     @Modifying
     @Transactional

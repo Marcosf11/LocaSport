@@ -25,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -102,6 +103,7 @@ class TarifaSegurancaTest {
         tarifa.setHoraFim(LocalTime.of(11, 0));
         tarifa.setDiaSemana(DiaSemana.SEGUNDA_FEIRA);
         when(tarifas.findById(50L)).thenReturn(Optional.of(tarifa));
+        when(tarifas.buscarQuadraId(50L)).thenReturn(Optional.of(10L));
         when(tarifas.save(any(Tarifa.class))).thenAnswer(chamada -> chamada.getArgument(0));
     }
 
@@ -189,6 +191,81 @@ class TarifaSegurancaTest {
         verifyNoInteractions(logs);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "0", "-1", "0.001", "1e36"})
+    void rejeitaValorInvalidoNoPostENoPut(String valor) throws Exception {
+        String corpo = corpoTarifa("SEGUNDA_FEIRA", "10:00", "11:00", valor, 10);
+        mvc.perform(autenticar(escrita(Escrita.CRIAR, 1, 10).content(corpo), administrador))
+                .andExpect(status().isBadRequest());
+        mvc.perform(autenticar(escrita(Escrita.ALTERAR, 1, 10).content(corpo), administrador))
+                .andExpect(status().isBadRequest());
+        assertSemAlteracao();
+    }
+
+    @Test
+    void rejeitaCamposAusentesEOrdemInvalidaNoPostENoPut() throws Exception {
+        for (String corpo : List.of(
+                corpoTarifa(null, "10:00", "11:00", "80", 10),
+                corpoTarifa("SEGUNDA_FEIRA", null, "11:00", "80", 10),
+                corpoTarifa("SEGUNDA_FEIRA", "10:00", null, "80", 10),
+                corpoTarifa("SEGUNDA_FEIRA", "10:00:00.1", "11:00", "80", 10),
+                corpoTarifa("SEGUNDA_FEIRA", "10:00", "10:00", "80", 10),
+                corpoTarifa("SEGUNDA_FEIRA", "22:00", "02:00", "80", 10))) {
+            mvc.perform(autenticar(escrita(Escrita.CRIAR, 1, 10).content(corpo), administrador))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(autenticar(escrita(Escrita.ALTERAR, 1, 10).content(corpo), administrador))
+                    .andExpect(status().isBadRequest());
+        }
+        assertSemAlteracao();
+    }
+
+    @Test
+    void verificaConflitoNoDestinoDepoisDosLocksEIgnoraOProprioId() throws Exception {
+        var inicio = LocalTime.of(10, 0);
+        var fim = LocalTime.of(11, 0);
+        var dia = DiaSemana.SEGUNDA_FEIRA;
+        when(tarifas.existeSobreposicao(10L, dia, inicio, fim, null)).thenReturn(true);
+        when(tarifas.existeSobreposicao(11L, dia, inicio, fim, 50L)).thenReturn(true);
+        mvc.perform(autenticar(escrita(Escrita.CRIAR, 1, 10)
+                .content(corpoTarifa(dia.name(), "10:00", "11:00", "80", 10)), administrador))
+                .andExpect(status().isConflict());
+        mvc.perform(autenticar(escrita(Escrita.ALTERAR, 1, 11)
+                .content(corpoTarifa(dia.name(), "10:00", "11:00", "80", 11)), administrador))
+                .andExpect(status().isConflict());
+        var ordem = inOrder(tarifas, quadras);
+        ordem.verify(tarifas).buscarQuadraId(50L);
+        ordem.verify(quadras).buscarPorIdComBloqueio(10L);
+        ordem.verify(quadras).buscarPorIdComBloqueio(11L);
+        ordem.verify(tarifas).findById(50L);
+        ordem.verify(tarifas).existeSobreposicao(11L, dia, inicio, fim, 50L);
+        assertSemAlteracao();
+    }
+
+    @Test
+    void consultaNoturnaTerminaEIgnoraFaixasInvalidas() throws Exception {
+        tarifa.setHora_Inicio(LocalTime.of(22, 0));
+        tarifa.setHoraFim(LocalTime.of(23, 59));
+        var incompleta = new Tarifa();
+        incompleta.setDiaSemana(DiaSemana.SEGUNDA_FEIRA);
+        when(tarifas.findByQuadraIdAndDiaSemanaAndFlAtivoTrue(10L, DiaSemana.SEGUNDA_FEIRA))
+                .thenReturn(List.of(tarifa, incompleta));
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(3), () ->
+                mvc.perform(autenticar(get("/tarifas/quadra/10/horarios")
+                                .param("diaSemana", "SEGUNDA_FEIRA").param("duracaoHoras", "1"), cliente))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                        .andExpect(jsonPath("$[0]").value("22:00:00")));
+    }
+
+    private String corpoTarifa(String dia, String inicio, String fim, String valor, long quadraId) {
+        return """
+                {"diaSemana":%s,"Hora_Inicio":%s,"HoraFim":%s,"Valor":%s,"quadra":{"id":%d}}
+                """.formatted(jsonTexto(dia), jsonTexto(inicio), jsonTexto(fim), valor, quadraId);
+    }
+
+    private String jsonTexto(String texto) {
+        return texto == null ? "null" : "\"" + texto + "\"";
+    }
+
     private void assertSemAlteracao() {
         assertSame(propria, tarifa.getQuadra());
         assertEquals(new BigDecimal("80.00"), tarifa.getValor());
@@ -215,6 +292,7 @@ class TarifaSegurancaTest {
         quadra.setId(id);
         quadra.setArena(arena);
         when(quadras.findById(id)).thenReturn(Optional.of(quadra));
+        when(quadras.buscarPorIdComBloqueio(id)).thenReturn(Optional.of(quadra));
         return quadra;
     }
 

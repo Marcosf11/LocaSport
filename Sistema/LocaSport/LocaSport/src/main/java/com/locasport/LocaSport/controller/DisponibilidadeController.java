@@ -1,6 +1,8 @@
 package com.locasport.LocaSport.controller;
 
 import com.locasport.LocaSport.Service.DisponibilidadeService;
+import com.locasport.LocaSport.Service.FaixaQuadraService;
+import com.locasport.LocaSport.Service.FaixaQuadraService.Faixa;
 import com.locasport.LocaSport.model.Disponibilidade;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
@@ -18,13 +20,37 @@ public class DisponibilidadeController {
 
     private final DisponibilidadeService disponibilidadeService;
     private final UsuarioRepository usuarioRepository;
+    private final FaixaQuadraService faixas;
 
     public DisponibilidadeController(
             DisponibilidadeService disponibilidadeService,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            FaixaQuadraService faixas) {
 
         this.disponibilidadeService = disponibilidadeService;
         this.usuarioRepository = usuarioRepository;
+        this.faixas = faixas;
+    }
+
+    @PostMapping("/quadras/{quadraId}/faixas")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void criarFaixas(@PathVariable Long quadraId, @RequestBody List<Faixa> dados,
+            @AuthenticationPrincipal Jwt jwt) {
+        faixas.criar(quadraId, dados, buscarUsuarioAutenticado(jwt));
+    }
+
+    @PutMapping("/quadras/{quadraId}/faixas/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void atualizarFaixa(@PathVariable Long quadraId, @PathVariable Long id,
+            @RequestBody Faixa dados, @AuthenticationPrincipal Jwt jwt) {
+        faixas.atualizar(quadraId, id, dados, buscarUsuarioAutenticado(jwt));
+    }
+
+    @DeleteMapping("/quadras/{quadraId}/faixas/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void excluirFaixa(@PathVariable Long quadraId, @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+        faixas.excluir(quadraId, id, buscarUsuarioAutenticado(jwt));
     }
 
     @PostMapping("/disponibilidades")
