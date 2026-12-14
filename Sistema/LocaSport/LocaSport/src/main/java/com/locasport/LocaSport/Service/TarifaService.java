@@ -183,6 +183,10 @@ public class TarifaService {
                 && CapacidadeMonetaria.cabeEmDecimalDeCentavos(tarifa.getValor(), 38);
     }
 
+    static boolean cobrePeriodo(Tarifa tarifa, LocalTime inicio, LocalTime fim) {
+        return !inicio.isBefore(tarifa.getHora_Inicio()) && !fim.isAfter(tarifa.getHoraFim());
+    }
+
     private Map<String, Object> dadosTarifa(Tarifa tarifa) {
         var quadra = tarifa.getQuadra();
         return RegistroLog.tarifa(tarifa, quadra == null || quadra.getId() == null
@@ -226,15 +230,19 @@ public class TarifaService {
         long duracao = Duration.ofHours(duracaoHoras).toNanos();
         long passo = Duration.ofHours(1).toNanos();
         var horarios = new TreeSet<LocalTime>();
-        for (Tarifa tarifa : listarPorQuadraEDia(quadraId, diaSemana)) {
-            if (!utilizavel(tarifa)) {
-                continue;
-            }
+        var tarifasValidas = listarPorQuadraEDia(quadraId, diaSemana).stream()
+                .filter(TarifaService::utilizavel).toList();
+        for (Tarifa tarifa : tarifasValidas) {
             long ultimoInicio = tarifa.getHoraFim().toNanoOfDay() - duracao;
             for (long inicio = tarifa.getHora_Inicio().toNanoOfDay(); inicio <= ultimoInicio; inicio += passo) {
                 horarios.add(LocalTime.ofNanoOfDay(inicio));
             }
         }
+        horarios.removeIf(inicio -> {
+            var fim = LocalTime.ofNanoOfDay(inicio.toNanoOfDay() + duracao);
+            return tarifasValidas.stream().filter(tarifa -> cobrePeriodo(tarifa, inicio, fim))
+                    .limit(2).count() > 1;
+        });
         return List.copyOf(horarios);
 
     }

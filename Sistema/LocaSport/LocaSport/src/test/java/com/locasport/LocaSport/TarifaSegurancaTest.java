@@ -256,6 +256,26 @@ class TarifaSegurancaTest {
                         .andExpect(jsonPath("$[0]").value("22:00:00")));
     }
 
+    @Test
+    void consultaOmiteHorarioCobertoPorDuasTarifasLegadasMesmoEmGradesDiferentes() throws Exception {
+        tarifa.setHora_Inicio(LocalTime.of(8, 0));
+        tarifa.setHoraFim(LocalTime.of(11, 0));
+        var sobreposta = new Tarifa();
+        sobreposta.setDiaSemana(DiaSemana.SEGUNDA_FEIRA);
+        sobreposta.setHora_Inicio(LocalTime.of(8, 30));
+        sobreposta.setHoraFim(LocalTime.of(10, 15));
+        sobreposta.setValor(new BigDecimal("90.00"));
+        when(tarifas.findByQuadraIdAndDiaSemanaAndFlAtivoTrue(10L, DiaSemana.SEGUNDA_FEIRA))
+                .thenReturn(List.of(tarifa, sobreposta));
+
+        mvc.perform(autenticar(get("/tarifas/quadra/10/horarios")
+                        .param("diaSemana", "SEGUNDA_FEIRA").param("duracaoHoras", "1"), cliente))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0]").value("08:00:00"))
+                .andExpect(jsonPath("$[1]").value("10:00:00"));
+    }
+
     private String corpoTarifa(String dia, String inicio, String fim, String valor, long quadraId) {
         return """
                 {"diaSemana":%s,"Hora_Inicio":%s,"HoraFim":%s,"Valor":%s,"quadra":{"id":%d}}

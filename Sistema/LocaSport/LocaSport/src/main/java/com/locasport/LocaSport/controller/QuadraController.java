@@ -134,13 +134,14 @@ public class QuadraController {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        Quadra quadra = quadraService.buscarPorId(id, usuario);
-
-        String fotoUrl = azureStorageService.enviarImagem(arquivo);
-
-        quadra.setFotoUrl(fotoUrl);
-
-        return quadraService.atualizar(id, quadra, usuario);
+        try {
+            Quadra quadra = quadraService.buscarPorId(id, usuario);
+            String fotoUrl = azureStorageService.enviarImagem(arquivo);
+            quadra.setFotoUrl(fotoUrl);
+            return quadraService.atualizar(id, quadra, usuario);
+        } catch (IllegalArgumentException e) {
+            throw tratarErro(e);
+        }
     }
 
     private Usuario buscarUsuarioAutenticado(Jwt jwt) {

@@ -286,10 +286,8 @@ public class ReservaService {
 
                 var correspondentes = tarifas.stream()
                         .filter(TarifaService::utilizavel)
-                        .filter(tarifa -> !reserva.getHora_Inicio().isBefore(
-                                tarifa.getHora_Inicio())
-                                && !reserva.getHora_Fim().isAfter(
-                                tarifa.getHoraFim()))
+                        .filter(tarifa -> TarifaService.cobrePeriodo(
+                                tarifa, reserva.getHora_Inicio(), reserva.getHora_Fim()))
                         .limit(2)
                         .toList();
                 if (correspondentes.isEmpty()) {
