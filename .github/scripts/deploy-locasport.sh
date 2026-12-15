@@ -22,10 +22,11 @@ set_image() {
 }
 
 probe() {
-    code=$(curl --silent --show-error --connect-timeout 4 --max-time 8 \
+    revision=
+    code=$(curl --silent --show-error --connect-timeout 4 --max-time "${2:-8}" \
         --header 'Cache-Control: no-cache' --dump-header "$work/headers" \
         --output "$work/body" --write-out '%{http_code}' \
-        "$1?deploy_check=$GITHUB_SHA-$RANDOM") || return 1
+        "$1?deploy_check=$GITHUB_SHA-$RANDOM") || return $?
     revision=$(awk 'tolower($1) == "x-locasport-revision:" { value=$2 }
         END { sub(/\r$/, "", value); print value }' "$work/headers")
 }
@@ -35,6 +36,49 @@ legacy_health() { [[ "$code" == 401 || "$code" == 403 || "$code" == 404 ]]; }
 legacy_root() {
     probe "${HEALTH_URL%/actuator/health}/" && [[ "$code" == 200 ]] &&
         jq -e '.projeto == "LocaSport" and .status == "online"' "$work/body" >/dev/null 2>&1
+}
+
+check_previous() {
+    local url=$1 kind=$2 result
+    if probe "$url" 30; then
+        case "$code" in
+            408|429|5[0-9][0-9])
+                echo "Indisponibilidade HTTP $code ($kind)."
+                return 1 ;;
+            200) return 0 ;;
+        esac
+        if [[ "$kind" == actuator ]] && legacy_health; then return 0; fi
+        echo "Resposta invalida: HTTP $code inesperado ($kind)."
+        return 2
+    else
+        result=$?
+    fi
+    case "$result" in
+        28) echo "Timeout ao consultar a versao anterior ($kind, curl 28)." ;;
+        5|6|7|18|52|55|56) echo "Falha transitoria de transporte ($kind, curl $result)." ;;
+        *) echo "Falha de requisicao nao transitoria ($kind, codigo $result)."; return 2 ;;
+    esac
+    return 1
+}
+
+verify_previous() {
+    local result
+    if check_previous "$HEALTH_URL" actuator; then
+        previous_revision=$revision
+        if healthy; then return 0; fi
+        if legacy_health; then
+            check_previous "${HEALTH_URL%/actuator/health}/" legado || return $?
+            if jq -e '.projeto == "LocaSport" and .status == "online"' "$work/body" >/dev/null 2>&1; then
+                previous_mode=legacy
+                return 0
+            fi
+        fi
+        echo "Resposta invalida: o corpo nao confirma a saude da versao anterior."
+        return 2
+    else
+        result=$?
+        return "$result"
+    fi
 }
 
 wait_for_app() {
@@ -64,19 +108,19 @@ fi
 echo "Referencia anterior: $previous_ref"
 
 previous_mode=actuator
-if ! probe "$HEALTH_URL"; then
-    echo "::error::Falha ao verificar a versao anterior."
-    exit 1
-fi
-previous_revision=$revision
-if ! healthy; then
-    if legacy_health && legacy_root; then
-        previous_mode=legacy
+for ((attempt=1; attempt<=5; attempt++)); do
+    if verify_previous; then
+        break
     else
-        echo "::error::A versao anterior nao passou na verificacao inicial."
+        result=$?
+    fi
+    if ((result != 1 || attempt == 5)); then
+        echo "::error::Falha ao verificar a versao anterior ($attempt/5). Deploy interrompido."
         exit 1
     fi
-fi
+    echo "Verificacao da versao anterior $attempt/5 falhou. Nova tentativa em 15 segundos."
+    sleep 15
+done
 
 current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
 if [[ "$current" != "$GITHUB_SHA" ]]; then
