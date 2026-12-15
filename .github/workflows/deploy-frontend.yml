@@ -6,23 +6,33 @@ on:
     paths:
       - 'Sistema/LocaSport/LocaSport/frontend/**'
       - '.github/workflows/deploy-frontend.yml'
+      - '.github/scripts/pipeline-paths.sh'
+      - '!Sistema/LocaSport/LocaSport/frontend/locasport-admin.zip'
+      - '!**/*.md'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Sistema/LocaSport/LocaSport/frontend/**'
+      - '.github/workflows/deploy-frontend.yml'
+      - '.github/scripts/pipeline-paths.sh'
+      - '!Sistema/LocaSport/LocaSport/frontend/locasport-admin.zip'
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: locasport-frontend-production
+  group: locasport-frontend-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: false
 
 env:
-  FRONTEND_PATH: Sistema/LocaSport/LocaSport/frontend
   AZURE_RESOURCE_GROUP: locasport-admin_group
   AZURE_WEBAPP_NAME: locasport-admin
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -48,13 +58,16 @@ jobs:
             package.json package-lock.json server.js proxy-config.js vite.config.js index.html src public
 
       - name: Checar se os arquivos continuam atuais
+        if: github.event_name != 'pull_request'
         id: atual
         run: |
-          git fetch --no-tags origin refs/heads/main
-          if git diff --quiet HEAD FETCH_HEAD -- "$FRONTEND_PATH" .github/workflows/deploy-frontend.yml; then
+          source .github/scripts/pipeline-paths.sh
+          if pipeline_is_current frontend; then
             echo 'publicar=true' >> "$GITHUB_OUTPUT"
-          else
+          elif [[ $? == 1 ]]; then
             echo '::notice::Os arquivos do frontend mudaram em main. Publicacao ignorada.'
+          else
+            exit 1
           fi
 
       - name: Autenticar na Azure
@@ -117,10 +130,14 @@ jobs:
           FRONTEND_URL: ${{ steps.app.outputs.url }}
           SCM_HOST: ${{ steps.app.outputs.scm_host }}
         run: |
-          git fetch --no-tags origin refs/heads/main
-          if ! git diff --quiet HEAD FETCH_HEAD -- "$FRONTEND_PATH" .github/workflows/deploy-frontend.yml; then
+          source .github/scripts/pipeline-paths.sh
+          if pipeline_is_current frontend; then
+            :
+          elif [[ $? == 1 ]]; then
             echo '::notice::Os arquivos do frontend mudaram antes do deploy. Publicacao ignorada.'
             exit 0
+          else
+            exit 1
           fi
           if [[ -z "$SCM_HOST" ]] || ! getent ahosts "$SCM_HOST" >/dev/null; then
             echo '::error::O hostname SCM informado pelo App Service não está disponível no DNS.'

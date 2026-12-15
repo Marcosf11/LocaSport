@@ -4,10 +4,36 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'Sistema/LocaSport/LocaSport/src/**'
+      - 'Sistema/LocaSport/LocaSport/.mvn/**'
+      - 'Sistema/LocaSport/LocaSport/pom.xml'
+      - 'Sistema/LocaSport/LocaSport/Dockerfile'
+      - 'Sistema/LocaSport/LocaSport/.dockerignore'
+      - 'Sistema/LocaSport/LocaSport/Dockerfile.dockerignore'
+      - 'Sistema/LocaSport/LocaSport/mvnw'
+      - 'Sistema/LocaSport/LocaSport/mvnw.cmd'
+      - '.github/workflows/deploy.yml'
+      - '.github/scripts/deploy-locasport.sh'
+      - '.github/scripts/pipeline-paths.sh'
+      - '!**/*.md'
 
   pull_request:
     branches:
       - main
+    paths:
+      - 'Sistema/LocaSport/LocaSport/src/**'
+      - 'Sistema/LocaSport/LocaSport/.mvn/**'
+      - 'Sistema/LocaSport/LocaSport/pom.xml'
+      - 'Sistema/LocaSport/LocaSport/Dockerfile'
+      - 'Sistema/LocaSport/LocaSport/.dockerignore'
+      - 'Sistema/LocaSport/LocaSport/Dockerfile.dockerignore'
+      - 'Sistema/LocaSport/LocaSport/mvnw'
+      - 'Sistema/LocaSport/LocaSport/mvnw.cmd'
+      - '.github/workflows/deploy.yml'
+      - '.github/scripts/deploy-locasport.sh'
+      - '.github/scripts/pipeline-paths.sh'
+      - '!**/*.md'
 
   workflow_dispatch:
 
@@ -62,7 +88,7 @@ jobs:
   deploy:
     name: Deploy na Azure
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 85
 
     needs: ci
 
@@ -79,14 +105,16 @@ jobs:
       - name: Baixar codigo do repositorio
         uses: actions/checkout@v4
 
-      - name: Confirmar que o commit ainda e o HEAD de main
+      - name: Confirmar que os insumos do backend continuam atuais
         id: head
         run: |
-          current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-          if [[ "$current" == "$GITHUB_SHA" ]]; then
+          source .github/scripts/pipeline-paths.sh
+          if pipeline_is_current backend; then
             echo "current=true" >> "$GITHUB_OUTPUT"
+          elif [[ $? == 1 ]]; then
+            echo "::notice::Deploy ignorado porque os insumos do backend mudaram em main."
           else
-            echo "::notice::Deploy ignorado porque main avancou."
+            exit 1
           fi
 
       - name: Configurar Docker Buildx
@@ -102,6 +130,7 @@ jobs:
 
       - name: Construir e publicar imagem Docker
         if: steps.head.outputs.current == 'true'
+        timeout-minutes: 25
         id: image
         uses: docker/build-push-action@v6
         with:
@@ -129,6 +158,7 @@ jobs:
 
       - name: Atualizar, verificar e restaurar a imagem em caso de falha
         if: steps.head.outputs.current == 'true'
+        timeout-minutes: 50
         env:
           IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
         run: bash .github/scripts/deploy-locasport.sh

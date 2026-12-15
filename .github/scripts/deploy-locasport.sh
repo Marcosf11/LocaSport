@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline-paths.sh"
 
 : "${AZURE_RESOURCE_GROUP:?}" "${AZURE_WEBAPP_NAME:?}" "${DOCKER_IMAGE:?}" "${HEALTH_URL:?}"
 : "${GITHUB_SHA:?}" "${IMAGE_DIGEST:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}"
@@ -15,7 +16,7 @@ candidate="DOCKER|$DOCKER_IMAGE@$IMAGE_DIGEST"
 work=$(mktemp -d)
 trap 'rm -f -- "$work/headers" "$work/body"; rmdir -- "$work"' EXIT
 
-azure() { timeout 75s az "$@" --only-show-errors; }
+azure() { timeout "${AZURE_TIMEOUT:-75}s" az "$@" --only-show-errors; }
 image() { azure webapp config show "${app[@]}" --query linuxFxVersion --output tsv; }
 set_image() {
     azure webapp config set "${app[@]}" --linux-fx-version "$1" --output none
@@ -23,7 +24,7 @@ set_image() {
 
 probe() {
     revision=
-    code=$(curl --silent --show-error --connect-timeout 4 --max-time "${2:-8}" \
+    code=$(curl --silent --show-error --connect-timeout 4 --max-time "${2:-30}" \
         --header 'Cache-Control: no-cache' --dump-header "$work/headers" \
         --output "$work/body" --write-out '%{http_code}' \
         "$1?deploy_check=$GITHUB_SHA-$RANDOM") || return $?
@@ -34,7 +35,7 @@ probe() {
 healthy() { [[ "$code" == 200 ]] && jq -e '.status == "UP"' "$work/body" >/dev/null 2>&1; }
 legacy_health() { [[ "$code" == 401 || "$code" == 403 || "$code" == 404 ]]; }
 legacy_root() {
-    probe "${HEALTH_URL%/actuator/health}/" && [[ "$code" == 200 ]] &&
+    probe "${HEALTH_URL%/actuator/health}/" "$1" && [[ "$code" == 200 ]] &&
         jq -e '.projeto == "LocaSport" and .status == "online"' "$work/body" >/dev/null 2>&1
 }
 
@@ -81,19 +82,43 @@ verify_previous() {
     fi
 }
 
-wait_for_app() {
-    local mode=$1 expected_revision=$2 attempt
-    for ((attempt=1; attempt<=20; attempt++)); do
-        if probe "$HEALTH_URL"; then
+validate_deployment() {
+    local mode=$1 expected_revision=$2 expected_image=$3
+    local deadline=$((SECONDS + 900)) remaining limit result matched
+    while ((SECONDS < deadline)); do
+        remaining=$((deadline - SECONDS))
+        limit=$((remaining < 30 ? remaining : 30))
+        matched=false
+        result=0
+        if probe "$HEALTH_URL" "$limit"; then
             if [[ "$mode" == legacy ]]; then
-                if legacy_health && legacy_root; then return 0; fi
+                remaining=$((deadline - SECONDS))
+                limit=$((remaining < 30 ? remaining : 30))
+                if ((limit > 0)) && legacy_health && legacy_root "$limit"; then matched=true; fi
             elif healthy && [[ "$revision" == "$expected_revision" ]]; then
+                matched=true
+            fi
+        else
+            result=$?
+        fi
+        remaining=$((deadline - SECONDS))
+        if [[ "$matched" == true ]] && ((remaining > 0)); then
+            limit=$((remaining < 75 ? remaining : 75))
+            if [[ "$(AZURE_TIMEOUT=$limit image)" == "$expected_image" ]] && ((SECONDS <= deadline)); then
                 return 0
             fi
         fi
-        echo "Verificacao $attempt/20 ($mode), HTTP ${code:-indisponivel}."
-        if ((attempt < 20)); then sleep 10; fi
+        case "$result" in
+            28) echo "Timeout no health check ($mode). Aguardando inicializacao." ;;
+            0) echo "Aguardando health check e revisao ($mode), HTTP ${code:-indisponivel}." ;;
+            *) echo "Health check temporariamente indisponivel ($mode, curl $result)." ;;
+        esac
+        remaining=$((deadline - SECONDS))
+        if ((remaining > 0)); then
+            sleep "$((remaining < 10 ? remaining : 10))"
+        fi
     done
+    echo "::error::Prazo de 15 minutos esgotado na validacao ($mode)."
     return 1
 }
 
@@ -122,10 +147,14 @@ for ((attempt=1; attempt<=5; attempt++)); do
     sleep 15
 done
 
-current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-if [[ "$current" != "$GITHUB_SHA" ]]; then
-    echo "::notice::Deploy ignorado porque main avancou antes da atualizacao."
+if pipeline_is_current backend; then
+    :
+elif [[ $? == 1 ]]; then
+    echo "::notice::Deploy ignorado porque os insumos do backend mudaram em main."
     exit 0
+else
+    echo "::error::Nao foi possivel verificar os insumos do backend em main."
+    exit 1
 fi
 
 if azure webapp config appsettings set "${app[@]}" --settings \
@@ -133,8 +162,7 @@ if azure webapp config appsettings set "${app[@]}" --settings \
     set_image "$candidate" &&
     [[ "$(image)" == "$candidate" ]] &&
     azure webapp restart "${app[@]}" --output none &&
-    wait_for_app actuator "$candidate_revision" &&
-    [[ "$(image)" == "$candidate" ]]; then
+    validate_deployment actuator "$candidate_revision" "$candidate"; then
     echo "Deploy confirmado para $GITHUB_SHA ($IMAGE_DIGEST)."
     exit 0
 fi
@@ -151,8 +179,7 @@ restart_restored_app() {
 if set_image "$previous" &&
     [[ "$(image)" == "$previous" ]] &&
     restart_restored_app &&
-    wait_for_app "$previous_mode" "$previous_revision" &&
-    [[ "$(image)" == "$previous" ]]; then
+    validate_deployment "$previous_mode" "$previous_revision" "$previous"; then
     echo "::notice::Imagem anterior restaurada e validada pelo modo $previous_mode."
 else
     echo "::error::Rollback nao confirmado. Verifique a imagem configurada e os logs do App Service."
