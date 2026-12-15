@@ -76,6 +76,13 @@ jobs:
           id=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --query id -o tsv)
           host=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --query defaultHostName -o tsv)
           [[ "$host" =~ ^[a-z0-9.-]+\.azurewebsites\.net$ ]]
+          enabled_hosts=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" \
+            --query 'enabledHostNames[]' -o tsv)
+          mapfile -t scm_hosts < <(grep -E '^[a-z0-9][a-z0-9-]*\.scm(\.[a-z0-9][a-z0-9-]*)*\.azurewebsites\.net$' <<< "$enabled_hosts")
+          if ((${#scm_hosts[@]} != 1)); then
+            echo '::error::O App Service deve informar um único hostname SCM em enabledHostNames.'
+            exit 1
+          fi
           config=$(az webapp config show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" \
             --query '{runtime:linuxFxVersion,start:appCommandLine}' -o json)
           if ! jq -e '(.runtime // "" | test("^NODE\\|22(-lts)?$"; "i")) and .start == "npm start"' <<< "$config" >/dev/null; then
@@ -101,21 +108,28 @@ jobs:
               sys.exit("A identidade Azure precisa de Microsoft.Web/sites/publish/action no App Service.")
           PY
           echo "url=https://$host" >> "$GITHUB_OUTPUT"
+          echo "scm_host=${scm_hosts[0]}" >> "$GITHUB_OUTPUT"
 
       - name: Publicar ZIP e validar a revisão, o frontend e o proxy
         if: steps.atual.outputs.publicar == 'true'
         timeout-minutes: 30
         env:
           FRONTEND_URL: ${{ steps.app.outputs.url }}
+          SCM_HOST: ${{ steps.app.outputs.scm_host }}
         run: |
           git fetch --no-tags origin refs/heads/main
           if ! git diff --quiet HEAD FETCH_HEAD -- "$FRONTEND_PATH" .github/workflows/deploy-frontend.yml; then
             echo '::notice::Os arquivos do frontend mudaram antes do deploy. Publicacao ignorada.'
             exit 0
           fi
+          if [[ -z "$SCM_HOST" ]] || ! getent ahosts "$SCM_HOST" >/dev/null; then
+            echo '::error::O hostname SCM informado pelo App Service não está disponível no DNS.'
+            exit 1
+          fi
+
           work=$(mktemp -d)
           trap 'rm -f -- "$work/headers" "$work/body" "$work/auth"; rmdir -- "$work"' EXIT
-          scm="${FRONTEND_URL%.azurewebsites.net}.scm.azurewebsites.net"
+          scm="https://$SCM_HOST"
           deployer="locasport-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           token=$(az account get-access-token --resource-type arm --query accessToken -o tsv)
           [[ -n "$token" ]]
