@@ -24,7 +24,27 @@ Quando a publicação for autorizada, o comando de envio para o recurso existent
 ```powershell
 $pacote = Join-Path $env:TEMP ('locasport-web-' + [guid]::NewGuid() + '.zip')
 Compress-Archive -Path package.json,package-lock.json,server.js,proxy-config.js,vite.config.js,index.html,src,public -DestinationPath $pacote
-az webapp deploy --resource-group '<grupo-do-frontend>' --name '<app-service-do-frontend>' --src-path $pacote --type zip
+az webapp deployment source config-zip --resource-group 'locasport-admin_group' --name 'locasport-admin' --src $pacote --timeout 600
 ```
 
 Após publicar, confira login, atualização da página, upload e logout pelo endereço do frontend. Confirme o comportamento do limite de login em múltiplas conexões, pois o endereço remoto que chega ao backend pode ser compartilhado pelo proxy.
+
+## Primeira transição para o workflow do frontend
+
+O workflow `deploy-frontend.yml` publica em `locasport-admin` no grupo
+`locasport-admin_group`. Reutiliza os quatro segredos `AZURE_*` do backend e
+exige que a identidade possa ler o recurso e sua configuração, listar suas
+permissões efetivas e executar `Microsoft.Web/sites/publish/action` nesse App
+Service. Conceda acesso no escopo do recurso se a identidade ainda estiver
+limitada ao backend.
+
+1. Antes da primeira publicação, confirme que o backend já oferece `/auth/csrf`.
+   Guarde o pacote web anterior, o runtime e o comando de inicialização atuais.
+2. Reserve uma janela de manutenção. Configure o runtime Linux Node.js 22 e o
+   **Startup Command** `npm start` imediatamente antes do primeiro disparo
+   manual em `main`. A troca pode reiniciar o site enquanto o pacote antigo ainda
+   estiver instalado. Preserve `BACKEND_URL`, `SCM_DO_BUILD_DURING_DEPLOYMENT=true`
+   e **HTTPS Only**. O workflow verifica runtime e comando antes de publicar.
+3. Aguarde a validação da revisão publicada, do HTML e do proxy. Confira também
+   login e logout em um navegador. Se a transição falhar, restaure o pacote
+   anterior, o runtime e o comando de inicialização registrados no passo 1.

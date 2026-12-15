@@ -1,0 +1,138 @@
+name: CI/CD frontend web LocaSport
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Sistema/LocaSport/LocaSport/frontend/**'
+      - '.github/workflows/deploy-frontend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: locasport-frontend-production
+  cancel-in-progress: false
+
+env:
+  FRONTEND_PATH: Sistema/LocaSport/LocaSport/frontend
+  AZURE_RESOURCE_GROUP: locasport-admin_group
+  AZURE_WEBAPP_NAME: locasport-admin
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Sistema/LocaSport/LocaSport/frontend/package-lock.json
+
+      - name: Validar frontend e preparar pacote
+        working-directory: Sistema/LocaSport/LocaSport/frontend
+        run: |
+          npm ci
+          npm run lint
+          printf '%s\n' "$GITHUB_SHA" > public/locasport-revision.txt
+          npm run build
+          npm test
+          python3 -m zipfile -c "$RUNNER_TEMP/locasport-frontend.zip" \
+            package.json package-lock.json server.js proxy-config.js vite.config.js index.html src public
+
+      - name: Checar se os arquivos continuam atuais
+        id: atual
+        run: |
+          git fetch --no-tags origin refs/heads/main
+          if git diff --quiet HEAD FETCH_HEAD -- "$FRONTEND_PATH" .github/workflows/deploy-frontend.yml; then
+            echo 'publicar=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::Os arquivos do frontend mudaram em main. Publicacao ignorada.'
+          fi
+
+      - name: Autenticar na Azure
+        if: steps.atual.outputs.publicar == 'true'
+        uses: azure/login@v2
+        with:
+          creds: |
+            {
+              "clientId": "${{ secrets.AZURE_CLIENT_ID }}",
+              "clientSecret": "${{ secrets.AZURE_CLIENT_SECRET }}",
+              "subscriptionId": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
+              "tenantId": "${{ secrets.AZURE_TENANT_ID }}"
+            }
+
+      - name: Conferir App Service e permissões
+        if: steps.atual.outputs.publicar == 'true'
+        id: app
+        run: |
+          id=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --query id -o tsv)
+          host=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --query defaultHostName -o tsv)
+          [[ "$host" =~ ^[a-z0-9.-]+\.azurewebsites\.net$ ]]
+          config=$(az webapp config show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" \
+            --query '{runtime:linuxFxVersion,start:appCommandLine}' -o json)
+          if ! jq -e '(.runtime // "" | test("^NODE\\|22(-lts)?$"; "i")) and .start == "npm start"' <<< "$config" >/dev/null; then
+            echo '::error::A primeira transicao requer Node 22 e Startup Command npm start no App Service.'
+            exit 1
+          fi
+          az rest --method get --url "$id/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" \
+            --output json > "$RUNNER_TEMP/locasport-permissions.json"
+          python3 - "$RUNNER_TEMP/locasport-permissions.json" <<'PY'
+          import fnmatch
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              permissions = json.load(source)["value"]
+          action = "microsoft.web/sites/publish/action"
+
+          def matches(patterns):
+              return any(fnmatch.fnmatchcase(action, pattern.lower()) for pattern in patterns)
+
+          if not any(matches(p.get("actions", [])) and not matches(p.get("notActions", []))
+                     for p in permissions):
+              sys.exit("A identidade Azure precisa de Microsoft.Web/sites/publish/action no App Service.")
+          PY
+          echo "url=https://$host" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar ZIP e validar a revisão, o frontend e o proxy
+        if: steps.atual.outputs.publicar == 'true'
+        env:
+          FRONTEND_URL: ${{ steps.app.outputs.url }}
+        run: |
+          git fetch --no-tags origin refs/heads/main
+          if ! git diff --quiet HEAD FETCH_HEAD -- "$FRONTEND_PATH" .github/workflows/deploy-frontend.yml; then
+            echo '::notice::Os arquivos do frontend mudaram antes do deploy. Publicacao ignorada.'
+            exit 0
+          fi
+          az webapp deployment source config-zip -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" \
+            --src "$RUNNER_TEMP/locasport-frontend.zip" --timeout 600 --only-show-errors --output none
+
+          work=$(mktemp -d)
+          trap 'rm -f -- "$work/headers" "$work/body"; rmdir -- "$work"' EXIT
+          request() {
+            curl --silent --show-error --fail --max-time 10 --header 'Cache-Control: no-cache' \
+              --dump-header "$work/headers" --output "$work/body" "$FRONTEND_URL$1?deploy_check=$GITHUB_RUN_ID-$attempt"
+          }
+          for attempt in {1..12}; do
+            if request /locasport-revision.txt && [[ "$(cat "$work/body")" == "$GITHUB_SHA" ]] &&
+               request / && grep -Fq '<div id="root"></div>' "$work/body" &&
+               request /backend/actuator/health && jq -e '.status == "UP"' "$work/body" >/dev/null &&
+               request /backend/auth/csrf && jq -e '.token | type == "string" and length > 0' "$work/body" >/dev/null &&
+               grep -Ei '^set-cookie:[[:space:]]*__Host-locasport-csrf=' "$work/headers" |
+                 grep -i 'HttpOnly' | grep -i 'Secure' | grep -qi 'SameSite=Lax'; then
+              echo 'Frontend e proxy validados.'
+              exit 0
+            fi
+            echo "Verificacao pos-deploy $attempt/12 ainda indisponivel."
+            if ((attempt < 12)); then sleep 10; fi
+          done
+          echo '::error::Falha na verificacao pos-deploy. Confira o App Service e restaure o pacote anterior se necessario.'
+          exit 1
