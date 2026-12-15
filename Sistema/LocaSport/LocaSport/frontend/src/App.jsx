@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react'
 import './App.css'
 import Login from './Login'
 import Dashboard from './Dashboard'
+import { Aviso, Botao, Dialogo } from './GestaoUI'
 import { recuperarSessao, limparAutenticacaoAntiga, encerrarSessao, ehAdministrador } from './auth'
 
 function App() {
-  const [usuario, setUsuario] = useState(null)
-  const [carregando, setCarregando] = useState(true)
+  const [usuario, setUsuario] = useState(undefined)
+  const [confirmarSaida, setConfirmarSaida] = useState(false)
+  const [saindo, setSaindo] = useState(false)
   const [erroSaida, setErroSaida] = useState('')
   const [avisoLogin, setAvisoLogin] = useState('')
 
@@ -16,13 +18,17 @@ function App() {
     const controle = new AbortController()
     recuperarSessao(controle.signal)
       .then(conta => { if (!controle.signal.aborted) setUsuario(conta) })
-      .catch(erro => { if (!controle.signal.aborted) setAvisoLogin(erro.message) })
-      .finally(() => { if (!controle.signal.aborted) setCarregando(false) })
+      .catch(erro => {
+        if (controle.signal.aborted) return
+        setAvisoLogin(erro.message)
+        setUsuario(null)
+      })
     return () => controle.abort()
   }, [])
 
   async function sair(motivo) {
-    if (motivo !== 'senhaAlterada' && !window.confirm('Sair encerra todas as sessões desta conta, incluindo o aplicativo. Continuar?')) return
+    if (saindo) return
+    setSaindo(true)
     setErroSaida('')
     try {
       const revogadas = await encerrarSessao()
@@ -31,13 +37,32 @@ function App() {
       } else {
         setAvisoLogin(revogadas ? 'Todas as sessões foram encerradas.' : 'Sua sessão expirou.')
       }
+      setConfirmarSaida(false)
       setUsuario(null)
-    } catch (erro) {
-      setErroSaida(erro.message)
+    } catch {
+      setErroSaida('Não foi possível confirmar o encerramento das sessões. Tente novamente.')
+    } finally {
+      setSaindo(false)
     }
   }
 
-  if (carregando) return <p role="status">Verificando sessão…</p>
+  function solicitarSaida(motivo) {
+    if (motivo === 'senhaAlterada') return sair(motivo)
+    setErroSaida('')
+    setConfirmarSaida(true)
+  }
+
+  function cancelarSaida() {
+    if (saindo) return
+    setConfirmarSaida(false)
+    setErroSaida('')
+  }
+
+  if (usuario === undefined) {
+    return <main className="sessao-carregando" role="status" aria-label="Carregando sessão">
+      <span className="sessao-carregando-indicador" aria-hidden="true" />
+    </main>
+  }
 
   if (!usuario || !ehAdministrador(usuario)) {
     return <Login aviso={avisoLogin} onLoginSucesso={conta => {
@@ -48,12 +73,22 @@ function App() {
 
   return (
     <>
-    {erroSaida && <p role="alert">{erroSaida}</p>}
-    <Dashboard
-      usuario={usuario}
-      onSair={sair}
-      onUsuarioAtualizado={setUsuario}
-    />
+      {!confirmarSaida && <Aviso erro>{erroSaida}</Aviso>}
+      <Dashboard
+        usuario={usuario}
+        onSair={solicitarSaida}
+        onUsuarioAtualizado={setUsuario}
+      />
+      {confirmarSaida && <Dialogo titulo="Sair da conta?" cancelar={cancelarSaida}>
+        <p>Isso encerra todas as sessões da conta, incluindo as do aplicativo.</p>
+        <Aviso erro>{erroSaida}</Aviso>
+        <div className="gestao-acoes" aria-busy={saindo}>
+          <Botao variante="secundario" autoFocus disabled={saindo} onClick={cancelarSaida}>Cancelar</Botao>
+          <Botao variante="perigo" disabled={saindo} onClick={() => sair()}>
+            {saindo ? 'Saindo…' : 'Sair da conta'}
+          </Botao>
+        </div>
+      </Dialogo>}
     </>
   )
 }

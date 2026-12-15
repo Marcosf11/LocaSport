@@ -24,7 +24,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -104,6 +104,7 @@ jobs:
 
       - name: Publicar ZIP e validar a revisão, o frontend e o proxy
         if: steps.atual.outputs.publicar == 'true'
+        timeout-minutes: 30
         env:
           FRONTEND_URL: ${{ steps.app.outputs.url }}
         run: |
@@ -112,11 +113,59 @@ jobs:
             echo '::notice::Os arquivos do frontend mudaram antes do deploy. Publicacao ignorada.'
             exit 0
           fi
-          az webapp deployment source config-zip -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" \
-            --src "$RUNNER_TEMP/locasport-frontend.zip" --timeout 600 --only-show-errors --output none
-
           work=$(mktemp -d)
-          trap 'rm -f -- "$work/headers" "$work/body"; rmdir -- "$work"' EXIT
+          trap 'rm -f -- "$work/headers" "$work/body" "$work/auth"; rmdir -- "$work"' EXIT
+          scm="${FRONTEND_URL%.azurewebsites.net}.scm.azurewebsites.net"
+          deployer="locasport-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          token=$(az account get-access-token --resource-type arm --query accessToken -o tsv)
+          [[ -n "$token" ]]
+          printf '::add-mask::%s\n' "$token"
+          printf 'Authorization: Bearer %s\n' "$token" > "$work/auth"
+          unset token
+
+          if ! upload=$(curl --silent --show-error --connect-timeout 10 --max-time 180 \
+            --header @"$work/auth" --header 'Content-Type: application/zip' \
+            --data-binary @"$RUNNER_TEMP/locasport-frontend.zip" \
+            --dump-header "$work/headers" --output "$work/body" --write-out '%{http_code}' \
+            "$scm/api/zipdeploy?isAsync=true&deployer=$deployer"); then
+            echo '::error::Envio do ZIP sem confirmação. Confira o histórico do App Service antes de repetir.'
+            exit 1
+          fi
+          if [[ "$upload" != 202 ]]; then
+            echo "::error::Kudu recusou o envio assíncrono (HTTP $upload)."
+            exit 1
+          fi
+          location=$(awk 'tolower($1)=="location:" { sub(/\r$/, "", $2); print $2 }' "$work/headers")
+          if [[ "$location" == /api/deployments/* ]]; then location="$scm$location"; fi
+          if [[ "$location" != "$scm/api/deployments/"* ]]; then
+            echo '::error::Kudu retornou uma URL de acompanhamento inválida.'
+            exit 1
+          fi
+
+          deadline=$((SECONDS + 900))
+          publicado=false
+          while ((SECONDS < deadline)); do
+            if status_http=$(curl --silent --show-error --connect-timeout 5 --max-time 10 \
+              --header @"$work/auth" --output "$work/body" --write-out '%{http_code}' "$location"); then
+              case "$status_http" in
+                200|202)
+                  status=$(jq -r --arg deployer "$deployer" \
+                    'if .deployer == $deployer then (.status // "pendente") else "pendente" end' "$work/body")
+                  case "$status" in
+                    4) publicado=true; break ;;
+                    3) echo '::error::Kudu confirmou falha na publicação. Consulte os logs de implantação.'; exit 1 ;;
+                  esac ;;
+                404|408|429|5[0-9][0-9]) ;;
+                *) echo "::error::Falha ao consultar o Kudu (HTTP $status_http)."; exit 1 ;;
+              esac
+            fi
+            sleep 10
+          done
+          if [[ "$publicado" != true ]]; then
+            echo '::error::Kudu não confirmou a publicação desta execução em 15 minutos.'
+            exit 1
+          fi
+
           request() {
             curl --silent --show-error --fail --max-time 10 --header 'Cache-Control: no-cache' \
               --dump-header "$work/headers" --output "$work/body" "$FRONTEND_URL$1?deploy_check=$GITHUB_RUN_ID-$attempt"

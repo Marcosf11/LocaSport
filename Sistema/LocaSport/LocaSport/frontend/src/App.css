@@ -5,6 +5,30 @@
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
+.sessao-carregando {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  background: #f4f8f7;
+}
+
+.sessao-carregando-indicador {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #d4e5de;
+  border-top-color: #0f766e;
+  border-radius: 50%;
+  animation: sessao-girar 800ms linear infinite;
+}
+
+@keyframes sessao-girar {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sessao-carregando-indicador { animation: none; }
+}
+
 .pagina {
   display: grid;
   grid-template-columns: 1fr 1.2fr;
