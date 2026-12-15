@@ -34,7 +34,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         boolean requisicaoLogin = "POST".equalsIgnoreCase(request.getMethod())
-                && "/auth/login".equals(request.getServletPath());
+                && (SecurityConfig.LOGIN_BEARER.matches(request)
+                || SecurityConfig.LOGIN_WEB.matches(request));
 
         if (!requisicaoLogin) {
             filterChain.doFilter(request, response);

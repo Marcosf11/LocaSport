@@ -17,6 +17,7 @@ public class JwtService {
 
     private static final long EXPIRACAO_SEGUNDOS = 3600;
     private static final String VERSAO_SESSAO = "versaoSessao";
+    private static final String SESSAO_WEB = "sessaoWeb";
 
     private final JwtEncoder jwtEncoder;
 
@@ -25,6 +26,14 @@ public class JwtService {
     }
 
     public String gerarToken(Usuario usuario) {
+        return gerarToken(usuario, false);
+    }
+
+    public String gerarTokenWeb(Usuario usuario) {
+        return gerarToken(usuario, true);
+    }
+
+    private String gerarToken(Usuario usuario, boolean web) {
 
         Instant agora = Instant.now();
 
@@ -36,6 +45,7 @@ public class JwtService {
                 .claim("usuarioId", usuario.getId())
                 .claim("perfil", usuario.getPerfil())
                 .claim(VERSAO_SESSAO, usuario.getVersaoSessao())
+                .claim(SESSAO_WEB, web)
                 .build();
 
         JwsHeader header = JwsHeader
@@ -45,6 +55,10 @@ public class JwtService {
         return jwtEncoder.encode(
                 JwtEncoderParameters.from(header, claims)
         ).getTokenValue();
+    }
+
+    public static boolean sessaoWeb(Jwt jwt) {
+        return Boolean.TRUE.equals(jwt.getClaims().get(SESSAO_WEB));
     }
 
     public static boolean sessaoAtual(Jwt jwt, Usuario usuario) {

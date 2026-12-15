@@ -12,25 +12,39 @@ const TEMPO_LIMITE_MS = 20000;
 const CHAVE_TOKEN = 'locasport_token';
 const CHAVE_USUARIO = 'locasport_usuario';
 
-// Armazenamento seguro no celular e localStorage para testes web.
+// No navegador, a sessão existe somente enquanto a página estiver aberta.
+const sessaoWeb = new Map();
+if (Platform.OS === 'web') {
+  for (const tipo of ['localStorage', 'sessionStorage']) {
+    try {
+      globalThis[tipo].removeItem(CHAVE_TOKEN);
+      globalThis[tipo].removeItem(CHAVE_USUARIO);
+    } catch {
+      // O armazenamento pode estar indisponível.
+    }
+  }
+}
+
 const armazenamento = {
   async salvar(chave, valor) {
     if (Platform.OS === 'web') {
-      return localStorage.setItem(chave, valor);
+      sessaoWeb.set(chave, valor);
+      return;
     }
     return SecureStore.setItemAsync(chave, valor);
   },
 
   async ler(chave) {
     if (Platform.OS === 'web') {
-      return localStorage.getItem(chave);
+      return sessaoWeb.get(chave);
     }
     return SecureStore.getItemAsync(chave);
   },
 
   async remover(chave) {
     if (Platform.OS === 'web') {
-      return localStorage.removeItem(chave);
+      sessaoWeb.delete(chave);
+      return;
     }
     return SecureStore.deleteItemAsync(chave);
   },

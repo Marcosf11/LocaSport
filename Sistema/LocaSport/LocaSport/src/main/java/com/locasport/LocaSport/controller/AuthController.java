@@ -13,14 +13,20 @@ import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
+import jakarta.servlet.http.HttpServletRequest;
+import com.locasport.LocaSport.config.SecurityConfig;
 
 @RestController
 @RequestMapping("/auth")
@@ -62,7 +68,12 @@ public class AuthController {
         @PostMapping("/login")
         @Transactional(noRollbackFor = ResponseStatusException.class)
         public LoginResponse login(@RequestBody LoginRequest request) {
+                Usuario usuario = autenticar(request);
+                return new LoginResponse(jwtService.gerarToken(usuario), "Bearer", jwtService.getExpiracaoSegundos(),
+                        usuario.getId(), usuario.getNome(), usuario.getPerfil());
+        }
 
+        private Usuario autenticar(LoginRequest request) {
                 if (request == null
                                 || request.cpf() == null
                                 || request.cpf().isBlank()
@@ -139,15 +150,57 @@ public class AuthController {
                 usuario.setBloqueadoAte(null);
                 usuarioRepository.save(usuario);
 
-                String token = jwtService.gerarToken(usuario);
+                return usuario;
+        }
 
-                return new LoginResponse(
-                                token,
-                                "Bearer",
-                                jwtService.getExpiracaoSegundos(),
-                                usuario.getId(),
-                                usuario.getNome(),
-                                usuario.getPerfil());
+        public record SessaoWeb(Long id, String nome, String perfil) {}
+
+        @GetMapping("/csrf")
+        public ResponseEntity<java.util.Map<String, String>> csrf(HttpServletRequest request) {
+                CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .body(java.util.Map.of("token", token.getToken()));
+        }
+
+        @PostMapping("/web/login")
+        @Transactional(noRollbackFor = ResponseStatusException.class)
+        public ResponseEntity<SessaoWeb> loginWeb(@RequestBody LoginRequest request) {
+                Usuario usuario = autenticar(request);
+                if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                                "O acesso web é exclusivo para administradores.");
+                }
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .header(HttpHeaders.SET_COOKIE, cookieSessao(
+                                jwtService.gerarTokenWeb(usuario), jwtService.getExpiracaoSegundos()))
+                        .body(new SessaoWeb(usuario.getId(), usuario.getNome(), usuario.getPerfil()));
+        }
+
+        @GetMapping("/me")
+        public ResponseEntity<SessaoWeb> sessao(@AuthenticationPrincipal Jwt jwt) {
+                Usuario usuario = usuarioRepository.findById(Long.valueOf(jwt.getSubject()))
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .body(new SessaoWeb(usuario.getId(), usuario.getNome(), usuario.getPerfil()));
+        }
+
+        @PostMapping("/logout")
+        @Transactional
+        public ResponseEntity<java.util.Map<String, String>> logout(@AuthenticationPrincipal Jwt jwt) {
+                Usuario usuario = usuarioRepository.buscarPorIdComBloqueio(Long.valueOf(jwt.getSubject()))
+                        .filter(conta -> JwtService.sessaoAtual(jwt, conta))
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+                usuario.revogarSessoes();
+                usuarioRepository.save(usuario);
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .header(HttpHeaders.SET_COOKIE, cookieSessao("", 0))
+                        .body(java.util.Map.of("mensagem", "Todas as sessões foram encerradas."));
+        }
+
+        private String cookieSessao(String token, long segundos) {
+                return ResponseCookie.from(SecurityConfig.COOKIE_SESSAO, token)
+                        .httpOnly(true).secure(true).sameSite("Lax").path("/").maxAge(segundos)
+                        .build().toString();
         }
 
         private void eventoBloqueio(Usuario usuario, boolean bloqueado) {

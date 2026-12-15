@@ -1,3 +1,4 @@
+import { requisicaoApi } from './auth'
 import { consultarQuadrasArena } from './quadrasArena'
 import { Aviso, Botao, Campo, Confirmacao, Dialogo, Estados, Paginacao, Status } from './GestaoUI'
 
@@ -6,7 +7,7 @@ import './Quadra.css'
 import Disponibilidade from './Disponibilidade'
 import BloqueioQuadra from './BloqueioQuadra'
 
-const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+const url = '/backend'
 
 const diasSemana = [
     { nome: 'Segunda-feira', valor: 'SEGUNDA_FEIRA' },
@@ -86,13 +87,12 @@ function Quadra({ arenaInicial, acaoInicial }) {
             setCarregando(true)
             setErro('')
 
-            const token = localStorage.getItem('token')
-            const resposta = await fetch(url + '/arenas', { headers: { Authorization: 'Bearer ' + token } })
+            const resposta = await requisicaoApi(url + '/arenas')
             if (!resposta.ok) throw new Error('Não foi possível carregar suas arenas.')
             const vinculadas = await resposta.json()
             setArenas(vinculadas)
             const resultados = await Promise.allSettled(vinculadas.map(async arena => {
-                const itens = await consultarQuadrasArena(url, arena.id, token)
+                const itens = await consultarQuadrasArena(url, arena.id)
                 return itens.map(quadra => ({ ...quadra, arena }))
             }))
             setQuadras(resultados.flatMap(resultado => resultado.status === 'fulfilled' ? resultado.value : []))
@@ -134,15 +134,11 @@ function Quadra({ arenaInicial, acaoInicial }) {
         setExcluindoId(quadra.id)
 
         try {
-            const token = localStorage.getItem('token')
 
-            const resposta = await fetch(
+            const resposta = await requisicaoApi(
                 `${url}/quadras/${quadra.id}/excluir`,
                 {
                     method: 'DELETE',
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
                 }
             )
 
@@ -166,12 +162,8 @@ function Quadra({ arenaInicial, acaoInicial }) {
     }
     const carregarStatus = useCallback(async () => {
         try {
-            const token = localStorage.getItem('token')
 
-            const resposta = await fetch(`${url}/quadra-status`, {
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
+            const resposta = await requisicaoApi(`${url}/quadra-status`, {
             })
 
             if (!resposta.ok) {
@@ -314,12 +306,11 @@ function Quadra({ arenaInicial, acaoInicial }) {
         }
     }
 
-    async function enviarDados(endpoint, token, dados) {
-        const resposta = await fetch(`${url}${endpoint}`, {
+    async function enviarDados(endpoint, dados) {
+        const resposta = await requisicaoApi(`${url}${endpoint}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`
             },
             body: JSON.stringify(dados)
         }).catch(() => {
@@ -342,7 +333,7 @@ function Quadra({ arenaInicial, acaoInicial }) {
     }
 
 
-    async function salvarHorariosEPrecos(quadraId, token) {
+    async function salvarHorariosEPrecos(quadraId) {
         const faixas = diasConfigurados.filter(dia => dia.ativo).map(dia => ({
                 diaSemana: dia.valor,
                 inicio: dia.horaInicio,
@@ -350,7 +341,7 @@ function Quadra({ arenaInicial, acaoInicial }) {
                 valor: dia.preco
         }))
         if (faixas.length > 0) {
-            await enviarDados(`/quadras/${quadraId}/faixas`, token, faixas)
+            await enviarDados(`/quadras/${quadraId}/faixas`, faixas)
         }
     }
 
@@ -366,14 +357,12 @@ function Quadra({ arenaInicial, acaoInicial }) {
 
             validarFormulario()
 
-            const token = localStorage.getItem('token')
 
             if (!progressoCadastro.current) {
-                const resposta = await fetch(`${url}/quadras`, {
+                const resposta = await requisicaoApi(`${url}/quadras`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        Authorization: `Bearer ${token}`
                     },
                     body: JSON.stringify({
                         descricao: descricao.trim(),
@@ -419,13 +408,10 @@ function Quadra({ arenaInicial, acaoInicial }) {
                 const formularioFoto = new FormData()
                 formularioFoto.append('arquivo', foto)
 
-                const respostaFoto = await fetch(
+                const respostaFoto = await requisicaoApi(
                     `${url}/quadras/${cadastro.id}/foto`,
                     {
                         method: 'POST',
-                        headers: {
-                            Authorization: `Bearer ${token}`
-                        },
                         body: formularioFoto
                     }
                 )
@@ -440,8 +426,7 @@ function Quadra({ arenaInicial, acaoInicial }) {
             }
 
             await salvarHorariosEPrecos(
-                cadastro.id,
-                token
+                cadastro.id
             )
 
             progressoCadastro.current = null
@@ -495,12 +480,11 @@ function Quadra({ arenaInicial, acaoInicial }) {
         setSalvandoModalidade(true)
         setResultadoModalidade(null)
         try {
-            const token = localStorage.getItem('token')
             const endpoint = `${url}/quadras/${quadraSelecionada.id}`
             const vaiInterditar = dados.status && statusQuadras.some(status =>
                 Number(status.id) === dados.status.id && status.descricao?.trim().toLowerCase() === 'interditada')
             if (vaiInterditar && !confirmar) {
-                const impacto = await fetch(`${endpoint}/impacto-interdicao`, { headers: { Authorization: `Bearer ${token}` } })
+                const impacto = await requisicaoApi(`${endpoint}/impacto-interdicao`)
                 if (!impacto.ok) throw new Error('Não foi possível consultar as reservas afetadas.')
                 setInterdicao(await impacto.json())
                 setMotivoInterdicao('')
@@ -510,11 +494,10 @@ function Quadra({ arenaInicial, acaoInicial }) {
                 dados.motivoInterdicao = motivoInterdicao.trim()
                 dados.quantidade = interdicao.reservasAfetadas
             }
-            const resposta = await fetch(endpoint, {
+            const resposta = await requisicaoApi(endpoint, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`
                 },
                 body: JSON.stringify(dados)
             })

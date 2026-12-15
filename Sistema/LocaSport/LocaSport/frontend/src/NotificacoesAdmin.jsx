@@ -1,3 +1,4 @@
+import { requisicaoApi } from './auth'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Aviso, Botao, Dialogo, Estados } from './GestaoUI'
 import { consultarReserva } from './dadosReserva'
@@ -76,8 +77,8 @@ export default function NotificacoesAdmin({ url, abrirReserva }) {
     setSalvando(true)
     setErro('')
     try {
-      const resposta = await fetch(url + caminho + (id == null ? '/lidas' : '/' + id + '/lida'), {
-        method: 'PUT', signal: controle.signal, headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }
+      const resposta = await requisicaoApi(url + caminho + (id == null ? '/lidas' : '/' + id + '/lida'), {
+        method: 'PUT', signal: controle.signal
       })
       if (!resposta.ok) throw new Error('Não foi possível marcar as notificações como lidas.')
       if (!controle.signal.aborted) {

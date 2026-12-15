@@ -1,8 +1,9 @@
+import { requisicaoApi } from './auth'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './Relatorios.css'
 import RelatorioReservas from './RelatorioReservas'
 
-const API_URL = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+const API_URL = '/backend'
 
 const DIAS = {
   SEGUNDA_FEIRA: 'Segunda-feira',
@@ -33,14 +34,12 @@ function formatarHora(valor) {
 
 function escaparCSV(valor) {
   let texto = String(valor ?? '')
-  if (/^[=+@\-]/.test(texto)) texto = `'${texto}`
+  if (/^[=+@-]/.test(texto)) texto = `'${texto}`
   return `"${texto.replace(/"/g, '""')}"`
 }
 
-async function requisicao(endpoint, token) {
-  const resposta = await fetch(`${API_URL}${endpoint}`, {
-    headers: { Authorization: `Bearer ${token}` }
-  })
+async function requisicao(endpoint) {
+  const resposta = await requisicaoApi(`${API_URL}${endpoint}`)
 
   if (!resposta.ok) {
     const detalhe = await resposta.text().catch(() => '')
@@ -103,12 +102,6 @@ function Relatorios() {
   const maiorQuantidade = Math.max(...dadosSemana.map(item => item.quantidade), 1)
 
   const carregarRelatorios = useCallback(async () => {
-    const token = localStorage.getItem('token')
-    if (!token) {
-      setErroGeral('Sua sessão não foi encontrada. Saia do sistema e faça login novamente.')
-      setCarregando(false)
-      return
-    }
 
     setCarregando(true)
     setErroGeral('')
@@ -124,7 +117,7 @@ function Relatorios() {
 
     await Promise.all(consultas.map(async ([endpoint, atualizar, mensagem]) => {
       try {
-        const dados = await requisicao(endpoint, token)
+        const dados = await requisicao(endpoint)
         atualizar(endpoint.includes('semana') || endpoint.includes('proximas')
           ? (Array.isArray(dados) ? dados : [])
           : (dados ?? 0))
@@ -136,11 +129,11 @@ function Relatorios() {
 
     // Tarifas cadastradas: os arquivos do projeto já utilizam estes três endpoints.
     try {
-      const arenas = await requisicao('/arenas', token)
+      const arenas = await requisicao('/arenas')
       if (!Array.isArray(arenas)) throw new Error('A API não retornou uma lista de arenas.')
 
       const quadrasPorArena = await Promise.all(arenas.map(async arena => {
-        const quadras = await requisicao(`/quadras/arena/${arena.id}`, token)
+        const quadras = await requisicao(`/quadras/arena/${arena.id}`)
         return (Array.isArray(quadras) ? quadras : []).map(quadra => ({
           ...quadra,
           nomeArena: arena.nome || arena.descricao || `Arena ${arena.id}`
@@ -150,7 +143,7 @@ function Relatorios() {
       const todasQuadras = quadrasPorArena.flat()
       const tarifasPorQuadra = await Promise.all(todasQuadras.map(async quadra => {
         try {
-          const tarifas = await requisicao(`/tarifas/quadra/${quadra.id}`, token)
+          const tarifas = await requisicao(`/tarifas/quadra/${quadra.id}`)
           return (Array.isArray(tarifas) ? tarifas : []).map(tarifa => ({
             ...tarifa,
             nomeQuadra: quadra.descricao || `Quadra ${quadra.id}`,
@@ -173,7 +166,8 @@ function Relatorios() {
   }, [])
 
   useEffect(() => {
-    carregarRelatorios()
+    const timer = setTimeout(carregarRelatorios, 0)
+    return () => clearTimeout(timer)
   }, [carregarRelatorios])
 
   function exportarCSV() {

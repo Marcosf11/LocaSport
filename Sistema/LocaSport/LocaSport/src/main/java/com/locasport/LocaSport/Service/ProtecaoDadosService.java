@@ -113,7 +113,6 @@ public class ProtecaoDadosService {
             return resultado.toString();
 
         } catch (Exception e) {
-            e.printStackTrace();
             throw new IllegalStateException(
                     "Não foi possível gerar o índice do CPF.", e);
         }

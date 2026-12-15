@@ -13,7 +13,7 @@ import VisaoGeral from './VisaoGeral'
 import DetalhesReserva from './DetalhesReserva'
 import NotificacoesAdmin from './NotificacoesAdmin'
 
-const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+const url = '/backend'
 
 function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
   const [paginaAtual, definirPagina] = useState('dashboard')

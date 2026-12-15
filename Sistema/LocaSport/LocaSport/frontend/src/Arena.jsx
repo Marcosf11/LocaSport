@@ -1,3 +1,4 @@
+import { requisicaoApi } from './auth'
 import { consultarQuadrasArena } from './quadrasArena'
 import { Aviso, Botao, Campo, Estados, Paginacao, Status } from './GestaoUI'
 import { consultarCep } from './viaCep'
@@ -25,7 +26,7 @@ const iconeMarcador = L.icon({
     shadowSize: [41, 41]
 })
 
-const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+const url = '/backend'
 
 function Arena({ abrirQuadras, cadastroInicial = false }) {
     const [tela, setTela] = useState(cadastroInicial ? 'cadastro' : 'lista')
@@ -200,12 +201,8 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
     const carregarArenas = useCallback(async () => {
         try {
             setCarregando(true)
-            const token = localStorage.getItem('token')
 
-            const resposta = await fetch(`${url}/arenas`, {
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
+            const resposta = await requisicaoApi(`${url}/arenas`, {
             })
 
             if (!resposta.ok) {
@@ -227,12 +224,8 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
 
     const carregarStatus = useCallback(async () => {
         try {
-            const token = localStorage.getItem('token')
 
-            const resposta = await fetch(`${url}/arena-status`, {
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
+            const resposta = await requisicaoApi(`${url}/arena-status`, {
             })
 
             if (!resposta.ok) {
@@ -379,7 +372,6 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
         envio.current = true
         setSalvando(true)
         try {
-            const token = localStorage.getItem('token')
 
             const arena = {
                 nome,
@@ -395,11 +387,10 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
                 }
             }
 
-            const resposta = await fetch(`${url}/arenas`, {
+            const resposta = await requisicaoApi(`${url}/arenas`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`
                 },
                 body: JSON.stringify(arena)
             })
@@ -459,9 +450,8 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
     useEffect(() => {
         if (tela !== 'lista' || !paginaVisivel.length) return
         const consulta = new AbortController()
-        const token = localStorage.getItem('token')
         Promise.allSettled(paginaVisivel.map(async arena => {
-            const quadras = await consultarQuadrasArena(url, arena.id, token, consulta.signal)
+            const quadras = await consultarQuadrasArena(url, arena.id, consulta.signal)
             return [arena.id, quadras.length]
         })).then(resultados => {
             if (!consulta.signal.aborted) {

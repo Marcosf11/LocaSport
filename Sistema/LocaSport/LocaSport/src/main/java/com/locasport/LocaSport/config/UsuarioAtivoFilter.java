@@ -15,6 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.WebUtils;
 
 import java.io.IOException;
 
@@ -55,7 +56,9 @@ public class UsuarioAtivoFilter extends OncePerRequestFilter {
                     .findById(usuarioId)
                     .orElse(null);
 
+            boolean porCookie = WebUtils.getCookie(request, SecurityConfig.COOKIE_SESSAO) != null;
             if (usuario == null
+                    || porCookie != JwtService.sessaoWeb(jwtAuth.getToken())
                     || !JwtService.sessaoAtual(jwtAuth.getToken(), usuario)
                     || usuario.getStatus() == null
                     || !"Ativo".equalsIgnoreCase(

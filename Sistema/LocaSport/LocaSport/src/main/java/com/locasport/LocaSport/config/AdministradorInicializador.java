@@ -44,8 +44,8 @@ public class AdministradorInicializador implements CommandLineRunner {
             usuarioService.criarAdministradorInicial(administrador);
             System.out.println("Processo de administrador concluido.");
         } catch (Exception e) {
-            System.err.println("ERRO ao criar administrador:");
-            e.printStackTrace();
+            org.slf4j.LoggerFactory.getLogger(AdministradorInicializador.class)
+                    .error("Falha na inicialização do administrador ({})", e.getClass().getSimpleName());
         }
     }
 }

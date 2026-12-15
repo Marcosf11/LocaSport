@@ -2,7 +2,6 @@ import { useState } from 'react'
 import './Login.css'
 import {
   login,
-  salvarSessao,
   formatarCpf,
   cpfValido,
   ehAdministrador
@@ -39,7 +38,6 @@ function Login({ onLoginSucesso, aviso }) {
         return
       }
 
-      salvarSessao(sessao)
       onLoginSucesso?.(sessao.usuario)
     } catch (falha) {
       setErro(falha.message)

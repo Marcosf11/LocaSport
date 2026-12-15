@@ -143,8 +143,7 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
     if (!locais.dados) return null
     const escopo = arenas.filter(arena => !arenaId || String(arena.id) === arenaId)
     if (arenaId && !escopo.length) throw new Error('A arena selecionada não está disponível.')
-    const token = localStorage.getItem('token')
-    const listas = await Promise.all(escopo.map(arena => consultarQuadrasArena(url, arena.id, token, signal)))
+    const listas = await Promise.all(escopo.map(arena => consultarQuadrasArena(url, arena.id, signal)))
     if (listas.some(lista => !Array.isArray(lista))) throw new Error('A API retornou uma lista de quadras inválida.')
     const quadras = listas.flat()
     const porStatus = { Ativas: 0, Inativas: 0, Interditadas: 0 }

@@ -22,7 +22,12 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.web.util.WebUtils;
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 
@@ -34,6 +39,12 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 @Configuration
 public class SecurityConfig {
+
+    public static final String COOKIE_SESSAO = "__Host-locasport-session";
+
+    static final PathPatternRequestMatcher LOGIN_WEB = PathPatternRequestMatcher.withDefaults().matcher("/auth/web/login");
+    static final PathPatternRequestMatcher LOGIN_BEARER = PathPatternRequestMatcher.withDefaults().matcher("/auth/login");
+    private static final PathPatternRequestMatcher TOKEN_CSRF = PathPatternRequestMatcher.withDefaults().matcher("/auth/csrf");
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -159,12 +170,24 @@ public class SecurityConfig {
                             new StaticHeadersWriter("X-LocaSport-Revision", imageRevision))));
         }
 
+        var csrfTokens = new CookieCsrfTokenRepository();
+        csrfTokens.setCookieName("__Host-locasport-csrf");
+        csrfTokens.setHeaderName("X-CSRF-TOKEN");
+        csrfTokens.setCookieCustomizer(cookie -> cookie.secure(true).httpOnly(true).path("/").sameSite("Lax"));
+        // O Resource Server ignora CSRF quando o resolvedor encontra um token.
+        // A decisão aqui depende do cookie e da rota, antes de resolver a credencial.
+        var csrfSessao = new CsrfFilter(csrfTokens);
+        csrfSessao.setRequireCsrfProtectionMatcher(request -> CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)
+                && (LOGIN_WEB.matches(request) || WebUtils.getCookie(request, COOKIE_SESSAO) != null));
+        var bearer = new DefaultBearerTokenResolver();
+
         http
                 .securityMatcher(request -> !rotaWebhookMercadoPago(request))
 
                 .cors(Customizer.withDefaults())
 
                 .csrf(csrf -> csrf.disable())
+                .addFilterAt(csrfSessao, CsrfFilter.class)
 
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -173,10 +196,13 @@ public class SecurityConfig {
 
                         .requestMatchers(HttpMethod.OPTIONS, "/**")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/auth/csrf")
+                        .permitAll()
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/auth/login",
+                                "/auth/web/login",
                                 "/usuarios",
                                 "/api/usuarios",
                                 "/api/usuarios/admin-setup")
@@ -201,7 +227,14 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
 
                 .oauth2ResourceServer(oauth2 ->
-                        oauth2.jwt(Customizer.withDefaults()))
+                        oauth2.bearerTokenResolver(request -> {
+                            if (TOKEN_CSRF.matches(request) || LOGIN_WEB.matches(request)
+                                    || LOGIN_BEARER.matches(request)) {
+                                return null;
+                            }
+                            var cookie = WebUtils.getCookie(request, COOKIE_SESSAO);
+                            return cookie == null ? bearer.resolve(request) : cookie.getValue();
+                        }).jwt(Customizer.withDefaults()))
 
                 .addFilterBefore(
                         loginRateLimitFilter,

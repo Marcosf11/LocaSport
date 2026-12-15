@@ -1,12 +1,41 @@
 
 // Funções de autenticação compartilhadas pelo front web.
 
-export const API_URL =
-  import.meta.env.VITE_API_URL ||
-  'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+export const API_URL = '/backend'
+let usuarioAtual = null
+let csrfPendente
 
-const CHAVE_TOKEN = 'token'
-const CHAVE_USUARIO = 'usuario'
+export function limparAutenticacaoAntiga() {
+  for (const tipo of ['localStorage', 'sessionStorage']) {
+    try {
+      for (const chave of ['token', 'usuario', 'locasport_token', 'locasport_usuario']) {
+        window[tipo].removeItem(chave)
+      }
+    } catch {
+      // O navegador pode bloquear o acesso ao armazenamento.
+    }
+  }
+}
+
+export async function requisicaoApi(caminho, opcoes = {}) {
+  if (!caminho.startsWith('/') || caminho.startsWith('//') || caminho.includes('\\')) {
+    throw new Error('Rota da API inválida.')
+  }
+  const rota = new URL(caminho.startsWith(API_URL + '/') ? caminho : API_URL + caminho, window.location.origin)
+  if (!rota.pathname.startsWith(API_URL + '/')) throw new Error('Rota da API inválida.')
+  const headers = new Headers(opcoes.headers)
+  const metodo = (opcoes.method || 'GET').toUpperCase()
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(metodo)) {
+    csrfPendente ??= fetch(API_URL + '/auth/csrf', { credentials: 'same-origin', cache: 'no-store' })
+      .then(resposta => {
+        if (!resposta.ok) throw new Error('Não foi possível iniciar a proteção da sessão.')
+        return resposta.json()
+      })
+      .finally(() => { csrfPendente = undefined })
+    headers.set('X-CSRF-TOKEN', (await csrfPendente).token)
+  }
+  return fetch(rota, { ...opcoes, headers, credentials: 'same-origin' })
+}
 
 export function apenasDigitos(valor) {
   return valor.replace(/\D/g, '')
@@ -56,7 +85,7 @@ export async function login(cpf, senha) {
   let resposta
 
   try {
-    resposta = await fetch(`${API_URL}/auth/login`, {
+    resposta = await requisicaoApi('/auth/web/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cpf: apenasDigitos(cpf), senha })
@@ -78,54 +107,25 @@ export async function login(cpf, senha) {
     throw new Error(mensagemPorStatus(resposta.status, mensagemApi))
   }
 
-  const token = dados.accessToken || dados.token
-  if (!token) {
-    throw new Error('Resposta de login inválida do servidor.')
-  }
-
-  return {
-    token,
-    usuario: {
-      id: dados.usuarioId,
-      nome: dados.nome,
-      perfil: dados.perfil,
-      expiraEm: Date.now() + Number(dados.expiresIn || 0) * 1000
-    }
-  }
+  usuarioAtual = dados
+  return { usuario: dados }
 }
 
-export function salvarSessao({ token, usuario }) {
-  localStorage.setItem(CHAVE_TOKEN, token)
-  localStorage.setItem(CHAVE_USUARIO, JSON.stringify(usuario))
+export async function recuperarSessao(signal) {
+  const resposta = await requisicaoApi('/auth/me', { signal, cache: 'no-store' })
+  if (resposta.status === 401) return null
+  if (!resposta.ok) throw new Error('Não foi possível verificar sua sessão.')
+  usuarioAtual = await resposta.json()
+  return usuarioAtual
 }
 
-export function obterUsuario() {
-  try {
-    return JSON.parse(localStorage.getItem(CHAVE_USUARIO)) || null
-  } catch {
-    return null
+export async function encerrarSessao() {
+  const resposta = await requisicaoApi('/auth/logout', { method: 'POST' })
+  if (!resposta.ok && resposta.status !== 401) {
+    throw new Error('Não foi possível encerrar todas as sessões. Tente novamente.')
   }
-}
-
-export function sessaoValida() {
-  const token = localStorage.getItem(CHAVE_TOKEN)
-  const usuario = obterUsuario()
-
-  if (!token || !usuario) {
-    return false
-  }
-
-  if (usuario.expiraEm && Date.now() >= usuario.expiraEm) {
-    encerrarSessao()
-    return false
-  }
-
-  return true
-}
-
-export function encerrarSessao() {
-  localStorage.removeItem(CHAVE_TOKEN)
-  localStorage.removeItem(CHAVE_USUARIO)
+  usuarioAtual = null
+  return resposta.ok
 }
 
 export function ehAdministrador(usuario) {
@@ -149,15 +149,13 @@ export function emailValido(email) {
 }
 
 async function requisicaoConta(caminho, opcoes = {}) {
-  const token = localStorage.getItem(CHAVE_TOKEN)
   let resposta
 
   try {
-    resposta = await fetch(`${API_URL}${caminho}`, {
+    resposta = await requisicaoApi(caminho, {
       ...opcoes,
       headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
+        'Content-Type': 'application/json'
       }
     })
   } catch (falha) {
@@ -210,7 +208,6 @@ export function alterarMinhaSenha(dados) {
 
 // Atualiza o nome guardado na sessão, sem precisar logar de novo.
 export function atualizarUsuarioSalvo(alteracoes) {
-  const usuario = { ...obterUsuario(), ...alteracoes }
-  localStorage.setItem(CHAVE_USUARIO, JSON.stringify(usuario))
-  return usuario
+  usuarioAtual = { ...usuarioAtual, ...alteracoes }
+  return usuarioAtual
 }

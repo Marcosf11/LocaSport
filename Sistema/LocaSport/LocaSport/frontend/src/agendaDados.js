@@ -48,9 +48,8 @@ async function consultarEmLotes(itens, executar, signal) {
 export async function consultarEscopoAgenda(url, signal) {
   const arenas = await consultarReserva(url, '/arenas', signal)
   if (!Array.isArray(arenas)) throw new Error('A API retornou uma lista de arenas inválida.')
-  const token = localStorage.getItem('token')
   const grupos = await consultarEmLotes(arenas, async arena => {
-    const quadras = await consultarQuadrasArena(url, arena.id, token, signal)
+    const quadras = await consultarQuadrasArena(url, arena.id, signal)
     if (!Array.isArray(quadras)) throw new Error('Não foi possível identificar as quadras da arena.')
     return quadras.map(quadra => ({
       id: String(quadra.id),

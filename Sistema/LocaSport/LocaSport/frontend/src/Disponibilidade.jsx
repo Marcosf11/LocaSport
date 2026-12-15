@@ -1,9 +1,10 @@
+import { requisicaoApi } from './auth'
 import { Aviso, Confirmacao, Estados } from './GestaoUI'
 
 import { useCallback, useEffect, useState } from 'react'
 import './Disponibilidade.css'
 
-const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+const url = '/backend'
 
 const diasSemana = [
     { valor: 'SEGUNDA_FEIRA', nome: 'Segunda-feira' },
@@ -15,12 +16,6 @@ const diasSemana = [
     { valor: 'DOMINGO', nome: 'Domingo' }
 ]
 
-function cabecalho(token, json = false) {
-    return {
-        ...(json ? { 'Content-Type': 'application/json' } : {}),
-        Authorization: `Bearer ${token}`
-    }
-}
 
 function Disponibilidade({ quadra, voltar, embutido }) {
     const [disponibilidades, setDisponibilidades] = useState([])
@@ -44,15 +39,10 @@ function Disponibilidade({ quadra, voltar, embutido }) {
             setCarregando(true)
             setErro('')
 
-            const token = localStorage.getItem('token')
 
             const [respostaDisponibilidades, respostaTarifas] = await Promise.all([
-                fetch(`${url}/disponiveis`, {
-                    headers: cabecalho(token)
-                }),
-                fetch(`${url}/tarifas/quadra/${quadra.id}`, {
-                    headers: cabecalho(token)
-                })
+                requisicaoApi(`${url}/disponiveis`),
+                requisicaoApi(`${url}/tarifas/quadra/${quadra.id}`)
             ])
 
             if (!respostaDisponibilidades.ok) {
@@ -126,10 +116,10 @@ function Disponibilidade({ quadra, voltar, embutido }) {
         })
     }
 
-    async function enviarRequisicao(endpoint, metodo, token, dados = null) {
-        const resposta = await fetch(`${url}${endpoint}`, {
+    async function enviarRequisicao(endpoint, metodo, dados = null) {
+        const resposta = await requisicaoApi(`${url}${endpoint}`, {
             method: metodo,
-            headers: cabecalho(token, dados !== null),
+            headers: dados === null ? undefined : { 'Content-Type': 'application/json' },
             ...(dados !== null ? { body: JSON.stringify(dados) } : {})
         })
 
@@ -158,7 +148,6 @@ function Disponibilidade({ quadra, voltar, embutido }) {
             setSalvando(true)
             setErro('')
 
-            const token = localStorage.getItem('token')
             const faixa = {
                 diaSemana,
                 inicio: horaInicio,
@@ -171,7 +160,6 @@ function Disponibilidade({ quadra, voltar, embutido }) {
             await enviarRequisicao(
                 `/quadras/${quadra.id}/faixas${editando ? `/${editandoId}` : ''}`,
                 editando ? 'PUT' : 'POST',
-                token,
                 editando ? faixa : [faixa]
             )
 
@@ -201,12 +189,10 @@ function Disponibilidade({ quadra, voltar, embutido }) {
         try {
             setErro('')
 
-            const token = localStorage.getItem('token')
 
             await enviarRequisicao(
                 `/quadras/${quadra.id}/faixas/${id}`,
-                'DELETE',
-                token
+                'DELETE'
             )
 
 

@@ -1,9 +1,10 @@
+import { requisicaoApi } from './auth'
 import { Aviso, Confirmacao, Estados } from './GestaoUI'
 
 import { useCallback, useEffect, useState } from 'react'
 import './Disponibilidade.css'
 
-const url = 'https://locasport-api-b8c2gagrd8hqhmc9.southafricanorth-01.azurewebsites.net'
+const url = '/backend'
 
 function BloqueioQuadra({ quadra, voltar, embutido }) {
 
@@ -24,14 +25,10 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
             setCarregando(true)
             setErro('')
 
-            const token = localStorage.getItem('token')
 
-            const resposta = await fetch(
+            const resposta = await requisicaoApi(
                 `${url}/bloqueios/quadra/${quadra.id}`,
                 {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
                 }
             )
 
@@ -62,13 +59,11 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
             setSalvando(true)
             setErro('')
 
-            const token = localStorage.getItem('token')
 
-            const resposta = await fetch(`${url}/bloqueios`, {
+            const resposta = await requisicaoApi(`${url}/bloqueios`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`
                 },
                 body: JSON.stringify({
                     data,
@@ -112,13 +107,9 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
         try {
             setErro('')
 
-            const token = localStorage.getItem('token')
 
-            const resposta = await fetch(`${url}/bloqueios/${id}`, {
+            const resposta = await requisicaoApi(`${url}/bloqueios/${id}`, {
                 method: 'DELETE',
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
             })
 
             if (!resposta.ok) {

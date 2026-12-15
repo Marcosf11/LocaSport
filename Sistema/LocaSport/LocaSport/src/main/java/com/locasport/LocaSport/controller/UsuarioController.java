@@ -151,11 +151,11 @@ public class UsuarioController {
         } catch (UsuarioService.EmailEmUsoException | DataIntegrityViolationException e) {
             throw e;
         } catch (Exception e) {
-            System.err.println("Erro ao configurar administrador inicial:");
-            e.printStackTrace();
+            org.slf4j.LoggerFactory.getLogger(UsuarioController.class)
+                    .error("Falha na configuração do administrador inicial ({})", e.getClass().getSimpleName());
 
             return ResponseEntity.badRequest()
-                    .body("Falha ao criar administrador: " + e.getMessage());
+                    .body("Falha ao criar administrador.");
         }
     }
 
