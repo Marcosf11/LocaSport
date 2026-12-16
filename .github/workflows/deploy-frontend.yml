@@ -34,7 +34,7 @@ jobs:
   publish:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -126,7 +126,7 @@ jobs:
 
       - name: Publicar ZIP e validar a revisão, o frontend e o proxy
         if: steps.atual.outputs.publicar == 'true'
-        timeout-minutes: 30
+        timeout-minutes: 40
         env:
           FRONTEND_URL: ${{ steps.app.outputs.url }}
           SCM_HOST: ${{ steps.app.outputs.scm_host }}
@@ -221,21 +221,46 @@ jobs:
           fi
 
           request() {
-            curl --silent --show-error --fail --max-time 10 --header 'Cache-Control: no-cache' \
-              --dump-header "$work/headers" --output "$work/body" "$FRONTEND_URL$1?deploy_check=$GITHUB_RUN_ID-$attempt"
+            local remaining=$((post_deadline - SECONDS))
+            endpoint=$1
+            metrics='HTTP 000, 0s'
+            reason='prazo esgotado'
+            if ((remaining <= 0)); then return 1; fi
+            if ((remaining > 30)); then remaining=30; fi
+            local rc=0
+            metrics=$(curl --silent --max-time "$remaining" --header 'Cache-Control: no-cache' \
+              --write-out 'HTTP %{http_code}, %{time_total}s' \
+              --dump-header "$work/headers" --output "$work/body" \
+              "$FRONTEND_URL$endpoint?deploy_check=$GITHUB_RUN_ID-$attempt") || rc=$?
+            if ((rc == 28)); then
+              reason='timeout'
+            elif ((rc != 0)); then
+              reason="erro de transporte (curl $rc)"
+            elif [[ "$metrics" != HTTP\ 2[0-9][0-9],* ]]; then
+              reason='resposta HTTP inesperada'
+            else
+              reason='conteúdo ou cabeçalhos inválidos'
+              return 0
+            fi
+            return 1
           }
-          for attempt in {1..12}; do
+          post_deadline=$((SECONDS + 900))
+          attempt=0
+          while ((SECONDS < post_deadline)); do
+            ((++attempt))
             if request /locasport-revision.txt && [[ "$(cat "$work/body")" == "$GITHUB_SHA" ]] &&
                request / && grep -Fq '<div id="root"></div>' "$work/body" &&
-               request /backend/actuator/health && jq -e '.status == "UP"' "$work/body" >/dev/null &&
-               request /backend/auth/csrf && jq -e '.token | type == "string" and length > 0' "$work/body" >/dev/null &&
+               request /backend/actuator/health && jq -e '.status == "UP"' "$work/body" >/dev/null 2>&1 &&
+               request /backend/auth/csrf && jq -e '.token | type == "string" and length > 0' "$work/body" >/dev/null 2>&1 &&
                grep -Ei '^set-cookie:[[:space:]]*__Host-locasport-csrf=' "$work/headers" |
                  grep -i 'HttpOnly' | grep -i 'Secure' | grep -qi 'SameSite=Lax'; then
               echo 'Frontend e proxy validados.'
               exit 0
             fi
-            echo "Verificacao pos-deploy $attempt/12 ainda indisponivel."
-            if ((attempt < 12)); then sleep 10; fi
+            echo "Verificação pós-deploy $attempt — $endpoint ($metrics) — $reason."
+            remaining=$((post_deadline - SECONDS))
+            if ((remaining <= 0)); then break; fi
+            sleep "$((remaining < 15 ? remaining : 15))"
           done
-          echo '::error::Falha na verificacao pos-deploy. Confira o App Service e restaure o pacote anterior se necessario.'
+          echo '::error::Frontend e proxy não validados em 15 minutos. Confira o App Service antes de repetir.'
           exit 1
