@@ -91,7 +91,8 @@ jobs:
           [[ "$host" =~ ^[a-z0-9.-]+\.azurewebsites\.net$ ]]
           enabled_hosts=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" \
             --query 'enabledHostNames[]' -o tsv)
-          mapfile -t scm_hosts < <(grep -E '^[a-z0-9][a-z0-9-]*\.scm(\.[a-z0-9][a-z0-9-]*)*\.azurewebsites\.net$' <<< "$enabled_hosts")
+          mapfile -t scm_hosts < <(sed -E 's/^[[:space:]]+|[[:space:]]+$//g' <<< "$enabled_hosts" |
+            tr '[:upper:]' '[:lower:]' | grep -E '^[a-z0-9][a-z0-9-]*\.scm(\.[a-z0-9][a-z0-9-]*)*\.azurewebsites\.net$')
           if ((${#scm_hosts[@]} != 1)); then
             echo '::error::O App Service deve informar um único hostname SCM em enabledHostNames.'
             exit 1
@@ -166,17 +167,39 @@ jobs:
             echo "::error::Kudu recusou o envio assíncrono (HTTP $upload)."
             exit 1
           fi
-          location=$(awk 'tolower($1)=="location:" { sub(/\r$/, "", $2); print $2 }' "$work/headers")
-          if [[ "$location" == /api/deployments/* ]]; then location="$scm$location"; fi
-          if [[ "$location" != "$scm/api/deployments/"* ]]; then
-            echo '::error::Kudu retornou uma URL de acompanhamento inválida.'
-            exit 1
-          fi
+          location=$(node - "$work/headers" <<'JS'
+          const fail = reason => {
+            console.error('::error::Kudu (HTTP 202), Location inválido. ' + reason);
+            process.exit(1);
+          };
+          const headers = require('node:fs').readFileSync(process.argv[2], 'latin1');
+          // curl também grava respostas intermediárias, como HTTP 100 Continue.
+          const block = headers.split(/\r?\n(?=HTTP\/\S+ \d{3}\b)/i).at(-1).split(/\r?\n\r?\n/)[0];
+          const fields = block.split(/\r?\n/).filter(line => /^location[ \t]*:/i.test(line));
+          if (fields.length !== 1) fail('Quantidade de cabeçalhos encontrada = ' + fields.length);
+          const value = fields[0].replace(/^[^:]+:[ \t]*|[ \t]+$/g, '');
+          if (!value || /[\x00-\x1f\x7f\\#]/.test(value)) fail('Valor vazio ou caracteres inválidos.');
+
+          const origin = 'https://' + process.env.SCM_HOST;
+          let url;
+          try {
+            const base = /^\/?api\//.test(value) ? origin : origin + '/api/zipdeploy';
+            url = new URL(value, base);
+          } catch {
+            fail('Formato de URL inválido.');
+          }
+          if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password)
+            fail('Esperado HTTPS sem credenciais no SCM ' + process.env.SCM_HOST);
+          if (!/^\/api\/deployments\/[^/]+\/?$/.test(url.pathname))
+            fail('Caminho esperado /api/deployments/<id>.');
+          console.log(url.href);
+          JS
+          )
 
           deadline=$((SECONDS + 900))
           publicado=false
           while ((SECONDS < deadline)); do
-            if status_http=$(curl --silent --show-error --connect-timeout 5 --max-time 10 \
+            if status_http=$(curl -q --globoff --silent --connect-timeout 5 --max-time 10 \
               --header @"$work/auth" --output "$work/body" --write-out '%{http_code}' "$location"); then
               case "$status_http" in
                 200|202)
