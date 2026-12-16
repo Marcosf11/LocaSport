@@ -194,6 +194,9 @@ public class QuadraController {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
+        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         try {
             return quadraService.obterSituacaoQuadras(usuario.getId());
         } catch (IllegalArgumentException e) {

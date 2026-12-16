@@ -37,6 +37,10 @@ public class ArenaService {
     @Transactional
     public Arena salvar(Arena arena, Usuario usuario) {
 
+        if (usuario == null || usuario.getId() == null || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new IllegalArgumentException("Administrador obrigatório.");
+        }
+        arena.setId(null);
         validarCoordenadas(arena);
 
         if (arena.getStatus() == null

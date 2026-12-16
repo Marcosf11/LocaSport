@@ -4,6 +4,7 @@ package com.locasport.LocaSport.config;
 import com.locasport.LocaSport.model.QuadraStatus;
 import com.locasport.LocaSport.repository.QuadraStatusRepository;
 
+import com.locasport.LocaSport.Service.InicializacaoService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,9 +14,9 @@ public class QuadraStatusInitializer {
 
     @Bean
     CommandLineRunner inicializarStatusQuadras(
-            QuadraStatusRepository repository) {
+            QuadraStatusRepository repository, InicializacaoService inicializacao) {
 
-        return args -> {
+        return args -> inicializacao.executar(() -> {
             criarSeNaoExistir(
                     repository, QuadraStatus.Tipo.ATIVA.getDescricao());
 
@@ -27,7 +28,8 @@ public class QuadraStatusInitializer {
 
             criarSeNaoExistir(
                     repository, QuadraStatus.Tipo.EXCLUIDA.getDescricao());
-        };
+            return null;
+        });
     }
 
     private void criarSeNaoExistir(

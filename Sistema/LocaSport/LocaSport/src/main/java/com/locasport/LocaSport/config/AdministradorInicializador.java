@@ -1,17 +1,26 @@
 
 package com.locasport.LocaSport.config;
 
+import com.locasport.LocaSport.Service.InicializacaoService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 import org.springframework.boot.CommandLineRunner;
 import com.locasport.LocaSport.Service.UsuarioService;
 import com.locasport.LocaSport.model.Usuario;
 
 @Component
+@Order(Ordered.LOWEST_PRECEDENCE)
+@ConditionalOnProperty(name = "locasport.bootstrap.admin", havingValue = "true")
 public class AdministradorInicializador implements CommandLineRunner {
 
     private final UsuarioService usuarioService;
 
-    public AdministradorInicializador(UsuarioService usuarioService) {
+    private final InicializacaoService inicializacao;
+
+    public AdministradorInicializador(UsuarioService usuarioService, InicializacaoService inicializacao) {
+        this.inicializacao = inicializacao;
         this.usuarioService = usuarioService;
     }
 
@@ -34,18 +43,14 @@ public class AdministradorInicializador implements CommandLineRunner {
             return;
         }
 
-        Usuario administrador = new Usuario();
-        administrador.setNome(nome);
-        administrador.setEmail(email);
-        administrador.setCpf(cpf);
-        administrador.setSenha(senha);
-
-        try {
+        inicializacao.executar(() -> {
+            Usuario administrador = new Usuario();
+            administrador.setNome(nome);
+            administrador.setEmail(email);
+            administrador.setCpf(cpf);
+            administrador.setSenha(senha);
             usuarioService.criarAdministradorInicial(administrador);
-            System.out.println("Processo de administrador concluido.");
-        } catch (Exception e) {
-            org.slf4j.LoggerFactory.getLogger(AdministradorInicializador.class)
-                    .error("Falha na inicialização do administrador ({})", e.getClass().getSimpleName());
-        }
+            return null;
+        });
     }
 }

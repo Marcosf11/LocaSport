@@ -153,6 +153,25 @@ class SessaoWebSegurancaTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void bootstrapHttpNaoEhPublico() throws Exception {
+        mvc.perform(post("/api/usuarios/admin-setup")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void documentacaoDesativadaMesmoComToken() throws Exception {
+        for (String rota : new String[]{"/swagger-ui.html", "/swagger-ui/index.html", "/v3/api-docs"}) {
+            mvc.perform(get(rota).header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.gerarToken(administrador)))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void rotasLegadasNaoSaoPublicas() throws Exception {
+        mvc.perform(post("/usuarios")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/")).andExpect(status().isUnauthorized());
+    }
+
     private MockHttpServletRequestBuilder login(String rota) {
         return post(rota).contentType(MediaType.APPLICATION_JSON).content(CREDENCIAIS);
     }

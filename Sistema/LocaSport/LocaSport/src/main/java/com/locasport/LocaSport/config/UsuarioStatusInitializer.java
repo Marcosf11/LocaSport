@@ -4,21 +4,25 @@ package com.locasport.LocaSport.config;
 import com.locasport.LocaSport.model.UsuarioStatus;
 import com.locasport.LocaSport.repository.UsuarioStatusRepository;
 
+import com.locasport.LocaSport.Service.InicializacaoService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.annotation.Order;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class UsuarioStatusInitializer {
 
     @Bean
+    @Order(1)
     CommandLineRunner inicializarStatusUsuarios(
-            UsuarioStatusRepository repository) {
+            UsuarioStatusRepository repository, InicializacaoService inicializacao) {
 
-        return args -> {
+        return args -> inicializacao.executar(() -> {
             criarStatusSeNaoExistir(repository, "Ativo");
             criarStatusSeNaoExistir(repository, "Inativo");
-        };
+            return null;
+        });
     }
 
     private void criarStatusSeNaoExistir(

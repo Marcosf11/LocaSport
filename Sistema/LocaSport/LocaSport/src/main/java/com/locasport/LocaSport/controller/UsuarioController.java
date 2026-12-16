@@ -11,15 +11,12 @@ import com.locasport.LocaSport.dto.MinhaContaResponse;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.CacheControl;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.SQLException;
 
 @RestController
@@ -28,9 +25,6 @@ public class UsuarioController {
 
     private final UsuarioService usuarioService;
     private final UsuarioRepository usuarioRepository;
-
-    @Value("${ADMIN_SETUP_TOKEN:}")
-    private String adminSetupToken;
 
     public UsuarioController(
             UsuarioService usuarioService,
@@ -103,88 +97,6 @@ public class UsuarioController {
         }
     }
 
-    // Inicialização temporária do primeiro administrador.
-    @PostMapping("/admin-setup")
-    public ResponseEntity<?> configurarAdministradorInicial(
-            @RequestHeader("X-Admin-Setup-Token") String token) {
-
-        if (adminSetupToken == null || adminSetupToken.isBlank()) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body("Configuração inicial indisponível.");
-        }
-
-        boolean tokenValido = MessageDigest.isEqual(
-                adminSetupToken.getBytes(StandardCharsets.UTF_8),
-                token.getBytes(StandardCharsets.UTF_8));
-
-        if (!tokenValido) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body("Chave de acesso inválida.");
-        }
-
-        String nome = System.getenv("ADMIN_INICIAL_NOME");
-        String email = System.getenv("ADMIN_INICIAL_EMAIL");
-        String cpf = System.getenv("ADMIN_INICIAL_CPF");
-        String senha = System.getenv("ADMIN_INICIAL_SENHA");
-
-        if (nome == null || nome.isBlank()
-                || email == null || email.isBlank()
-                || cpf == null || cpf.isBlank()
-                || senha == null || senha.isBlank()) {
-
-            return ResponseEntity.badRequest()
-                    .body("Dados do administrador não configurados na Azure.");
-        }
-
-        Usuario administrador = new Usuario();
-        administrador.setNome(nome);
-        administrador.setEmail(email);
-        administrador.setCpf(cpf);
-        administrador.setSenha(senha);
-
-        try {
-            usuarioService.criarAdministradorInicial(administrador);
-
-            return ResponseEntity.ok(
-                    "Processo de criação do administrador executado.");
-
-        } catch (UsuarioService.EmailEmUsoException | DataIntegrityViolationException e) {
-            throw e;
-        } catch (Exception e) {
-            org.slf4j.LoggerFactory.getLogger(UsuarioController.class)
-                    .error("Falha na configuração do administrador inicial ({})", e.getClass().getSimpleName());
-
-            return ResponseEntity.badRequest()
-                    .body("Falha ao criar administrador.");
-        }
-    }
-
-    // Apenas administradores podem listar todos os usuários.
-    @GetMapping
-    public ResponseEntity<?> listarTodos(
-            @AuthenticationPrincipal Jwt jwt) {
-
-        Usuario autenticado = obterUsuarioAutenticado(jwt);
-
-        if (autenticado == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body("Usuário não autenticado ou não encontrado.");
-        }
-
-        if (!ehAdministrador(autenticado)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body("Apenas administradores podem listar todos os usuários.");
-        }
-
-        return ResponseEntity.ok(
-                usuarioService.listarTodos()
-                        .stream()
-                        .map(this::converterParaResponse)
-                        .toList());
-    }
-
-    // Administradores consultam qualquer usuário.
-    // Clientes consultam apenas a própria conta.
     @GetMapping("/me")
     public ResponseEntity<?> minhaConta(@AuthenticationPrincipal Jwt jwt) {
         Usuario usuario = obterUsuarioAutenticado(jwt);
@@ -217,23 +129,15 @@ public class UsuarioController {
                     .body("Usuário não autenticado ou não encontrado.");
         }
 
-        if (!ehAdministrador(autenticado)
-                && !autenticado.getId().equals(id)) {
+        if (!autenticado.getId().equals(id)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body("Você só pode consultar sua própria conta.");
         }
 
-        Usuario usuario = usuarioService.buscarporId(id);
-
-        if (usuario == null) {
-            return ResponseEntity.notFound().build();
-        }
-
-        return ResponseEntity.ok(converterParaResponse(usuario));
+        return ResponseEntity.ok(converterParaResponse(autenticado));
     }
 
     // Usuários atualizam a própria conta.
-    // Somente administradores alteram perfil e status.
     @PutMapping("/{id}")
     public ResponseEntity<?> atualizar(
             @PathVariable Long id,
@@ -247,17 +151,8 @@ public class UsuarioController {
                     .body("Usuário não autenticado ou não encontrado.");
         }
 
-        boolean administrador = ehAdministrador(autenticado);
-        boolean propriaConta = autenticado.getId().equals(id);
-
-        if (!administrador && !propriaConta) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body("Você só pode atualizar sua própria conta.");
-        }
-
-        if (!administrador) {
-            dados.setPerfil(null);
-            dados.setStatus(null);
+        if (!autenticado.getId().equals(id)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
         try {
@@ -265,37 +160,6 @@ public class UsuarioController {
                     usuarioService.atualizar(id, dados, autenticado);
 
             return ResponseEntity.ok(converterParaResponse(atualizado));
-
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-
-        } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(e.getMessage());
-        }
-    }
-
-    // Somente administradores podem excluir usuários.
-    @DeleteMapping("/{id}")
-    public ResponseEntity<?> excluir(
-            @PathVariable Long id,
-            @AuthenticationPrincipal Jwt jwt) {
-
-        Usuario autenticado = obterUsuarioAutenticado(jwt);
-
-        if (autenticado == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body("Usuário não autenticado ou não encontrado.");
-        }
-
-        if (!ehAdministrador(autenticado)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body("Apenas administradores podem excluir usuários.");
-        }
-
-        try {
-            usuarioService.excluir(id, autenticado);
-            return ResponseEntity.noContent().build();
 
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

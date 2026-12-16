@@ -75,6 +75,7 @@ public class QuadraService {
                 Arena arena = buscarArenaDoAdministrador(
                                 quadra.getArena().getId(), usuario);
 
+                quadra.setId(null);
                 quadra.setArena(arena);
                 quadra.setModalidade(normalizarModalidade(quadra.getModalidade()));
 

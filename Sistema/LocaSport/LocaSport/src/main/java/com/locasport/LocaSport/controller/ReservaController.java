@@ -122,11 +122,19 @@ public class ReservaController {
                         "Usuário autenticado não encontrado."));
     }
 
+    private Usuario administrador(Jwt jwt) {
+        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return usuario;
+    }
+
     @GetMapping("/dashboard/hoje")
     public long contarReservasHoje(
             @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        Usuario usuario = administrador(jwt);
 
         return reservaService.contarReservasHojePorAdministrador(
                 usuario.getId());
@@ -136,7 +144,7 @@ public class ReservaController {
     public long contarReservasPendentes(
             @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        Usuario usuario = administrador(jwt);
 
         return reservaService.contarReservasPendentesPorAdministrador(
                 usuario.getId());
@@ -146,7 +154,7 @@ public class ReservaController {
     public List<Object[]> contarReservasPorDiaNaSemana(
             @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        Usuario usuario = administrador(jwt);
 
         return reservaService.contarReservasPorDiaNaSemana(
                 usuario.getId());
@@ -186,7 +194,7 @@ public class ReservaController {
     public List<Reserva> buscarProximasReservas(
             @AuthenticationPrincipal Jwt jwt) {
 
-        Usuario usuario = buscarUsuarioAutenticado(jwt);
+        Usuario usuario = administrador(jwt);
 
         return reservaService.buscarProximasReservas(
                 usuario.getId());

@@ -37,12 +37,13 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
                 && (SecurityConfig.LOGIN_BEARER.matches(request)
                 || SecurityConfig.LOGIN_WEB.matches(request));
 
-        if (!requisicaoLogin) {
+        boolean cadastro = "POST".equals(request.getMethod()) && SecurityConfig.CADASTRO.matches(request);
+        if (!requisicaoLogin && !cadastro) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String ip = request.getRemoteAddr();
+        String ip = (cadastro ? "cadastro:" : "login:") + request.getRemoteAddr();
         long agora = System.currentTimeMillis();
 
         ControleAcesso controle;
@@ -72,7 +73,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
                 response.setCharacterEncoding("UTF-8");
 
                 response.getWriter().write(
-                        "{\"erro\":\"Limite de tentativas de login atingido. Tente novamente em instantes.\"}");
+                        "{\"erro\":\"Limite de tentativas atingido. Tente novamente em instantes.\"}");
 
 
                 return;

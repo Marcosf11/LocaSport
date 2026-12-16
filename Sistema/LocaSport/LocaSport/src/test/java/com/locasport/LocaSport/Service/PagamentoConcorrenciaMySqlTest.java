@@ -310,6 +310,7 @@ class PagamentoConcorrenciaMySqlTest {
     private static Cenario prepararDados(EntityManager em) {
         var admin = new Usuario();
         admin.setPerfil("Administrador");
+        admin.setEmail("admin-p052@example.invalid");
         em.persist(admin);
         var arena = new Arena();
         arena.setAdministrador(admin);

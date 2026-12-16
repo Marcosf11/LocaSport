@@ -44,7 +44,11 @@ public class SecurityConfig {
 
     static final PathPatternRequestMatcher LOGIN_WEB = PathPatternRequestMatcher.withDefaults().matcher("/auth/web/login");
     static final PathPatternRequestMatcher LOGIN_BEARER = PathPatternRequestMatcher.withDefaults().matcher("/auth/login");
+    static final PathPatternRequestMatcher CADASTRO = PathPatternRequestMatcher.withDefaults().matcher("/api/usuarios");
     private static final PathPatternRequestMatcher TOKEN_CSRF = PathPatternRequestMatcher.withDefaults().matcher("/auth/csrf");
+
+    @Value("${locasport.documentacao:false}")
+    private boolean documentacao;
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -194,8 +198,6 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        .requestMatchers(HttpMethod.OPTIONS, "/**")
-                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/auth/csrf")
                         .permitAll()
 
@@ -203,21 +205,12 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/auth/login",
                                 "/auth/web/login",
-                                "/usuarios",
-                                "/api/usuarios",
-                                "/api/usuarios/admin-setup")
+                                "/api/usuarios")
                         .permitAll()
 
-                        .requestMatchers(
-                                "/swagger-ui.html",
-                                "/swagger-ui/**",
-                                "/v3/api-docs",
-                                "/v3/api-docs/**")
-                        .permitAll()
-
-                        // Endpoint inicial da aplicação
-                        .requestMatchers(HttpMethod.GET, "/")
-                        .permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**")
+                        .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+                                documentacao && "GET".equals(context.getRequest().getMethod())))
 
                         // Health check utilizado pelo CI/CD
                         .requestMatchers(HttpMethod.GET, "/actuator/health")

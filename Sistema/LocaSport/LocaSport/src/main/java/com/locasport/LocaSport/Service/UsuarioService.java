@@ -24,7 +24,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -55,14 +54,6 @@ public class UsuarioService {
         this.usuarioStatusRepository = usuarioStatusRepository;
     }
 
-    public List<Usuario> listarTodos() {
-        return usuarioRepository.findAll();
-    }
-
-    public Usuario buscarporId(Long id) {
-        return usuarioRepository.findById(id).orElse(null);
-    }
-
     @Transactional
     public Usuario salvar(Usuario usuario, Usuario usuarioOrigem) {
         if (usuario == null) {
@@ -74,22 +65,8 @@ public class UsuarioService {
             throw new IllegalArgumentException("A senha é obrigatória.");
         }
 
-        if (usuarioOrigem == null) {
-            // Cadastro público: sempre Cliente.
-            usuario.setPerfil("Cliente");
-        } else {
-            Usuario origem = buscarAdministradorAutorizado(usuarioOrigem);
-
-            if (!"Administrador".equalsIgnoreCase(origem.getPerfil())) {
-                throw new IllegalStateException(
-                        "Somente um Administrador pode cadastrar usuários com privilégios administrativos.");
-            }
-
-            if (usuario.getPerfil() == null
-                    || usuario.getPerfil().isBlank()) {
-                usuario.setPerfil("Cliente");
-            }
-        }
+        usuario.setId(null);
+        usuario.setPerfil("Cliente");
 
         prepararNovoUsuario(usuario);
 
@@ -124,12 +101,10 @@ public class UsuarioService {
         return salvo;
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void criarAdministradorInicial(Usuario usuario) {
 
-        usuario.setEmail(normalizarEmail(usuario.getEmail()));
-        if (usuarioRepository.existeUsuarioComEmail(usuario.getEmail())) {
-            System.out.println("Administrador inicial já cadastrado.");
+        if (usuarioRepository.existsByPerfilIgnoreCase("Administrador")) {
             return;
         }
 
@@ -312,30 +287,16 @@ public class UsuarioService {
             throw new IllegalArgumentException("Use a opção Alterar senha para atualizar sua senha.");
         }
 
+        if (usuarioOrigem == null || id == null || !id.equals(usuarioOrigem.getId())) {
+            throw new IllegalStateException("Você só pode atualizar sua própria conta.");
+        }
+        if (dados.getPerfil() != null || dados.getStatus() != null) {
+            throw new IllegalStateException("Perfil e status não são editáveis nesta operação.");
+        }
+
         Usuario existente = usuarioRepository.buscarPorIdComBloqueio(id)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Usuário não encontrado."));
-
-        boolean administrador = false;
-
-        if (usuarioOrigem != null && usuarioOrigem.getId() != null) {
-            Usuario origem = usuarioRepository
-                    .findById(usuarioOrigem.getId())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Usuário autenticado não encontrado."));
-
-            administrador = origem.getPerfil() != null
-                    && "Administrador".equalsIgnoreCase(origem.getPerfil());
-
-            if (!administrador
-                    && !origem.getId().equals(id)) {
-                throw new IllegalStateException(
-                        "Você só pode atualizar sua própria conta.");
-            }
-        } else {
-            throw new IllegalStateException(
-                    "É necessário estar autenticado para atualizar a conta.");
-        }
 
         var antes = dadosCadastrais(existente);
         var autor = RegistroLog.autor(usuarioOrigem);
@@ -344,26 +305,6 @@ public class UsuarioService {
         }
 
         atualizarEmail(existente, dados.getEmail());
-
-        if (administrador) {
-            if (dados.getPerfil() != null) {
-
-                if (!"Cliente".equalsIgnoreCase(dados.getPerfil())
-                        && !"Administrador".equalsIgnoreCase(dados.getPerfil())) {
-                    throw new IllegalArgumentException(
-                            "Perfil inválido. Utilize Cliente ou Administrador.");
-                }
-
-                existente.setPerfil(
-                        dados.getPerfil().equalsIgnoreCase("Cliente")
-                                ? "Cliente"
-                                : "Administrador");
-            }
-
-            if (dados.getStatus() != null) {
-                existente.setStatus(dados.getStatus());
-            }
-        }
 
         if (dados.getCpf() != null && !dados.getCpf().isBlank()) {
 
@@ -531,18 +472,6 @@ public class UsuarioService {
     private static ResponseStatusException limiteTrocaSenha() {
         return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                 "Limite de tentativas atingido. A troca de senha fica bloqueada por 15 minutos.");
-    }
-
-    @Transactional
-    public void excluir(Long id, Usuario usuarioOrigem) {
-        Usuario administrador = buscarAdministradorAutorizado(usuarioOrigem);
-
-        Usuario usuario = usuarioRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Usuário não encontrado."));
-
-        registrarLog(usuario, administrador, "Exclusao");
-        usuarioRepository.delete(usuario);
     }
 
     private java.util.Map<String, Object> dadosCadastrais(Usuario usuario) {
