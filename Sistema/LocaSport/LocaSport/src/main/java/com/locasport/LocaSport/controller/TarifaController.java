@@ -3,12 +3,16 @@ package com.locasport.LocaSport.controller;
 
 import com.locasport.LocaSport.Service.TarifaService;
 import com.locasport.LocaSport.model.DiaSemana;
-import com.locasport.LocaSport.model.Tarifa;
+import com.locasport.LocaSport.dto.TarifaRequest;
+import com.locasport.LocaSport.dto.TarifaResponse;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import java.time.LocalTime;
 import java.util.List;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -29,26 +33,26 @@ public class TarifaController {
         this.usuarioRepository = usuarioRepository;
     }
 
-    @PostMapping("/usuario/{usuarioId}")
+    @PostMapping({"", "/usuario/{usuarioId}"})
     @ResponseStatus(HttpStatus.CREATED)
-    public Tarifa salvar(
+    public TarifaResponse salvar(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestBody Tarifa tarifa) {
+            @Valid @RequestBody TarifaRequest tarifa) {
 
         Usuario usuario = responsavel(jwt);
 
-        return tarifaService.salvar(tarifa, usuario);
+        return TarifaResponse.de(tarifaService.salvar(tarifa.paraTarifa(), usuario));
     }
 
-    @PutMapping("/{id}/usuario/{usuarioId}")
-    public Tarifa atualizar(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt, @RequestBody Tarifa tarifa) {
+    @PutMapping({"/{id}", "/{id}/usuario/{usuarioId}"})
+    public TarifaResponse atualizar(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody TarifaRequest tarifa) {
 
         Usuario usuario = responsavel(jwt);
 
-        return tarifaService.atualizar(id, tarifa, usuario);
+        return TarifaResponse.de(tarifaService.atualizar(id, tarifa.paraTarifa(), usuario));
     }
 
-    @DeleteMapping("/{id}/usuario/{usuarioId}")
+    @DeleteMapping({"/{id}", "/{id}/usuario/{usuarioId}"})
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void excluir(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
         Usuario usuario = responsavel(jwt);
@@ -63,20 +67,22 @@ public class TarifaController {
     }
 
     @GetMapping("/quadra/{quadraId}")
-    public List<Tarifa> listarPorQuadra(@PathVariable Long quadraId) {
-        return tarifaService.listarPorQuadra(quadraId);
+    public List<TarifaResponse> listarPorQuadra(@PathVariable Long quadraId) {
+        return tarifaService.listarPorQuadra(quadraId).stream()
+                .map(TarifaResponse::de).toList();
     }
 
     @GetMapping("/quadra/{quadraId}/dia/{Dia_semana}")
-    public List<Tarifa> listarPorQuadraEDia(
+    public List<TarifaResponse> listarPorQuadraEDia(
             @PathVariable("quadraId") Long quadraId,
             @PathVariable("Dia_semana") DiaSemana diaSemana) {
-        return tarifaService.listarPorQuadraEDia(quadraId, diaSemana);
+        return tarifaService.listarPorQuadraEDia(quadraId, diaSemana).stream()
+                .map(TarifaResponse::de).toList();
     }
 
     @GetMapping("/quadra/{quadraId}/horarios")
     public List<LocalTime> listarHorariosDeInicio(@PathVariable Long quadraId, @RequestParam DiaSemana diaSemana,
-            @RequestParam int duracaoHoras) {
+            @RequestParam @Positive @Max(23) int duracaoHoras) {
         return tarifaService.listarHorariosDeInicio(
                 quadraId,
                 diaSemana,

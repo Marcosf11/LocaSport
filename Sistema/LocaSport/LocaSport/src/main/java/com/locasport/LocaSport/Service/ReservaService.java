@@ -32,6 +32,7 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import com.locasport.LocaSport.dto.ReservaPainelResponse;
+import com.locasport.LocaSport.dto.ReservasPorDiaResponse;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -100,24 +101,23 @@ public class ReservaService {
 
                 var quadraBloqueada = quadraRepository
                         .buscarPorIdComBloqueio(quadraId)
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "Quadra não encontrada."));
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
 
                 reserva.setQuadra(quadraBloqueada);
 
                 if (reserva.getQuadra().getStatus() != null && reserva.getQuadra().getStatus().getTipo()
                         == QuadraStatus.Tipo.INTERDITADA) {
-                        throw new IllegalArgumentException("Esta quadra está interditada.");
+                        throw new ConflitoAgendaException("Esta quadra está interditada.");
                 }
                 if (reserva.getQuadra().isExcluida()) {
-                        throw new IllegalArgumentException("Esta quadra foi excluída.");
+                        throw new ConflitoAgendaException("Esta quadra foi excluída.");
                 }
 
                 if (reserva.getQuadra().getArena() == null
                         || reserva.getQuadra().getArena().getStatus() == null
                         || reserva.getQuadra().getArena().getStatus().getTipo()
                         != ArenaStatus.Tipo.ATIVA) {
-                        throw new IllegalArgumentException(
+                        throw new ConflitoAgendaException(
                                 "Não é possível reservar uma quadra de uma arena inativa.");
                 }
 
@@ -148,7 +148,7 @@ public class ReservaService {
                         reserva.getHora_Fim());
 
                 if (existeConflito) {
-                        throw new IllegalArgumentException(
+                        throw new ConflitoAgendaException(
                                 "A quadra já possui uma reserva nesse horário.");
                 }
 
@@ -291,7 +291,7 @@ public class ReservaService {
                         .limit(2)
                         .toList();
                 if (correspondentes.isEmpty()) {
-                        throw new IllegalArgumentException("Nenhuma tarifa válida cobre todo o período solicitado.");
+                        throw new ConflitoAgendaException("Nenhuma tarifa válida cobre todo o período solicitado.");
                 }
                 if (correspondentes.size() > 1) {
                         throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -343,21 +343,20 @@ public class ReservaService {
                 // Consulta simples, sem FOR UPDATE, pois esta transação é readOnly.
                 var quadra = quadraRepository
                         .findById(quadraId)
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "Quadra não encontrada."));
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
 
                 if (quadra.getStatus() != null && quadra.getStatus().getTipo() == QuadraStatus.Tipo.INTERDITADA) {
                         return List.of();
                 }
                 if (quadra.isExcluida()) {
-                        throw new IllegalArgumentException("Esta quadra foi excluída.");
+                        throw new ConflitoAgendaException("Esta quadra foi excluída.");
                 }
 
                 if (quadra.getArena() == null
                         || quadra.getArena().getStatus() == null
                         || quadra.getArena().getStatus().getTipo()
                         != ArenaStatus.Tipo.ATIVA) {
-                        throw new IllegalArgumentException(
+                        throw new ConflitoAgendaException(
                                 "Não é possível consultar horários de uma arena inativa.");
                 }
 
@@ -537,7 +536,7 @@ public class ReservaService {
                         administradorId);
         }
 
-        public List<Object[]> contarReservasPorDiaNaSemana(
+        public List<ReservasPorDiaResponse> contarReservasPorDiaNaSemana(
                 Long administradorId) {
 
                 LocalDate hoje = HorarioLocaSport.emHorarioLocal(relogio.instant()).toLocalDate();

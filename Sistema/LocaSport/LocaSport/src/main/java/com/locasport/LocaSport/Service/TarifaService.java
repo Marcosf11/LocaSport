@@ -151,7 +151,7 @@ public class TarifaService {
         }
         if (!CapacidadeMonetaria.cabeEmDecimalDeCentavos(tarifa.getValor(), 38)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "O valor por hora deve caber em DECIMAL(38,2), sem arredondamento.");
+                    "Informe um valor por hora válido em centavos.");
         }
         if (tarifa.getDiaSemana() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o dia da semana da tarifa.");
@@ -221,7 +221,7 @@ public class TarifaService {
         int duracaoHoras) {
 
         if(duracaoHoras <= 0) {
-        throw new IllegalArgumentException("A duração deve ser maior que zero");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A duração deve ser maior que zero.");
         }
 
         if (duracaoHoras >= 24) {

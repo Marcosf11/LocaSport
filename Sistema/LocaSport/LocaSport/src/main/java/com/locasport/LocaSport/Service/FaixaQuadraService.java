@@ -1,5 +1,8 @@
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.dto.IntervaloHorario;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import com.locasport.LocaSport.model.DiaSemana;
 import com.locasport.LocaSport.model.Disponibilidade;
 import com.locasport.LocaSport.model.Quadra;
@@ -22,7 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class FaixaQuadraService {
-    public record Faixa(DiaSemana diaSemana, LocalTime inicio, LocalTime fim, BigDecimal valor) {}
+    public record Faixa(@NotNull DiaSemana diaSemana, @NotNull LocalTime inicio,
+            @NotNull LocalTime fim, @NotNull @Positive BigDecimal valor) implements IntervaloHorario {}
 
     private final DisponibilidadeService disponibilidades;
     private final TarifaService tarifas;

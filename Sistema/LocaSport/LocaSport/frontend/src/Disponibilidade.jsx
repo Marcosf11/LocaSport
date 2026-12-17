@@ -41,7 +41,7 @@ function Disponibilidade({ quadra, voltar, embutido }) {
 
 
             const [respostaDisponibilidades, respostaTarifas] = await Promise.all([
-                requisicaoApi(`${url}/disponiveis`),
+                requisicaoApi(`${url}/disponibilidades`),
                 requisicaoApi(`${url}/tarifas/quadra/${quadra.id}`)
             ])
 

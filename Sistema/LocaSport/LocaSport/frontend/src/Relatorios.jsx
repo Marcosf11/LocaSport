@@ -89,8 +89,8 @@ function Relatorios() {
 
   const dadosSemana = useMemo(() => {
     return dias.map(dia => {
-      const registro = reservasSemana.find(item => Array.isArray(item) && item[0] === dia.chave)
-      return { ...dia, quantidade: registro ? Number(registro[1]) || 0 : 0 }
+      const registro = reservasSemana.find(item => item.data === dia.chave)
+      return { ...dia, quantidade: Number(registro?.quantidade) || 0 }
     })
   }, [dias, reservasSemana])
 
@@ -111,7 +111,7 @@ function Relatorios() {
     const consultas = [
       ['/reservas/dashboard/hoje', setReservasHoje, 'Não foi possível carregar o total de reservas de hoje.'],
       ['/reservas/dashboard/pendentes', setReservasPendentes, 'Não foi possível carregar as reservas pendentes.'],
-      ['/reservas/dashboard/semana', setReservasSemana, 'Não foi possível carregar o resumo semanal.'],
+      ['/reservas/dashboard/semana/por-dia', setReservasSemana, 'Não foi possível carregar o resumo semanal.'],
       ['/reservas/dashboard/proximas', setProximasReservas, 'Não foi possível carregar as próximas reservas.']
     ]
 

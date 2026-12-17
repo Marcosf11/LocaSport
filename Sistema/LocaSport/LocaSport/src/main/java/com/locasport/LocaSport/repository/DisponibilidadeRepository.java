@@ -29,7 +29,12 @@ public interface DisponibilidadeRepository
             @Param("quadraId") Long quadraId,
             @Param("diaSemana") String diaSemana);
 
-    List<Disponibilidade> findByFlAtivoTrueAndDisponivelTrue();
+    @Query("""
+            SELECT d FROM Disponibilidade d
+            WHERE d.quadra.arena.administrador.id = :administradorId
+              AND d.flAtivo = true AND d.disponivel = true
+            """)
+    List<Disponibilidade> listarDisponiveisPorAdministrador(@Param("administradorId") Long administradorId);
 
     boolean existsByQuadraIdAndDiaSemanaIgnoreCaseAndHoraInicioAndHoraFimAndFlAtivoTrue(
             Long quadraId, String dia, LocalTime inicio, LocalTime fim);

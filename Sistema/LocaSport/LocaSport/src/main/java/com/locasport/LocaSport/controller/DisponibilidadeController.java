@@ -3,12 +3,17 @@ package com.locasport.LocaSport.controller;
 import com.locasport.LocaSport.Service.DisponibilidadeService;
 import com.locasport.LocaSport.Service.FaixaQuadraService;
 import com.locasport.LocaSport.Service.FaixaQuadraService.Faixa;
-import com.locasport.LocaSport.model.Disponibilidade;
+import com.locasport.LocaSport.dto.DisponibilidadeRequest;
+import com.locasport.LocaSport.dto.DisponibilidadeResponse;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import java.util.List;
 
+import jakarta.validation.Valid;
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -34,7 +39,7 @@ public class DisponibilidadeController {
 
     @PostMapping("/quadras/{quadraId}/faixas")
     @ResponseStatus(HttpStatus.CREATED)
-    public void criarFaixas(@PathVariable Long quadraId, @RequestBody List<Faixa> dados,
+    public void criarFaixas(@PathVariable Long quadraId, @Valid @NotEmpty @RequestBody List<@NotNull Faixa> dados,
             @AuthenticationPrincipal Jwt jwt) {
         faixas.criar(quadraId, dados, buscarUsuarioAutenticado(jwt));
     }
@@ -42,7 +47,7 @@ public class DisponibilidadeController {
     @PutMapping("/quadras/{quadraId}/faixas/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void atualizarFaixa(@PathVariable Long quadraId, @PathVariable Long id,
-            @RequestBody Faixa dados, @AuthenticationPrincipal Jwt jwt) {
+            @Valid @RequestBody Faixa dados, @AuthenticationPrincipal Jwt jwt) {
         faixas.atualizar(quadraId, id, dados, buscarUsuarioAutenticado(jwt));
     }
 
@@ -54,33 +59,27 @@ public class DisponibilidadeController {
     }
 
     @PostMapping("/disponibilidades")
-    public Disponibilidade criar(
-            @RequestBody Disponibilidade disponibilidade,
+    @ResponseStatus(HttpStatus.CREATED)
+    public DisponibilidadeResponse criar(
+            @Validated(DisponibilidadeRequest.Criacao.class) @RequestBody DisponibilidadeRequest disponibilidade,
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        try {
-            return disponibilidadeService.salvar(disponibilidade, usuario);
-        } catch (IllegalArgumentException e) {
-            throw tratarErro(e);
-        }
+        return DisponibilidadeResponse.de(
+                disponibilidadeService.salvar(disponibilidade.paraDisponibilidade(), usuario));
     }
 
     @PutMapping("/disponibilidades/{id}")
-    public Disponibilidade atualizar(
+    public DisponibilidadeResponse atualizar(
             @PathVariable Long id,
-            @RequestBody Disponibilidade disponibilidade,
+            @Valid @RequestBody DisponibilidadeRequest disponibilidade,
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        try {
-            return disponibilidadeService.atualizar(
-                    id, disponibilidade, usuario);
-        } catch (IllegalArgumentException e) {
-            throw tratarErro(e);
-        }
+        return DisponibilidadeResponse.de(
+                disponibilidadeService.atualizar(id, disponibilidade.paraDisponibilidade(), usuario));
     }
 
     @DeleteMapping("/disponibilidades/{id}")
@@ -91,16 +90,13 @@ public class DisponibilidadeController {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        try {
-            disponibilidadeService.excluir(id, usuario);
-        } catch (IllegalArgumentException e) {
-            throw tratarErro(e);
-        }
+        disponibilidadeService.excluir(id, usuario);
     }
 
-    @GetMapping("/disponiveis")
-    public List<Disponibilidade> listarDisponiveis() {
-        return disponibilidadeService.listarDisponibilidades();
+    @GetMapping({"/disponibilidades", "/disponiveis"})
+    public List<DisponibilidadeResponse> listarDisponiveis(@AuthenticationPrincipal Jwt jwt) {
+        return disponibilidadeService.listarDisponibilidades(buscarUsuarioAutenticado(jwt)).stream()
+                .map(DisponibilidadeResponse::de).toList();
     }
 
     private Usuario buscarUsuarioAutenticado(Jwt jwt) {
@@ -125,22 +121,5 @@ public class DisponibilidadeController {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
                         "Usuário autenticado não encontrado."));
-    }
-
-    private ResponseStatusException tratarErro(
-            IllegalArgumentException e) {
-
-        String mensagem = e.getMessage();
-
-        if (mensagem != null
-                && (mensagem.startsWith("Somente administradores")
-                || mensagem.startsWith("Você não tem permissão"))) {
-
-            return new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, mensagem);
-        }
-
-        return new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, mensagem);
     }
 }

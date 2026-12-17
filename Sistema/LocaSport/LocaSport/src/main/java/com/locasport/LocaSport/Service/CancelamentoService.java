@@ -39,7 +39,7 @@ public class CancelamentoService {
     }
 
     public record Previa(boolean permitido, boolean direitoEstorno, BigDecimal valorPago, List<Long> pagamentos) {}
-    public record Confirmacao(String motivo, Previa previa) {}
+    public record Confirmacao(@jakarta.validation.constraints.NotBlank String motivo, Previa previa) {}
     enum DecisaoEstorno { ESTORNAR, RETER, REVISAR, INAPLICAVEL }
     enum Quitacao { SEM_OUTRA, OUTRA_ORDER, INDETERMINADA }
     private record Cancelamento(LocalDateTime instante, String origem, Boolean direito, BigDecimal retido) {}

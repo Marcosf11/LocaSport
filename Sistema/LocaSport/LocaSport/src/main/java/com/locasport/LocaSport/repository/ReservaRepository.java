@@ -3,6 +3,7 @@ package com.locasport.LocaSport.repository;
 
 import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.dto.ReservaPainelResponse;
+import com.locasport.LocaSport.dto.ReservasPorDiaResponse;
 
 import jakarta.persistence.LockModeType;
 
@@ -104,7 +105,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       @Param("administradorId") Long administradorId);
 
   @Query("""
-      SELECT r.data, COUNT(r)
+      SELECT new com.locasport.LocaSport.dto.ReservasPorDiaResponse(r.data, COUNT(r))
       FROM Reserva r
       WHERE r.quadra.arena.administrador.id = :administradorId
         AND r.data BETWEEN :inicio AND :fim
@@ -112,7 +113,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       GROUP BY r.data
       ORDER BY r.data
       """)
-  List<Object[]> contarReservasPorDiaNaSemana(
+  List<ReservasPorDiaResponse> contarReservasPorDiaNaSemana(
       @Param("administradorId") Long administradorId,
       @Param("inicio") LocalDate inicio,
       @Param("fim") LocalDate fim);

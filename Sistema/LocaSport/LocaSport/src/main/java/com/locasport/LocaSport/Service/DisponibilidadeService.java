@@ -16,6 +16,9 @@ import java.util.Map;
 import java.time.DayOfWeek;
 import java.util.List;
 
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -116,7 +119,7 @@ public class DisponibilidadeService {
         Disponibilidade disponibilidade = relerNaQuadra(id, quadraId);
 
         if (!disponibilidade.isFlAtivo()) {
-            throw new IllegalArgumentException(
+            throw new ConflitoAgendaException(
                     "Disponibilidade já está inativa.");
         }
 
@@ -163,40 +166,42 @@ public class DisponibilidadeService {
                 && !reserva.getHora_Fim().isAfter(d.getHoraFim()));
 
         if (!disponivel) {
-            throw new IllegalArgumentException(
+            throw new ConflitoAgendaException(
                     "Quadra não disponível nesse dia e horário.");
         }
     }
 
-    public List<Disponibilidade> listarDisponibilidades() {
-        return disponibilidadeRepository
-                .findByFlAtivoTrueAndDisponivelTrue();
+    @Transactional(readOnly = true)
+    public List<Disponibilidade> listarDisponibilidades(Usuario usuario) {
+        if (usuario == null || usuario.getId() == null || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+            throw new AccessDeniedException("Somente administradores podem consultar a lista de disponibilidades.");
+        }
+        return disponibilidadeRepository.listarDisponiveisPorAdministrador(usuario.getId());
     }
 
     private void validarAdministrador(Usuario usuario) {
 
         if (usuario == null || usuario.getId() == null) {
-            throw new IllegalArgumentException(
-                    "Usuário autenticado não informado.");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
 
         if (usuario.getPerfil() == null
                 || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
-            throw new IllegalArgumentException(
+            throw new AccessDeniedException(
                     "Somente administradores podem gerenciar disponibilidades.");
         }
     }
 
     private Long buscarQuadraId(Long id) {
         return disponibilidadeRepository.buscarQuadraId(id)
-                .orElseThrow(() -> new IllegalArgumentException("Disponibilidade não encontrada."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disponibilidade não encontrada."));
     }
 
     private Disponibilidade relerNaQuadra(Long id, Long quadraId) {
         Disponibilidade disponibilidade = disponibilidadeRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Disponibilidade não encontrada."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disponibilidade não encontrada."));
         if (disponibilidade.getQuadra() == null || !quadraId.equals(disponibilidade.getQuadra().getId())) {
-            throw new IllegalArgumentException("A quadra da disponibilidade mudou. Atualize os dados e tente novamente.");
+            throw new ConflitoAgendaException("A quadra da disponibilidade mudou. Atualize os dados e tente novamente.");
         }
         return disponibilidade;
     }
@@ -211,15 +216,14 @@ public class DisponibilidadeService {
         }
 
         Quadra quadra = quadraRepository.buscarPorIdComBloqueio(quadraId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Quadra não encontrada."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
 
         if (quadra.getArena() == null
                 || quadra.getArena().getAdministrador() == null
                 || !usuario.getId().equals(
                         quadra.getArena().getAdministrador().getId())) {
 
-            throw new IllegalArgumentException(
+            throw new AccessDeniedException(
                     "Você não tem permissão para gerenciar "
                     + "disponibilidades desta quadra.");
         }

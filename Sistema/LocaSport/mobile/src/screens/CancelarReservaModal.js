@@ -29,7 +29,7 @@ export default function CancelarReservaModal({ id, fechar, concluido }) {
     setOcupado(true);
     setErro('');
     try {
-      await requisicaoAutenticada(`/reservas/${id}`, 'DELETE', { motivo: motivo.trim(), previa });
+      await requisicaoAutenticada(`/reservas/${id}/cancelamento`, 'POST', { motivo: motivo.trim(), previa });
       concluido();
     } catch {
       setErro('Não foi possível confirmar. As condições serão consultadas novamente. Revise os valores antes de confirmar.');

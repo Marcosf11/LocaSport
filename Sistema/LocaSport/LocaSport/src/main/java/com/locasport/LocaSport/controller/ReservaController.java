@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.controller;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -10,11 +12,15 @@ import com.locasport.LocaSport.Service.CancelamentoService;
 import com.locasport.LocaSport.Service.AgendaPainelService;
 import com.locasport.LocaSport.dto.AgendaPainelResponse;
 import com.locasport.LocaSport.dto.ReservaPainelResponse;
-import com.locasport.LocaSport.model.Reserva;
+import com.locasport.LocaSport.dto.ReservasPorDiaResponse;
+import com.locasport.LocaSport.dto.ReservaRequest;
+import com.locasport.LocaSport.dto.ReservaResponse;
+import com.locasport.LocaSport.dto.ProximaReservaResponse;
 import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -43,23 +49,14 @@ public class ReservaController {
     }
 
     @PostMapping
-    public Reserva criar(
-            @RequestBody Reserva reserva,
+    @ResponseStatus(HttpStatus.CREATED)
+    public ReservaResponse criar(
+            @Valid @RequestBody ReservaRequest reserva,
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        try {
-            return reservaService.salvar(reserva, usuario);
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    e.getMessage());
-        } catch (IllegalStateException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Não foi possível criar a reserva.");
-        }
+        return ReservaResponse.de(reservaService.salvar(reserva.paraReserva(), usuario));
     }
 
     @GetMapping("/{reservaId}/previa-cancelamento")
@@ -67,11 +64,20 @@ public class ReservaController {
         return cancelamentos.previa(reservaId, buscarUsuarioAutenticado(jwt));
     }
 
-    @DeleteMapping("/{reservaId}")
+    @PostMapping("/{reservaId}/cancelamento")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void cancelar(@PathVariable Long reservaId, @RequestBody CancelamentoService.Confirmacao confirmacao,
+    public void cancelar(@PathVariable Long reservaId, @Valid @RequestBody CancelamentoService.Confirmacao confirmacao,
             @AuthenticationPrincipal Jwt jwt) {
         cancelamentos.cancelar(reservaId, buscarUsuarioAutenticado(jwt), confirmacao);
+    }
+
+    // Compatibilidade com APKs que ainda enviam a confirmação no DELETE.
+    @Deprecated
+    @DeleteMapping("/{reservaId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelarLegado(@PathVariable Long reservaId,
+            @Valid @RequestBody CancelamentoService.Confirmacao confirmacao, @AuthenticationPrincipal Jwt jwt) {
+        cancelar(reservaId, confirmacao, jwt);
     }
 
     @GetMapping("/horarios-disponiveis")
@@ -85,17 +91,7 @@ public class ReservaController {
 
         buscarUsuarioAutenticado(jwt);
 
-        try {
-            return reservaService.listarHorariosDisponiveis(
-                    quadraId,
-                    data,
-                    duracaoHoras);
-
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    e.getMessage());
-        }
+        return reservaService.listarHorariosDisponiveis(quadraId, data, duracaoHoras);
     }
 
     private Usuario buscarUsuarioAutenticado(Jwt jwt) {
@@ -150,14 +146,26 @@ public class ReservaController {
                 usuario.getId());
     }
 
-    @GetMapping("/dashboard/semana")
-    public List<Object[]> contarReservasPorDiaNaSemana(
+    @GetMapping("/dashboard/semana/por-dia")
+    public List<ReservasPorDiaResponse> contarReservasPorDiaNaSemana(
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = administrador(jwt);
 
         return reservaService.contarReservasPorDiaNaSemana(
                 usuario.getId());
+    }
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({"data", "quantidade"})
+    public record DiaLegado(LocalDate data, long quantidade) {}
+
+    @Deprecated
+    @GetMapping("/dashboard/semana")
+    public List<DiaLegado> semanaLegada(@AuthenticationPrincipal Jwt jwt) {
+        return contarReservasPorDiaNaSemana(jwt).stream()
+                .map(dia -> new DiaLegado(dia.data(), dia.quantidade()))
+                .toList();
     }
 
     @GetMapping("/painel/agenda")
@@ -191,12 +199,12 @@ public class ReservaController {
     }
 
     @GetMapping("/dashboard/proximas")
-    public List<Reserva> buscarProximasReservas(
+    public List<ProximaReservaResponse> buscarProximasReservas(
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = administrador(jwt);
 
-        return reservaService.buscarProximasReservas(
-                usuario.getId());
+        return reservaService.buscarProximasReservas(usuario.getId()).stream()
+                .map(ProximaReservaResponse::de).toList();
     }
 }

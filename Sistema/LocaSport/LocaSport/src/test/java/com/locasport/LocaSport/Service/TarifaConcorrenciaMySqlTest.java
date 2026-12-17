@@ -75,6 +75,11 @@ class TarifaConcorrenciaMySqlTest {
             Reserva reserva = concorrer(transacao, () -> tarifas.atualizar(id, tarifa(8, 10, "120.00"), admin),
                     () -> reservas.salvar(reserva(), cliente));
             assertEquals(new BigDecimal("120.00"), reserva.getValor());
+            var repoReservas = repos.getRepository(ReservaRepository.class);
+            var dia = reserva.getData();
+            assertEquals(java.util.List.of(new com.locasport.LocaSport.dto.ReservasPorDiaResponse(dia, 1L)),
+                    repoReservas.contarReservasPorDiaNaSemana(admin.getId(), dia, dia.plusDays(6)));
+            assertTrue(repoReservas.contarReservasPorDiaNaSemana(201L, dia, dia.plusDays(6)).isEmpty());
             banco.update("""
                     INSERT INTO pagamento(reserva_id, status_id, valor_total, valor_taxa,
                         valor_restante, percentual_taxa, aprovacao_simulada)
@@ -110,6 +115,7 @@ class TarifaConcorrenciaMySqlTest {
                 INSERT INTO disponibilidade (quadra_id,dia_semana,hora_inicio,hora_fim,disponivel,fl_ativo)
                 VALUES (104,'QUARTA_FEIRA','14:00','16:00',b'1',b'1')
                 """);
+        verificarIsolamento(banco, disponibilidade, admin);
         var quarta = new FaixaQuadraService.Faixa(DiaSemana.QUARTA_FEIRA, inicio, fim, new BigDecimal("90.00"));
         Long logsTarifa = contar(banco, "log_tarifa");
         Long logsDisponibilidade = contar(banco, "log_disponibilidade");
@@ -131,6 +137,22 @@ class TarifaConcorrenciaMySqlTest {
         transacao.executeWithoutResult(tx -> faixas.excluir(104L, id, admin));
         assertEquals(0L, banco.queryForObject("SELECT COUNT(*) FROM tarifa WHERE dia_semana='TERCA_FEIRA' AND fl_ativo=1", Long.class));
         assertEquals(0L, banco.queryForObject("SELECT COUNT(*) FROM disponibilidade WHERE id=? AND fl_ativo=1", Long.class, id));
+    }
+
+    private void verificarIsolamento(JdbcTemplate banco, DisponibilidadeService servico, Usuario admin) {
+        banco.update("INSERT INTO usuario(id,email,perfil,tentativas_login) VALUES (201,'admin2@example.invalid','Administrador',0)");
+        banco.update("INSERT INTO arena(id,administrador_id,status_id,percentual_taxa_reserva) SELECT 203,201,id,15 FROM arena_status WHERE descricao='Ativa'");
+        banco.update("INSERT INTO quadra(id,arena_id) VALUES (204,203)");
+        banco.update("""
+                INSERT INTO disponibilidade (quadra_id,dia_semana,hora_inicio,hora_fim,disponivel,fl_ativo)
+                VALUES (204,'SABADO','10:00','11:00',1,1),
+                       (104,'SABADO','11:00','12:00',0,1),
+                       (104,'SABADO','12:00','13:00',1,0)
+                """);
+        assertEquals(java.util.List.of(104L), servico.listarDisponibilidades(admin).stream()
+                .map(d -> d.getQuadra().getId()).toList());
+        assertEquals(java.util.List.of(204L), servico.listarDisponibilidades(usuario(201L, "Administrador")).stream()
+                .map(d -> d.getQuadra().getId()).toList());
     }
 
     private Long contar(JdbcTemplate banco, String tabela) {

@@ -179,7 +179,7 @@ public class BloqueioQuadraService {
         );
 
         if (existeBloqueio) {
-            throw new IllegalArgumentException(
+            throw new ConflitoAgendaException(
                     "A quadra está bloqueada nesse dia e horário.");
         }
     }
