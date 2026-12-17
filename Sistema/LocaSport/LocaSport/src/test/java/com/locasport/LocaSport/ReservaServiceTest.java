@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport;
 
+import com.locasport.LocaSport.dto.IntervaloAgenda;
 import com.locasport.LocaSport.Service.ReservaService;
 import com.locasport.LocaSport.Service.CancelamentoService;
 import com.locasport.LocaSport.Service.BloqueioQuadraService;
@@ -192,6 +193,8 @@ void naoDeveFazerNadaQuandoNaoExistiremReservasExpiradas() {
         arena.setStatus(ativa);
         quadra.setArena(arena);
         when(quadraRepository.findById(1L)).thenReturn(Optional.of(quadra));
+        when(disponibilidadeService.intervalosDoDia(1L, "QUINTA_FEIRA"))
+                .thenReturn(List.of(new IntervaloAgenda(LocalTime.MIN, LocalTime.MAX)));
         when(tarifaService.listarHorariosDeInicio(1L, DiaSemana.QUINTA_FEIRA, 1))
                 .thenReturn(List.of(LocalTime.of(14, 0), LocalTime.of(15, 0), LocalTime.of(16, 0),
                         LocalTime.of(17, 0), LocalTime.of(18, 0)));

@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.dto.ProximaReservaResponse;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 import com.locasport.LocaSport.model.DiaSemana;
 import com.locasport.LocaSport.model.LogPagamento;
@@ -376,58 +377,26 @@ public class ReservaService {
                                 diaSemana,
                                 duracaoHoras);
 
+                if (horariosCandidatos.isEmpty()
+                        || (data.equals(hoje) && !horariosCandidatos.getLast().isAfter(agora.toLocalTime()))) {
+                        return List.of();
+                }
+                var janelas = disponibilidadeService.intervalosDoDia(quadraId, diaSemana.name());
+                if (janelas.isEmpty()) return List.of();
+                var bloqueios = bloqueioQuadraService.bloqueiosDoDia(quadraId, data);
+                // Uma pendência ocupa o horário até a transição de status, mesmo após o prazo.
+                var ocupacoes = reservaRepository.ocupacoesDoDia(quadraId, data);
                 List<LocalTime> horariosDisponiveis = new ArrayList<>();
-
                 for (LocalTime inicio : horariosCandidatos) {
-
+                        if (!LocalDateTime.of(data, inicio).isAfter(agora)) continue;
                         LocalTime fim = inicio.plusHours(duracaoHoras);
-
-                        if (!LocalDateTime.of(data, inicio).isAfter(agora)) {
-                                continue;
-                        }
-
-                        Reserva reservaTeste = new Reserva();
-
-                        reservaTeste.setQuadra(quadra);
-                        reservaTeste.setData(data);
-                        reservaTeste.setHora_Inicio(inicio);
-                        reservaTeste.setHora_Fim(fim);
-
-                        boolean disponivel = true;
-
-                        try {
-                                disponibilidadeService.validarDisponibilidade(
-                                        reservaTeste);
-                        } catch (IllegalArgumentException e) {
-                                disponivel = false;
-                        }
-
-                        if (!disponivel) {
-                                continue;
-                        }
-
-                        try {
-                                bloqueioQuadraService.validarBloqueio(
-                                        reservaTeste);
-                        } catch (IllegalArgumentException e) {
-                                disponivel = false;
-                        }
-
-                        if (!disponivel) {
-                                continue;
-                        }
-
-                        boolean existeConflito = reservaRepository.existeConflito(
-                                quadraId,
-                                data,
-                                inicio,
-                                fim);
-
-                        if (!existeConflito) {
+                        if (!fim.isAfter(inicio)) continue;
+                        if (janelas.stream().noneMatch(j -> j.cobre(inicio, fim))) continue;
+                        if (bloqueios.stream().anyMatch(b -> b.sobrepoe(inicio, fim))) continue;
+                        if (ocupacoes.stream().noneMatch(r -> r.sobrepoe(inicio, fim))) {
                                 horariosDisponiveis.add(inicio);
                         }
                 }
-
                 return horariosDisponiveis;
         }
 
@@ -554,7 +523,7 @@ public class ReservaService {
                 return reservaRepository.listarNoPeriodo(administradorId, inicio, fim, quadraId, pagina);
         }
 
-        public List<Reserva> buscarProximasReservas(Long administradorId, org.springframework.data.domain.Pageable pagina) {
+        public List<ProximaReservaResponse> buscarProximasReservas(Long administradorId, org.springframework.data.domain.Pageable pagina) {
                 LocalDateTime agora = HorarioLocaSport.emHorarioLocal(relogio.instant());
 
                 return reservaRepository.buscarProximasReservasPorAdministrador(

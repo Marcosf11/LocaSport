@@ -226,7 +226,6 @@ public class ReservaController {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "O CSV excede o limite de reservas. Use PDF ou Excel com filtros.");
         }
-        return reservas.stream()
-                .map(ProximaReservaResponse::de).toList();
+        return reservas;
     }
 }

@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.dto.IntervaloAgenda;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 
 import com.locasport.LocaSport.model.Disponibilidade;
@@ -177,6 +178,11 @@ public class DisponibilidadeService {
             throw new AccessDeniedException("Somente administradores podem consultar a lista de disponibilidades.");
         }
         return disponibilidadeRepository.listarDisponiveisPorAdministrador(usuario.getId());
+    }
+
+    public List<IntervaloAgenda> intervalosDoDia(Long quadraId, String diaSemana) {
+        return disponibilidadeRepository.buscarIntervalosDisponiveis(quadraId, diaSemana).stream()
+                .map(d -> new IntervaloAgenda(d.getHoraInicio(), d.getHoraFim())).toList();
     }
 
     private void validarAdministrador(Usuario usuario) {

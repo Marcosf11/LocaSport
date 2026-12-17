@@ -1,6 +1,8 @@
 
 package com.locasport.LocaSport.repository;
 
+import com.locasport.LocaSport.dto.IntervaloAgenda;
+import com.locasport.LocaSport.dto.ProximaReservaResponse;
 import com.locasport.LocaSport.model.Reserva;
 import com.locasport.LocaSport.dto.ReservaPainelResponse;
 import com.locasport.LocaSport.dto.ReservasPorDiaResponse;
@@ -69,6 +71,15 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       @Param("horaInicio") LocalTime horaInicio,
       @Param("horaFim") LocalTime horaFim);
 
+  @Query("""
+      SELECT new com.locasport.LocaSport.dto.IntervaloAgenda(r.Hora_Inicio, r.Hora_Fim)
+      FROM Reserva r
+      WHERE r.quadra.id = :quadraId AND r.data = :data
+        AND r.Hora_Inicio IS NOT NULL AND r.Hora_Fim IS NOT NULL
+        AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo')
+      """)
+  List<IntervaloAgenda> ocupacoesDoDia(@Param("quadraId") Long quadraId, @Param("data") LocalDate data);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT r FROM Reserva r WHERE r.id = :id")
   Optional<Reserva> buscarPorIdComBloqueio(@Param("id") Long id);
@@ -119,18 +130,18 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       @Param("fim") LocalDate fim);
 
   @Query("""
-      SELECT r
-      FROM Reserva r
-      WHERE r.quadra.arena.administrador.id = :administradorId
+      SELECT new com.locasport.LocaSport.dto.ProximaReservaResponse(
+          r.id, r.data, r.Hora_Inicio, r.Hora_Fim, u.id, u.nome, q.id, q.descricao, s.id, s.descricao)
+      FROM Reserva r JOIN r.quadra q JOIN r.status s LEFT JOIN r.usuario u
+      WHERE q.arena.administrador.id = :administradorId
         AND (
             r.data > :hoje
             OR (r.data = :hoje AND r.Hora_Inicio >= :horaAtual)
         )
-        AND LOWER(r.status.descricao) <> 'cancelada'
+        AND LOWER(s.descricao) <> 'cancelada'
       ORDER BY r.data ASC, r.Hora_Inicio ASC, r.id ASC
       """)
-  @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"usuario", "quadra", "status"})
-  List<Reserva> buscarProximasReservasPorAdministrador(
+  List<ProximaReservaResponse> buscarProximasReservasPorAdministrador(
       @Param("administradorId") Long administradorId,
       @Param("hoje") LocalDate hoje,
       @Param("horaAtual") LocalTime horaAtual, org.springframework.data.domain.Pageable pagina);

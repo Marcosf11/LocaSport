@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.Service;
 
+import com.locasport.LocaSport.dto.IntervaloAgenda;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 
 import java.time.LocalDate;
@@ -182,6 +183,10 @@ public class BloqueioQuadraService {
             throw new ConflitoAgendaException(
                     "A quadra está bloqueada nesse dia e horário.");
         }
+    }
+
+    List<IntervaloAgenda> bloqueiosDoDia(Long quadraId, LocalDate data) {
+        return bloqueioRepository.bloqueiosDoDia(quadraId, data);
     }
 
     private void validarAdministrador(Usuario usuario) {

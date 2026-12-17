@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.repository;
 
+import com.locasport.LocaSport.dto.IntervaloAgenda;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -39,6 +40,13 @@ public interface BloqueioQuadraRepository
             @Param("horaInicio") LocalTime horaInicio,
             @Param("horaFim") LocalTime horaFim
     );
+
+    @Query("""
+        SELECT new com.locasport.LocaSport.dto.IntervaloAgenda(b.horaInicio, b.horaFim)
+        FROM BloqueioQuadra b
+        WHERE b.quadra.id = :quadraId AND b.data = :data AND b.flAtivo = true
+        """)
+    List<IntervaloAgenda> bloqueiosDoDia(@Param("quadraId") Long quadraId, @Param("data") LocalDate data);
 
     void deleteByQuadraId(Long quadraId);
 }
