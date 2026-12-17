@@ -154,9 +154,9 @@ class PagamentoExpiracaoTest {
         verify(logsReserva, never()).save(argThat(log -> "ExpiracaoAutomatica".equals(log.getAcao())));
         verify(cancelamentos).notificarConfirmacao(reserva, false);
         var ordem = inOrder(reservas, pagamentos, mercadoPago);
+        ordem.verify(mercadoPago).consultarOrder(ORDER);
         ordem.verify(reservas).buscarPorIdComBloqueio(5L);
         ordem.verify(pagamentos).bloquearPorId(10L);
-        ordem.verify(mercadoPago).consultarOrder(ORDER);
     }
 
     @ParameterizedTest
@@ -320,19 +320,63 @@ class PagamentoExpiracaoTest {
         verify(mercadoPago, never()).cancelarOrderCartao(anyString(), anyBoolean(), anyBoolean());
     }
 
+    @Test void falhaDeConsultaNaoLiberaHorario() {
+        prepararExpiracao();
+        when(mercadoPago.consultarOrder(ORDER)).thenThrow(new ResourceAccessException("timeout"));
+        scheduler.verificarReservasExpiradas();
+        verify(reservas, never()).buscarPorIdComBloqueio(anyLong());
+        verify(reservas, never()).save(any());
+        assertEquals("Pendente", RegistroLog.status(reserva));
+    }
+
+    @Test void novaCobrancaEntreConsultaEBloqueioImpedeExpiracao() {
+        prepararExpiracao();
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(c -> {
+            pagamento.setMercadoPagoOrderId("OUTRA");
+            return order(false, "action_required", "waiting_transfer");
+        });
+        scheduler.verificarReservasExpiradas();
+        assertEquals("Pendente", RegistroLog.status(reserva));
+        verify(cancelamentos, never()).solicitarCancelamentoCobranca(any());
+    }
+
+    @Test void pagamentoPendenteVencidoSoEnfileiraCancelamento() {
+        when(pagamentos.buscarCobrancasParaExpirar(any(), eq(0L), any())).thenReturn(List.of(10L));
+        when(pagamentos.findById(10L)).thenReturn(Optional.of(pagamento));
+        servico.expirarPagamentosPendentes();
+        verify(cancelamentos).solicitarCancelamentoCobranca(pagamento);
+        verifyNoInteractions(mercadoPago);
+    }
+
+    @Test void prazoRevistoSobBloqueioImpedeCancelamento() {
+        when(pagamentos.buscarCobrancasParaExpirar(any(), eq(0L), any())).thenReturn(List.of(10L));
+        when(pagamentos.findById(10L)).thenReturn(Optional.of(pagamento));
+        reserva.setDataExpiracao(PRAZO.plusHours(1));
+        servico.expirarPagamentosPendentes();
+        verify(pagamentos).bloquearPorId(10L);
+        verify(cancelamentos, never()).solicitarCancelamentoCobranca(any());
+    }
+
     private void prepararOperacao() {
         when(banco.queryForList(contains("FROM pagamento_operacao"), eq(5))).thenReturn(
                 List.of(Map.of("id", 7L, "tentativas", 0)), List.of(Map.of("id", 7L, "tentativas", 1)));
-        when(banco.update(contains("SET proxima_tentativa"), eq(7L), anyInt(), eq(5))).thenReturn(1);
-        when(banco.queryForMap(contains("SELECT concluida"), eq(7L))).thenReturn(
-                Map.of("concluida", false, "tentativas", 1), Map.of("concluida", false, "tentativas", 2));
+        when(transacao.execute(any())).thenAnswer(c -> c.<org.springframework.transaction.support.TransactionCallback<?>>getArgument(0)
+                .doInTransaction(mock(TransactionStatus.class)));
+        var tentativa = new java.util.concurrent.atomic.AtomicInteger();
+        when(banco.update(contains("SET proxima_tentativa"), eq(7L), anyInt(), eq(5))).thenAnswer(c -> {
+            tentativa.incrementAndGet();
+            return 1;
+        });
+        when(banco.queryForMap(contains("SELECT concluida"), eq(7L))).thenAnswer(c ->
+                Map.of("concluida", false, "tentativas", tentativa.get(), "pagamento_id", 10L));
         when(banco.queryForMap(contains("JOIN pagamento"), eq(7L)))
                 .thenReturn(Map.of("operacao", "CANCELAR", "mercado_pago_order_id", ORDER));
         when(banco.update(contains("SET concluida = TRUE"), eq(7L))).thenReturn(1);
     }
 
     private void prepararExpiracao() {
-        when(reservas.buscarIdsReservasExpiradas(any())).thenReturn(List.of(5L));
+        when(reservas.buscarIdsReservasExpiradas(any(), anyLong(), any())).thenReturn(List.of(5L));
+        when(pagamentos.findById(10L)).thenReturn(Optional.of(pagamento));
         when(pagamentos.buscarIdsPendentesDaReserva(5L)).thenReturn(List.of(10L));
         when(logsReserva.existsByReserva_IdAndAcao(5L, "ExpiracaoAutomatica")).thenReturn(true);
     }

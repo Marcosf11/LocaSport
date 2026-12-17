@@ -167,6 +167,7 @@ class PagamentoConcorrenciaMySqlTest {
         var webhookIniciou = new CountDownLatch(1);
         var webhookConsultou = new CountDownLatch(1);
         when(mercadoPago.consultarOrder("ORD-EXPIRACAO")).thenAnswer(chamada -> {
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
             schedulerConsultou.countDown();
             assertTrue(liberarConsulta.await(10, TimeUnit.SECONDS));
             return order;
@@ -184,7 +185,8 @@ class PagamentoConcorrenciaMySqlTest {
                     return servico.processarOrderMercadoPago("ORD-EXPIRACAO", false).getId();
                 }));
                 assertTrue(webhookIniciou.await(5, TimeUnit.SECONDS));
-                assertFalse(webhookConsultou.await(300, TimeUnit.MILLISECONDS));
+                assertTrue(webhookConsultou.await(5, TimeUnit.SECONDS));
+                assertEquals(cobranca, webhook.get(5, TimeUnit.SECONDS));
                 liberarConsulta.countDown();
                 expiracao.get(10, TimeUnit.SECONDS);
                 assertEquals(cobranca, webhook.get(10, TimeUnit.SECONDS));

@@ -170,6 +170,44 @@ class MercadoPagoWebhookControllerTest {
         verify(eventos).registrarResultado(ID_INBOX, 2, "CONCLUIDO", null);
     }
 
+    private NotificacaoMercadoPago evento(long id) {
+        var n = new NotificacaoMercadoPago("evento-" + id,ORDER_ID,"order","PIX",AGORA);
+        ReflectionTestUtils.setField(n,"id",id);
+        return n;
+    }
+
+    @Test void falhaNaRecuperacaoNaoImpedeFilaNormal() {
+        disponibilizar(evento(ID_INBOX),0);
+        when(eventos.encerrarInterrompidasSemTentativas(AGORA,10)).thenThrow(new IllegalStateException());
+        inbox.processarPendentes();
+        verify(pagamentos).aplicarOrderDaInbox(pix);
+    }
+
+    @Test void falhaAoAdquirirNaoInterrompeProximoEvento() {
+        disponibilizar(evento(ID_INBOX),0);
+        when(eventos.buscarDisponiveis(eq(AGORA),any())).thenReturn(List.of(evento(41L),evento(ID_INBOX)));
+        when(eventos.adquirir(41L,0,AGORA,AGORA.plusMinutes(5))).thenThrow(new IllegalStateException());
+        inbox.processarPendentes();
+        verify(pagamentos).aplicarOrderDaInbox(pix);
+    }
+
+    @Test void falhaAoReagendarNaoInterrompeProximoEvento() {
+        disponibilizar(evento(ID_INBOX),0);
+        when(eventos.buscarDisponiveis(eq(AGORA),any())).thenReturn(List.of(evento(41L),evento(ID_INBOX)));
+        when(eventos.adquirir(41L,0,AGORA,AGORA.plusMinutes(5))).thenReturn(1);
+        when(pagamentos.consultarOrderDaInbox(ORDER_ID,false)).thenThrow(new ResourceAccessException("timeout")).thenReturn(pix);
+        when(eventos.registrarResultado(41L,1,"PENDENTE",AGORA.plusSeconds(30))).thenThrow(new IllegalStateException());
+        inbox.processarPendentes();
+        verify(pagamentos).aplicarOrderDaInbox(pix);
+    }
+
+    @Test void ultimaTentativaNaoReagenda() {
+        disponibilizar(evento(ID_INBOX),9);
+        when(pagamentos.consultarOrderDaInbox(ORDER_ID,false)).thenThrow(new ResourceAccessException("timeout"));
+        inbox.processarPendentes();
+        verify(eventos).registrarResultado(ID_INBOX,10,"FALHA_FINAL",null);
+    }
+
     private NotificacaoMercadoPago eventoSalvo() {
         var captor = ArgumentCaptor.forClass(NotificacaoMercadoPago.class);
         verify(eventos).saveAndFlush(captor.capture());

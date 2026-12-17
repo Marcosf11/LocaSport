@@ -681,7 +681,7 @@ public class PagamentoService {
                 Map<?, ?> order = checkoutPro ? mercadoPagoService.consultarOrder(orderId, true)
                         : mercadoPagoService.consultarOrder(orderId);
                 LocalDateTime observadaEm = agoraUtc();
-                return new OrderDaInbox(orderId, checkoutPro, order, observadaEm, consultarAprovacaoDaInbox(order, checkoutPro));
+                return new OrderDaInbox(orderId, checkoutPro, order, observadaEm, consultarAprovacaoDaOrder(order, checkoutPro, true));
         }
 
         void aplicarOrderDaInbox(OrderDaInbox consulta) {
@@ -694,13 +694,15 @@ public class PagamentoService {
                         RegistroLog.sistema(RegistroLog.WEBHOOK), consulta.observadaEm(), p -> consulta.aprovadaEm());
         }
 
-        private LocalDateTime consultarAprovacaoDaInbox(Map<?, ?> order, boolean checkoutPro) {
+        private LocalDateTime consultarAprovacaoDaOrder(Map<?, ?> order, boolean checkoutPro, boolean propagar) {
                 if (!orderAprovada(order) || !(order.get("transactions") instanceof Map<?, ?> transacoes)
                         || !(transacoes.get("payments") instanceof List<?> itens)) return null;
                 for (Object item : itens) {
                         if (item instanceof Map<?, ?> transacao && orderAprovada(transacao)) {
-                                return mercadoPagoService.consultarAprovacao(texto(transacao, "reference_id"), checkoutPro,
-                                        new BigDecimal(texto(order, "total_amount")), true);
+                                String referencia = texto(transacao, "reference_id");
+                                var valor = new BigDecimal(texto(order, "total_amount"));
+                                return propagar ? mercadoPagoService.consultarAprovacao(referencia, checkoutPro, valor, true)
+                                        : mercadoPagoService.consultarAprovacao(referencia, checkoutPro, valor);
                         }
                 }
                 return null;
@@ -1219,53 +1221,94 @@ public class PagamentoService {
                         RegistroLog.dados("statusExterno", texto(order, "status"))));
         }
 
+        private final LoteExpiracao expiracoes = new LoteExpiracao();
+
         public void expirarPagamentosPendentes() {
-                var candidatos = new LinkedHashSet<>(pagamentoRepository.buscarIdsPagamentosPendentesExpirados(agoraUtc()));
-                candidatos.addAll(pagamentoRepository.buscarIdsExpiradosSemConfirmacao(null));
-                for (Long id : candidatos) {
-                        try {
-                                transacao.executeWithoutResult(ignorado -> encaminharExpiracao(id));
-                        } catch (RuntimeException erro) {
-                                log.warn("Expiração da cobrança {} será reavaliada: {}", id, erro.getClass().getSimpleName());
-                        }
-                }
+                var agora = agoraUtc();
+                expiracoes.executar((ultimo, pagina) -> pagamentoRepository.buscarCobrancasParaExpirar(agora, ultimo, pagina),
+                        this::encaminharExpiracao, log, "cobrança");
         }
 
         private void encaminharExpiracao(Long id) {
-                Long reservaId = pagamentoRepository.buscarReservaPorPagamento(id).orElseThrow();
-                reservaRepository.buscarPorIdComBloqueio(reservaId).orElseThrow();
-                Pagamento pagamento = pagamentoRepository.bloquearPorId(id).orElseThrow();
-                var prazo = prazoEfetivo(pagamento);
-                if ("Expirado".equalsIgnoreCase(RegistroLog.status(pagamento))) {
-                        reconciliarCobranca(pagamento);
-                        if (pagamentoRepository.buscarIdsExpiradosSemConfirmacao(reservaId).contains(id)) {
-                                cancelamentos.solicitarCancelamentoCobranca(pagamento);
-                        }
-                } else if ("Pendente".equalsIgnoreCase(RegistroLog.status(pagamento))
-                        && prazo != null && !agoraUtc().isBefore(prazo)) {
+                var inicial = pagamentoRepository.findById(id).orElseThrow();
+                Long reservaId = inicial.getReserva().getId();
+                var consulta = "Expirado".equalsIgnoreCase(RegistroLog.status(inicial)) ? consultarCobranca(inicial) : null;
+                transacao.executeWithoutResult(tx -> {
+                        var reserva = reservaRepository.buscarPorIdComBloqueio(reservaId).orElseThrow();
+                        var pagamento = pagamentoRepository.bloquearPorId(id).orElseThrow();
+                        if (!reservaId.equals(pagamento.getReserva().getId())) return;
+                        var prazo = prazoEfetivo(pagamento);
+                        if ("Expirado".equalsIgnoreCase(RegistroLog.status(pagamento))) {
+                                if (consulta == null || !pagamentoRepository.buscarIdsExpiradosSemConfirmacao(reservaId).contains(id)) return;
+                                aplicarConsulta(pagamento, reserva, consulta);
+                                if (!pagamentoRepository.buscarIdsExpiradosSemConfirmacao(reservaId).contains(id)) return;
+                        } else if (!"Pendente".equalsIgnoreCase(RegistroLog.status(pagamento))
+                                || prazo == null || agoraUtc().isBefore(prazo)) return;
                         cancelamentos.solicitarCancelamentoCobranca(pagamento);
-                }
+                });
         }
 
-        void reconciliarAntesDeExpirarReserva(Reserva reserva) {
-                var candidatos = new LinkedHashSet<>(pagamentoRepository.buscarIdsPendentesDaReserva(reserva.getId()));
-                candidatos.addAll(pagamentoRepository.buscarIdsExpiradosSemConfirmacao(reserva.getId()));
-                for (Long id : candidatos) {
+        private Set<Long> cobrancasDaReserva(Long reservaId) {
+                var ids = new LinkedHashSet<>(pagamentoRepository.buscarIdsPendentesDaReserva(reservaId));
+                ids.addAll(pagamentoRepository.buscarIdsExpiradosSemConfirmacao(reservaId));
+                return ids;
+        }
+
+        Map<Long, ConsultaExpiracao> consultarAntesDeExpirar(Long reservaId) {
+                var consultas = new java.util.HashMap<Long, ConsultaExpiracao>();
+                for (Long id : cobrancasDaReserva(reservaId)) {
+                        consultas.put(id, consultarCobranca(pagamentoRepository.findById(id).orElseThrow()));
+                }
+                return consultas;
+        }
+
+        void reconciliarAntesDeExpirarReserva(Reserva reserva, Map<Long, ConsultaExpiracao> consultas) {
+                // Ler novamente após bloquear a reserva: uma nova cobrança exige nova consulta ao provedor.
+                for (Long id : cobrancasDaReserva(reserva.getId())) {
                         Pagamento pagamento = pagamentoRepository.bloquearPorId(id).orElseThrow();
-                        reconciliarCobranca(pagamento);
+                        aplicarConsulta(pagamento, reserva, consultas.get(id));
                         if ("Pendente".equalsIgnoreCase(RegistroLog.status(pagamento))) {
                                 cancelamentos.solicitarCancelamentoCobranca(pagamento);
                         }
                 }
         }
 
-        private void reconciliarCobranca(Pagamento pagamento) {
-                String orderId = pagamento.getMercadoPagoOrderId();
-                if (orderId == null) return;
-                Map<?, ?> order = pagamento.isMercadoPagoCheckoutPro()
-                        ? mercadoPagoService.consultarOrder(orderId, true)
-                        : mercadoPagoService.consultarOrder(orderId);
-                reconciliarOrderConsultada(pagamento, pagamento.getReserva(), order, null,
-                        RegistroLog.sistema(RegistroLog.SISTEMA), agoraUtc());
+        record ConsultaExpiracao(String orderId, boolean checkout, Map<?, ?> order,
+                LocalDateTime observadaEm, LocalDateTime aprovadaEm) {}
+
+        private ConsultaExpiracao consultarCobranca(Pagamento pagamento) {
+                String id = pagamento.getMercadoPagoOrderId();
+                boolean checkout = pagamento.isMercadoPagoCheckoutPro();
+                if (id == null) return new ConsultaExpiracao(null, checkout, null, null, null);
+                var order = checkout ? mercadoPagoService.consultarOrder(id, true) : mercadoPagoService.consultarOrder(id);
+                return prepararConsulta(pagamento, order);
+        }
+
+        ConsultaExpiracao prepararConsulta(Pagamento pagamento, Map<?, ?> order) {
+                var instante = agoraUtc();
+                var checkout = pagamento.isMercadoPagoCheckoutPro();
+                LocalDateTime aprovada = null;
+                if (orderAprovada(order) && !"Aprovado".equalsIgnoreCase(RegistroLog.status(pagamento))) {
+                        if (MetodoCartao.corresponde(pagamento.getMetodoPagamento())) {
+                                var tipo = MetodoCartao.valueOf(pagamento.getMetodoPagamento()).getTipoMercadoPago();
+                                validarTransacaoCartao(order, pagamento.getValorTaxa(), tipo, checkout);
+                        } else {
+                                validarPixAprovado(order, pagamento);
+                        }
+                        aprovada = consultarAprovacaoDaOrder(order, checkout, false);
+                }
+                return new ConsultaExpiracao(pagamento.getMercadoPagoOrderId(), checkout, order, instante, aprovada);
+        }
+
+        void aplicarConsulta(Pagamento pagamento, Reserva reserva, ConsultaExpiracao consulta) {
+                if (consulta == null || !java.util.Objects.equals(consulta.orderId(), pagamento.getMercadoPagoOrderId())
+                        || consulta.checkout() != pagamento.isMercadoPagoCheckoutPro()
+                        || !reserva.getId().equals(pagamento.getReserva().getId())) {
+                        throw new java.util.ConcurrentModificationException("Cobrança alterada durante a conciliação.");
+                }
+                if (consulta.orderId() != null) {
+                        reconciliarOrderConsultada(pagamento, reserva, consulta.order(), null,
+                                RegistroLog.sistema(RegistroLog.SISTEMA), consulta.observadaEm(), p -> consulta.aprovadaEm());
+                }
         }
 }

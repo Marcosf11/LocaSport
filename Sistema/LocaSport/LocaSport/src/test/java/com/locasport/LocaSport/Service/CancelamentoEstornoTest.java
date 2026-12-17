@@ -10,7 +10,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -470,23 +469,77 @@ class CancelamentoEstornoTest {
         return original;
     }
 
+    @Test void falhaAoAssumirNaoInterrompeFila() {
+        prepararExecutor(true);
+        when(banco.queryForList(contains("ORDER BY proxima_tentativa"), eq(5))).thenReturn(
+                List.of(Map.of("id",6L,"tentativas",0),Map.of("id",7L,"tentativas",0)));
+        when(banco.update(contains("tentativas = tentativas + 1"),eq(6L),eq(0),eq(5)))
+                .thenThrow(new IllegalStateException());
+        scheduler.processar();
+        verify(banco).queryForMap(contains("SELECT concluida"),eq(7L));
+    }
+
+    @Test void falhaAoRegistrarErroNaoInterrompeFila() {
+        prepararExecutor(false);
+        when(banco.queryForList(contains("ORDER BY proxima_tentativa"),eq(5))).thenReturn(
+                List.of(Map.of("id",7L,"tentativas",0),Map.of("id",8L,"tentativas",0)));
+        when(mercadoPago.consultarOrder(ORDER)).thenThrow(new ResourceAccessException("timeout"));
+        when(banco.update(contains("TIMESTAMPADD"),anyString(),anyLong(),eq(7L),eq(1)))
+                .thenThrow(new IllegalStateException());
+        scheduler.processar();
+        verify(banco).update(contains("tentativas = tentativas + 1"),eq(8L),eq(0),eq(5));
+    }
+
+    @Test void tentativaSubstituidaNaoEnviaEstorno() throws Exception {
+        prepararExecutor(false);
+        registro("CLIENTE", true);
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(c -> order(false));
+        when(banco.queryForMap(contains("SELECT concluida"),eq(7L))).thenReturn(
+                Map.of("concluida",false,"tentativas",1,"pagamento_id",10L),
+                Map.of("concluida",false,"tentativas",2,"pagamento_id",10L));
+        scheduler.processar();
+        verify(banco,times(2)).queryForMap(contains("SELECT concluida"),eq(7L));
+        verify(mercadoPago,never()).estornarOrder(anyString(),anyBoolean());
+    }
+
+    @Test void provedorSempreForaDaTransacaoDeEstorno() throws Exception {
+        prepararExecutor(false);
+        registro("CLIENTE", true);
+        var emTransacao = new java.util.concurrent.atomic.AtomicBoolean();
+        doAnswer(c -> {
+            emTransacao.set(true);
+            try {
+                return c.<org.springframework.transaction.support.TransactionCallback<?>>getArgument(0)
+                        .doInTransaction(mock(TransactionStatus.class));
+            } finally { emTransacao.set(false); }
+        }).when(transacao).execute(any());
+        when(mercadoPago.consultarOrder(ORDER)).thenAnswer(c -> {
+            assertFalse(emTransacao.get());
+            return order(false);
+        });
+        when(mercadoPago.estornarOrder(ORDER,false)).thenAnswer(c -> {
+            assertFalse(emTransacao.get());
+            throw new ResourceAccessException("timeout");
+        });
+        scheduler.processar();
+        verify(mercadoPago).estornarOrder(ORDER,false);
+    }
+
     private void prepararExecutor(boolean concluida) {
         prepararExecutor(concluida, 0);
     }
 
     private void prepararExecutor(boolean concluida, int anteriores) {
         prepararVinculoDaOrder();
-        doAnswer(chamada -> {
-            chamada.<Consumer<TransactionStatus>>getArgument(0).accept(mock(TransactionStatus.class));
-            return null;
-        }).when(transacao).executeWithoutResult(any());
+        when(transacao.execute(any())).thenAnswer(c -> c.<org.springframework.transaction.support.TransactionCallback<?>>getArgument(0)
+                .doInTransaction(mock(TransactionStatus.class)));
         when(banco.queryForList(contains("ORDER BY proxima_tentativa"), eq(5)))
                 .thenReturn(List.of(Map.of("id", 7L, "tentativas", anteriores)));
         when(banco.update(contains("tentativas = tentativas + 1"), eq(7L), eq(anteriores), eq(5))).thenReturn(1);
         when(banco.queryForMap(contains("FROM pagamento_operacao o JOIN"), eq(7L)))
                 .thenReturn(Map.of("operacao", "ESTORNAR", "mercado_pago_order_id", ORDER));
         when(banco.queryForMap(contains("SELECT concluida"), eq(7L)))
-                .thenReturn(Map.of("concluida", concluida, "tentativas", anteriores + 1));
+                .thenReturn(Map.of("concluida", concluida, "tentativas", anteriores + 1, "pagamento_id", 10L));
     }
 
     private void prepararVinculoDaOrder() {

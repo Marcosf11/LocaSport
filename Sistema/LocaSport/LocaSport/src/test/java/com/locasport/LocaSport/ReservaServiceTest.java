@@ -141,7 +141,7 @@ class ReservaServiceTest {
         when(reservaRepository.buscarPorIdComBloqueio(1L)).thenReturn(Optional.of(reserva));
         ReservaStatus cancelada = new ReservaStatus();
 
-        when(reservaRepository.buscarIdsReservasExpiradas(any(LocalDateTime.class)))
+        when(reservaRepository.buscarIdsReservasExpiradas(any(LocalDateTime.class), eq(0L), any()))
                 .thenReturn(List.of(1L));
         org.springframework.test.util.ReflectionTestUtils.setField(reservaService, "transacao", transacao);
         org.springframework.test.util.ReflectionTestUtils.setField(reservaService, "conciliacaoPagamentos", conciliacaoPagamentos);
@@ -171,7 +171,7 @@ class ReservaServiceTest {
 void naoDeveFazerNadaQuandoNaoExistiremReservasExpiradas() {
     when(relogio.instant()).thenReturn(Instant.parse("2026-11-26T17:39:00Z"));
 
-    when(reservaRepository.buscarIdsReservasExpiradas(any(LocalDateTime.class)))
+    when(reservaRepository.buscarIdsReservasExpiradas(any(LocalDateTime.class), eq(0L), any()))
             .thenReturn(List.of());
 
     reservaService.cancelarReservasExpiradas();

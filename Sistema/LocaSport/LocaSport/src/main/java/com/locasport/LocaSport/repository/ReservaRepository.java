@@ -89,11 +89,11 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       FROM Reserva r
       WHERE r.status.id IN (SELECT s.id FROM ReservaStatus s WHERE LOWER(s.descricao) = 'pendente')
         AND r.dataExpiracao IS NOT NULL
-        AND r.dataExpiracao <= :agora
+        AND r.dataExpiracao <= :agora AND r.id > :ultimo
       ORDER BY r.id
       """)
   List<Long> buscarIdsReservasExpiradas(
-      @Param("agora") LocalDateTime agora);
+      @Param("agora") LocalDateTime agora, @Param("ultimo") Long ultimo, org.springframework.data.domain.Pageable pagina);
 
   @Query("""
       SELECT COUNT(r)

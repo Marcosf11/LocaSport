@@ -400,18 +400,18 @@ public class ReservaService {
                 return horariosDisponiveis;
         }
 
+        private final LoteExpiracao expiracoes = new LoteExpiracao();
+
         public void cancelarReservasExpiradas() {
                 LocalDateTime agora = HorarioLocaSport.emUtc(relogio.instant());
-                for (Long id : reservaRepository.buscarIdsReservasExpiradas(agora)) {
-                        try {
-                                transacao.executeWithoutResult(ignorado -> expirarReserva(id, agora));
-                        } catch (RuntimeException erro) {
-                                log.warn("Expiração da reserva {} será reavaliada: {}", id, erro.getClass().getSimpleName());
-                        }
-                }
+                expiracoes.executar((ultimo, pagina) -> reservaRepository.buscarIdsReservasExpiradas(agora, ultimo, pagina),
+                        id -> {
+                                var consultas = conciliacaoPagamentos.consultarAntesDeExpirar(id);
+                                transacao.executeWithoutResult(tx -> expirarReserva(id, agora, consultas));
+                        }, log, "reserva");
         }
 
-        private void expirarReserva(Long id, LocalDateTime agora) {
+        private void expirarReserva(Long id, LocalDateTime agora, java.util.Map<Long, PagamentoService.ConsultaExpiracao> consultas) {
                 Reserva reserva = reservaRepository
                         .buscarPorIdComBloqueio(id)
                         .orElse(null);
@@ -432,7 +432,7 @@ public class ReservaService {
                         return;
                 }
 
-                conciliacaoPagamentos.reconciliarAntesDeExpirarReserva(reserva);
+                conciliacaoPagamentos.reconciliarAntesDeExpirarReserva(reserva, consultas);
                 if (!"Pendente".equalsIgnoreCase(RegistroLog.status(reserva))) return;
 
                 Pagamento pagamento = pagamentoRepository

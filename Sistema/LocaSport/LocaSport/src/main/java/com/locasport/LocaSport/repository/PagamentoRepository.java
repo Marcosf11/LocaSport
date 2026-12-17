@@ -117,21 +117,23 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
             @Param("usuarioId") Long usuarioId,
             @Param("agora") LocalDateTime agora, @Param("reservaId") Long reservaId);
 
-    @Query("""
-            SELECT p.id
-            FROM Pagamento p
-            WHERE LOWER(p.status.descricao) = 'pendente'
-              AND p.mercadoPagoOrderId IS NOT NULL
-              AND (
-                  (p.dataExpiracao IS NOT NULL AND p.dataExpiracao <= :agora
-                      AND (p.dataCriacao IS NULL OR p.dataExpiracao >= p.dataCriacao))
-                  OR
-                  (p.reserva.dataExpiracao IS NOT NULL
-                      AND p.reserva.dataExpiracao <= :agora)
-              )
-            """)
-    List<Long> buscarIdsPagamentosPendentesExpirados(
-            @Param("agora") LocalDateTime agora);
+    // Uma operação já persistida tem seu próprio prazo, tentativas e revisão manual.
+    @Query(value = """
+            SELECT p.id FROM pagamento p JOIN pagamento_status st ON st.id=p.status_id
+            JOIN reserva r ON r.id=p.reserva_id
+            WHERE p.id > :ultimo AND p.mercado_pago_order_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM pagamento_operacao o
+                              WHERE o.pagamento_id=p.id AND o.operacao='CANCELAR')
+              AND ((LOWER(st.descricao)='pendente' AND
+                    ((p.data_expiracao <= :agora AND (p.data_criacao IS NULL OR p.data_expiracao >= p.data_criacao))
+                      OR r.data_expiracao <= :agora))
+                OR (LOWER(st.descricao)='expirado' AND NOT EXISTS (
+                    SELECT 1 FROM log_pagamento l WHERE l.pagamento_id=p.id
+                    AND l.acao IN ('CobrancaEncerradaNoProvedor','CobrancaCanceladaReconciliada'))))
+            ORDER BY p.id
+            """, nativeQuery = true)
+    List<Long> buscarCobrancasParaExpirar(@Param("agora") LocalDateTime agora,
+            @Param("ultimo") Long ultimo, org.springframework.data.domain.Pageable pagina);
 
     @Query("""
             SELECT p.id FROM Pagamento p WHERE p.reserva.id = :reservaId

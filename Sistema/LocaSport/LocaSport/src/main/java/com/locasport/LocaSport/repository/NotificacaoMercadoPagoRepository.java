@@ -44,9 +44,10 @@ public interface NotificacaoMercadoPagoRepository extends JpaRepository<Notifica
 
     @Modifying
     @Transactional
-    @Query("""
-            UPDATE NotificacaoMercadoPago n SET n.estadoProcessamento = 'FALHA_FINAL', n.disponivelEm = NULL
-            WHERE n.estadoProcessamento = 'PROCESSANDO' AND n.disponivelEm <= :agora AND n.tentativas >= :maximo
-            """)
+    @Query(value = """
+            UPDATE webhook_mercado_pago SET estado_processamento = 'FALHA_FINAL', disponivel_em = NULL
+            WHERE estado_processamento = 'PROCESSANDO' AND disponivel_em <= :agora AND tentativas >= :maximo
+            ORDER BY disponivel_em, id LIMIT 30
+            """, nativeQuery = true)
     int encerrarInterrompidasSemTentativas(@Param("agora") LocalDateTime agora, @Param("maximo") int maximo);
 }

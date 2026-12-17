@@ -59,16 +59,23 @@ public class WebhookMercadoPagoInbox {
 
     @Scheduled(fixedDelay = 10000)
     public void processarPendentes() {
-        int encerradas = eventos.encerrarInterrompidasSemTentativas(agora(), MAX_TENTATIVAS);
-        if (encerradas > 0) log.warn("{} webhooks encerrados após interrupção na última tentativa.", encerradas);
+        try {
+            int encerradas = eventos.encerrarInterrompidasSemTentativas(agora(), MAX_TENTATIVAS);
+            if (encerradas > 0) log.warn("{} webhooks encerrados após interrupção na última tentativa.", encerradas);
+        } catch (RuntimeException erro) {
+            log.warn("Falha ao recuperar webhooks interrompidos ({}).", erro.getClass().getSimpleName());
+        }
 
         for (NotificacaoMercadoPago evento : eventos.buscarDisponiveis(agora(), LOTE)) {
-            LocalDateTime agora = agora();
-            if (evento.getTentativas() >= MAX_TENTATIVAS
-                    || eventos.adquirir(evento.getId(), evento.getTentativas(), agora, agora.plusMinutes(5)) == 0) {
-                continue;
+            try {
+                LocalDateTime agora = agora();
+                if (evento.getTentativas() < MAX_TENTATIVAS
+                        && eventos.adquirir(evento.getId(), evento.getTentativas(), agora, agora.plusMinutes(5)) == 1) {
+                    processar(evento);
+                }
+            } catch (RuntimeException erro) {
+                log.warn("Falha ao adquirir ou registrar o webhook {} ({}).", evento.getId(), erro.getClass().getSimpleName());
             }
-            processar(evento);
         }
     }
 
@@ -88,8 +95,10 @@ public class WebhookMercadoPagoInbox {
         } catch (RuntimeException erro) {
             boolean esgotou = tentativa >= MAX_TENTATIVAS;
             LocalDateTime proxima = esgotou ? null : agora().plusSeconds(Math.min(1800, 30L << (tentativa - 1)));
-            eventos.registrarResultado(evento.getId(), tentativa, esgotou ? "FALHA_FINAL" : "PENDENTE", proxima);
-            log.warn("Webhook {} falhou na tentativa {} ({}).", evento.getId(), tentativa, erro.getClass().getSimpleName());
+            int alteradas = eventos.registrarResultado(evento.getId(), tentativa, esgotou ? "FALHA_FINAL" : "PENDENTE", proxima);
+            if (alteradas == 1 && (tentativa == 1 || esgotou)) {
+                log.warn("Webhook {} falhou na tentativa {} ({}).", evento.getId(), tentativa, erro.getClass().getSimpleName());
+            }
         }
     }
 
