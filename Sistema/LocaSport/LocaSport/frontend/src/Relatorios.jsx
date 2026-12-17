@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { consultarReserva } from './dadosReserva'
+import { consultarRelatorio, consultarReserva } from './dadosReserva'
 import { useConsultaAdministrativa } from './reservasAdministrativo'
 import './Relatorios.css'
 import RelatorioReservas from './RelatorioReservas'
@@ -33,7 +33,12 @@ function escaparCSV(valor) {
 }
 
 async function consultarResumo(signal) {
-  const dados = await consultarReserva(API_URL, '/reservas/painel/relatorio/resumo', signal)
+  const dados = await consultarRelatorio(API_URL, '/reservas/painel/relatorio/resumo', signal)
+  if (!Array.isArray(dados?.indicadores?.semana) || !Array.isArray(dados.tarifas)
+    || !dados.indicadores.semana.length || dados.indicadores.semana.some(dia => !Number.isFinite(dia?.total))
+    || dados.indicadores.hoje == null || dados.indicadores.pendentes == null) {
+    throw new Error('Resumo incompleto. Clique em Atualizar para tentar novamente.')
+  }
   return { ...dados, atualizadoEm: new Date() }
 }
 
@@ -51,7 +56,11 @@ function Relatorios() {
   const totalSemana = dadosSemana.reduce((total, item) => total + item.quantidade, 0)
 
   const caminho = '/reservas/dashboard/proximas?pagina=' + pagina + '&tamanho=25'
-  const consultar = useCallback(signal => consultarReserva(API_URL, caminho, signal), [caminho])
+  const consultar = useCallback(async signal => {
+    const lista = await consultarRelatorio(API_URL, caminho, signal)
+    if (!Array.isArray(lista)) throw new Error('Próximas reservas indisponíveis.')
+    return lista
+  }, [caminho])
   const proximas = useConsultaAdministrativa(caminho + ':' + versao, consultar)
   const proximasReservas = proximas.dados ?? []
   const maiorQuantidade = Math.max(...dadosSemana.map(item => item.quantidade), 1)
@@ -120,7 +129,8 @@ function Relatorios() {
         </div>
       </header>
 
-      <div className="indicadores-relatorios">
+      {erroGeral && <div role="alert" className="mensagem-erro-relatorio">Resumo indisponível. {erroGeral}</div>}
+      <div className="indicadores-relatorios" aria-busy={carregando}>
         <article className="indicador-relatorio">
           <span>Reservas hoje</span>
           <strong>{carregando && reservasHoje === null ? '...' : reservasHoje ?? '--'}</strong>
@@ -146,15 +156,14 @@ function Relatorios() {
       <RelatorioReservas url={API_URL} atualizarResumo={() => setVersao(v => v + 1)} exportarCSV={exportarCSV}
         carregandoResumo={carregando} />
 
-      {erroGeral && <div className="mensagem-erro-relatorio">{erroGeral}</div>}
 
       <div className="grade-relatorios">
         <section className="painel-relatorio painel-grafico-relatorio">
           <div className="titulo-painel-relatorio">
             <div><h2>Reservas da semana</h2><p>Segunda-feira a domingo da semana atual</p></div>
-            <span className="total-semana-relatorio">{totalSemana} no total</span>
+            {indicadores && <span className="total-semana-relatorio">{totalSemana} no total</span>}
           </div>
-          {carregando ? <p className="estado-relatorio">Carregando gráfico...</p> : (
+          {erroGeral ? <p className="estado-relatorio">Dados da semana indisponíveis.</p> : carregando ? <p className="estado-relatorio">Carregando gráfico...</p> : (
             <div className="grafico-relatorio">
               {dadosSemana.map(item => (
                 <div className="coluna-dia-relatorio" key={item.chave}>
@@ -200,8 +209,8 @@ function Relatorios() {
         <div className="titulo-painel-relatorio">
           <div><h2>Tarifas cadastradas</h2><p>Preços configurados para os horários de cada quadra. Não são valores efetivamente recebidos.</p></div>
         </div>
-        {carregando ? <p className="estado-relatorio">Carregando tarifas...</p> : tarifasQuadras.length === 0 ? (
-          <p className="estado-relatorio">Não há tarifas cadastradas ou a API não retornou esses dados.</p>
+        {erroGeral ? <p className="estado-relatorio">Tarifas indisponíveis.</p> : carregando ? <p className="estado-relatorio">Carregando tarifas...</p> : tarifasQuadras.length === 0 ? (
+          <p className="estado-relatorio">Não há tarifas cadastradas.</p>
         ) : (
           <div className="tabela-responsiva-relatorio">
             <table className="tabela-relatorio">

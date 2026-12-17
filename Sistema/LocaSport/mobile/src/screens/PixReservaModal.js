@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, Image, Modal, ScrollView, Text, View } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import CopiarPix from './CopiarPix';
+import { acompanharPix } from '../pix';
 import { requisicaoAutenticada, verificarPagamentoPix } from '../auth';
 import { moeda, normalizar } from '../cliente';
 import { Acao, Estado } from './Cliente';
@@ -12,50 +13,35 @@ export default function PixReservaModal({ reserva, onFechar }) {
   const [erro, setErro] = useState('');
   const [tentativa, setTentativa] = useState(0);
   const [agora, setAgora] = useState(Date.now);
-  const [avisoCopia, setAvisoCopia] = useState('');
 
   useEffect(() => {
-    let ativa = true;
-    let emCurso = false;
-    let temporizador;
     let orderId;
-    let finalizado = false;
-
-    async function atualizar() {
-      if (!ativa || emCurso || finalizado) return;
-      clearTimeout(temporizador);
-      emCurso = true;
+    const parar = acompanharPix(AppState, async ativa => {
       try {
         if (orderId) {
           await verificarPagamentoPix(orderId).catch(() => {});
         }
-        if (!ativa) return;
+        if (!ativa()) return;
         const inicio = Date.now();
         const dados = await requisicaoAutenticada(`/api/pagamentos/reservas/${reserva.id}/pix`, 'GET');
-        if (!ativa) return;
+        if (!ativa()) return;
         orderId = dados.orderId;
-        finalizado = normalizar(dados.statusPix) !== 'pendente' || !orderId;
+        const finalizado = normalizar(dados.statusPix) !== 'pendente' || !orderId;
         setResultado({ dados, prazo: inicio + dados.restanteMs });
         setErro('');
+        return finalizado;
       } catch (falha) {
-        if (ativa) setErro(falha.message);
-      } finally {
-        emCurso = false;
-        if (ativa && !finalizado) temporizador = setTimeout(atualizar, 5000);
+        if (ativa()) setErro(falha.message);
+        return false;
       }
-    }
-
-    atualizar();
-    const relogio = setInterval(() => setAgora(Date.now()), 1000);
+    }, true);
+    const atualizarHora = () => setAgora(Date.now());
+    const relogio = setInterval(atualizarHora, 1000);
     const assinatura = AppState.addEventListener('change', estado => {
-      if (estado === 'active') {
-        setAgora(Date.now());
-        atualizar();
-      }
+      if (estado === 'active') atualizarHora();
     });
     return () => {
-      ativa = false;
-      clearTimeout(temporizador);
+      parar();
       clearInterval(relogio);
       assinatura.remove();
     };
@@ -71,16 +57,6 @@ export default function PixReservaModal({ reserva, onFechar }) {
   const confirmado = statusPix === 'aprovado' && statusReserva === 'confirmada';
   const codigo = pendente && faltam > 0 ? pix.codigoPix : null;
   const imagem = pendente && faltam > 0 ? pix.qrCodeBase64 : null;
-
-  async function copiar() {
-    if (!codigo || Date.now() >= resultado.prazo) return;
-    try {
-      const copiou = await Clipboard.setStringAsync(codigo, { android: { isSensitive: true } });
-      setAvisoCopia(copiou ? 'Código Pix copiado.' : 'Selecione o código para copiá-lo.');
-    } catch {
-      setAvisoCopia('Selecione o código para copiá-lo.');
-    }
-  }
 
   return (
     <Modal transparent animationType="fade" onRequestClose={onFechar}>
@@ -103,8 +79,7 @@ export default function PixReservaModal({ reserva, onFechar }) {
                       source={{ uri: imagem.startsWith('data:image/') ? imagem : `data:image/png;base64,${imagem}` }} />}
                     {codigo ? <>
                       <Text style={styles.codigo} selectable>{codigo}</Text>
-                      <Acao titulo="Copiar código Pix" icone="copy-outline" destaque onPress={copiar} />
-                      {!!avisoCopia && <Text accessibilityLiveRegion="polite" style={base.secundario}>{avisoCopia}</Text>}
+                      <CopiarPix key={codigo} codigo={codigo} prazo={resultado.prazo} />
                     </> : <Text style={base.secundario}>Código Pix indisponível.</Text>}
                   </>
                 ) : <Text accessibilityLiveRegion="polite" style={base.texto}>

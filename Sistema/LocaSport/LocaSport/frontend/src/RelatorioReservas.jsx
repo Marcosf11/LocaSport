@@ -1,7 +1,7 @@
 import { consultaRelatorio, validarExportacao } from './paginacaoReservas'
 import { useEffect, useRef, useState } from 'react'
 import DetalhesReserva from './DetalhesReserva'
-import { consultarReserva, dataReserva, horaReserva, moedaReserva, formaPagamento } from './dadosReserva'
+import { consultarRelatorio, consultarReserva, dataReserva, horaReserva, moedaReserva, formaPagamento } from './dadosReserva'
 
 const titulos = ['Reserva', 'Cliente', 'Arena', 'Quadra', 'Data', 'Horário', 'Locação', 'Taxa', 'Restante na arena',
   'Forma de pagamento', 'Status do pagamento', 'Status da reserva']
@@ -88,6 +88,7 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
   const [crescente, setCrescente] = useState(false)
   const [resposta, setResposta] = useState(null)
   const [opcoes, setOpcoes] = useState([])
+  const [recargaOpcoes, setRecargaOpcoes] = useState(0)
   const [erroOpcoes, setErroOpcoes] = useState('')
   const [detalhes, setDetalhes] = useState(null)
   const exportacao = useRef(null)
@@ -102,9 +103,12 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
     const controle = new AbortController()
     const anterior = financeiro.current
     const reutilizar = anterior?.url === url && anterior.chave === chave
-    consultarReserva(url, reutilizar ? somentePagina : endpoint, controle.signal).then(dados => {
+    consultarRelatorio(url, reutilizar ? somentePagina : endpoint, controle.signal).then(dados => {
       if (controle.signal.aborted) return
       const { indicadores, limiteExportacao } = reutilizar ? anterior : dados
+      if (!Array.isArray(dados?.registros) || indicadores?.total == null || limiteExportacao == null) {
+        throw new Error('Relatório incompleto. Clique em Atualizar para tentar novamente.')
+      }
       financeiro.current = { url, chave, indicadores, limiteExportacao }
       setResposta({ endpoint, dados: { registros: dados.registros, indicadores, limiteExportacao } })
     })
@@ -117,11 +121,11 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
 
   useEffect(() => {
     const controle = new AbortController()
-    consultarReserva(url, '/reservas/painel/relatorio/opcoes', controle.signal).then(({ arenas, quadras }) =>
+    consultarRelatorio(url, '/reservas/painel/relatorio/opcoes', controle.signal).then(({ arenas, quadras }) =>
       setOpcoes(arenas.map(arena => ({ ...arena, quadras: quadras.filter(q => q.arenaId === arena.id) })))
     ).catch(erro => { if (!controle.signal.aborted) setErroOpcoes(erro.message) })
     return () => controle.abort()
-  }, [url])
+  }, [url, recargaOpcoes])
 
   async function exportar(tipo) {
     if (exportacao.current || !atual?.dados || (tipo !== 'csv' && excedido)) return
@@ -195,7 +199,14 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
               aria-label={`${quantidadeFiltros} filtros ativos`}>{quantidadeFiltros}</span>}
           </button>
           <button className="botao-secundario-relatorio" type="button" disabled={carregandoResumo}
-            onClick={() => { atualizarResumo(); setVersao(valor => valor + 1) }}>{carregandoResumo ? 'Atualizando…' : 'Atualizar'}</button>
+            onClick={() => {
+              atualizarResumo()
+              setVersao(valor => valor + 1)
+              if (erroOpcoes) {
+                setErroOpcoes('')
+                setRecargaOpcoes(valor => valor + 1)
+              }
+            }}>{carregandoResumo ? 'Atualizando…' : 'Atualizar'}</button>
           <div className="exportacoes-relatorio" role="group" aria-label="Exportações">
             <button className="botao-secundario-relatorio" type="button" aria-label="Exportar PDF"
               disabled={!dados || exportando || excedido} onClick={() => exportar('pdf')}>PDF</button>
@@ -231,7 +242,9 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
       <p className="filtros-aplicados-relatorio" aria-live="polite">
         {periodoAplicado} · {arenaAplicada?.nome ?? (filtros.arena ? 'Arena selecionada' : 'Todas as arenas')}
       </p>
-      {(erroOpcoes || atual?.erro || erroExportacao) && <p role="alert">{erroOpcoes || atual?.erro || erroExportacao}</p>}
+      {erroOpcoes && <p role="alert">Filtros indisponíveis. {erroOpcoes}</p>}
+      {atual?.erro && <p role="alert">{atual.erro}</p>}
+      {erroExportacao && <p role="alert">{erroExportacao}</p>}
       {excedido && <p role="status">Há {dados.indicadores.total} reservas. Para exportar em PDF ou Excel,
         restrinja o período ou os filtros a até {dados.limiteExportacao} reservas.</p>}
       {exportando && <p role="status">Preparando exportação…</p>}

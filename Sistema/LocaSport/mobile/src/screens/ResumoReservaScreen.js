@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   ActivityIndicator,
+  AppState,
   Image,
   Modal,
   Pressable,
@@ -18,13 +19,14 @@ import {
   verificarPagamentoPix,
   iniciarCheckoutCartao,
 } from '../auth';
+import CopiarPix from './CopiarPix';
+import { acompanharPix } from '../pix';
 import { CabecalhoInterno } from './Cliente';
 import { LocalDaReserva, ValoresDaReserva } from './ResumoDadosReserva';
 import styles from './ResumoReservaScreen.styles';
 import CheckoutCartao, { nomesCartao } from './CheckoutCartao';
 import { useAcompanharCartao } from '../checkoutCartao';
 
-const INTERVALO_VERIFICACAO_MS = 5000;
 
 function statusDoPagamento(pagamento) {
   return (pagamento?.status?.descricao || '').toLowerCase();
@@ -227,6 +229,8 @@ export default function ResumoReservaScreen({
   const pagamentoEncerrado =
     statusPagamento === 'expirado' || statusPagamento === 'recusado';
 
+  const [falhaPix, setFalhaPix] = useState(null);
+
   // Enquanto o Pix estiver pendente, consulta o status a cada 5 segundos.
   // Assim a reserva é confirmada mesmo que o webhook do Mercado Pago atrase.
   useEffect(() => {
@@ -236,23 +240,17 @@ export default function ResumoReservaScreen({
       return undefined;
     }
 
-    let ativo = true;
-
-    const intervalo = setInterval(async () => {
+    return acompanharPix(AppState, async ativo => {
       try {
         const atualizado = await verificarPagamentoPix(orderId);
-        if (ativo && atualizado) {
+        if (ativo()) setFalhaPix(null);
+        if (ativo() && atualizado) {
           setPagamento((anterior) => ({ ...anterior, ...atualizado }));
         }
       } catch {
-        // Falhas pontuais são ignoradas; a próxima tentativa consulta de novo.
+        if (ativo()) setFalhaPix(orderId);
       }
-    }, INTERVALO_VERIFICACAO_MS);
-
-    return () => {
-      ativo = false;
-      clearInterval(intervalo);
-    };
+    });
   }, [pagamento?.mercadoPagoOrderId, cartao, pagamentoAprovado, pagamentoEncerrado]);
 
   const atualizarCartao = useCallback(checkout => setPagamento(pagamentoDoCheckout(checkout)), []);
@@ -362,6 +360,12 @@ export default function ResumoReservaScreen({
                     Escaneie o QR Code ou utilize o código Pix.
                   </Text>
 
+                  {!!falhaPix && falhaPix === pagamento.mercadoPagoOrderId && (
+                    <Text accessibilityLiveRegion="polite" style={styles.avisoPix}>
+                      Não foi possível atualizar o status do Pix. Tentaremos novamente.
+                    </Text>
+                  )}
+
                   {!!qrCode && (
                     <Image source={{ uri: qrCode }} style={styles.qrCode} resizeMode="contain" />
                   )}
@@ -370,6 +374,7 @@ export default function ResumoReservaScreen({
                     <View style={styles.codigoPixContainer}>
                       <Text style={styles.rotuloCodigoPix}>Código Pix</Text>
                       <Text selectable style={styles.codigoPix}>{pagamento.qrCodePix}</Text>
+                      <CopiarPix key={pagamento.qrCodePix} codigo={pagamento.qrCodePix} />
                     </View>
                   )}
 

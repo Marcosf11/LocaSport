@@ -1,8 +1,7 @@
 import { Confirmacao } from './GestaoUI'
 
-import { useState, useRef } from 'react'
+import { lazy, Suspense, useState, useRef } from 'react'
 import './Dashboard.css'
-import Arena from './Arena'
 import Quadra from './Quadra'
 import Relatorios from './Relatorios'
 import Configuracoes from './Configuracoes'
@@ -12,6 +11,12 @@ import AgendaPainel from './AgendaPainel'
 import VisaoGeral from './VisaoGeral'
 import DetalhesReserva from './DetalhesReserva'
 import NotificacoesAdmin from './NotificacoesAdmin'
+
+const Arena = lazy(() => import('./Arena').catch(() => ({
+  default: function FalhaArena() {
+    return <p role="alert">Não foi possível abrir Arenas. <button onClick={() => window.location.reload()}>Recarregar página</button></p>
+  }
+})))
 
 const url = '/backend'
 
@@ -109,19 +114,21 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
 
           {/* MENU DE RELATORIOS */}
 
-          <a
+          <button type="button"
             className={`menu-item ${paginaAtual === 'relatorios' ? 'ativo' : ''}`}
+            aria-current={paginaAtual === 'relatorios' ? 'page' : undefined}
             onClick={() => setPaginaAtual('relatorios')}
           >
             Relatórios
-          </a>
+          </button>
 
-          <a
+          <button type="button"
             className={`menu-item ${['configuracoes', 'cadastroAdministrador'].includes(paginaAtual) ? 'ativo' : ''}`}
+            aria-current={['configuracoes', 'cadastroAdministrador'].includes(paginaAtual) ? 'page' : undefined}
             onClick={() => setPaginaAtual('configuracoes')}
           >
             Configurações
-          </a>
+          </button>
         </nav>
 
         <div className="perfil-admin">
@@ -149,7 +156,9 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
           <Quadra key={rotaQuadras.versao} arenaInicial={rotaQuadras.arenaId} acaoInicial={rotaQuadras.acao} />
 
         ) : paginaAtual === 'arena' ? (
-          <Arena key={versaoArenas} abrirQuadras={abrirQuadras} cadastroInicial={cadastroArena} />
+          <Suspense fallback={<p role="status">Carregando arenas…</p>}>
+            <Arena key={versaoArenas} abrirQuadras={abrirQuadras} cadastroInicial={cadastroArena} />
+          </Suspense>
 
         ) : paginaAtual === 'relatorios' ? (
           <Relatorios />

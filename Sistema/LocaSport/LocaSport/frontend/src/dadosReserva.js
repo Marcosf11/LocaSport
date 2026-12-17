@@ -21,3 +21,24 @@ export async function consultarReserva(url, caminho, signal) {
   return resposta.json()
 }
 
+// O limite vale apenas para leitura do painel. Exportações têm ciclo próprio.
+export async function consultarRelatorio(url, caminho, signal) {
+  const controle = new AbortController()
+  const cancelar = () => controle.abort()
+  signal.addEventListener('abort', cancelar, { once: true })
+  const prazo = setTimeout(cancelar, 30000)
+  try {
+    signal.throwIfAborted()
+    return await consultarReserva(url, caminho, controle.signal)
+  } catch (erro) {
+    if (signal.aborted) throw erro
+    if (controle.signal.aborted) throw new Error('A consulta demorou mais de 30 segundos. Clique em Atualizar para tentar novamente.', { cause: erro })
+    if (erro instanceof TypeError || erro instanceof SyntaxError) {
+      throw new Error('Não foi possível obter os dados do relatório. Verifique a conexão e tente novamente.', { cause: erro })
+    }
+    throw erro
+  } finally {
+    clearTimeout(prazo)
+    signal.removeEventListener('abort', cancelar)
+  }
+}

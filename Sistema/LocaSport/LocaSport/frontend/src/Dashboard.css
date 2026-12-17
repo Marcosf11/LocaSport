@@ -72,9 +72,40 @@ button.menu-item {
   border-left: 4px solid #20b879;
 }
 
+@media (width > 700px) {
+  .menu-lateral {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+  }
+
+  .menu-lateral nav {
+    min-height: 100px;
+    overflow-y: auto;
+  }
+
+  .menu-lateral .menu-item {
+    flex-shrink: 0;
+  }
+}
+
+@media (width > 700px) and (max-height: 720px) {
+  .menu-lateral .logo {
+    margin-bottom: 16px;
+  }
+
+  .menu-lateral .menu-item {
+    padding-block: 10px;
+  }
+}
+
 /* PERFIL */
 
 .perfil-admin {
+  overflow-wrap: anywhere;
   margin-top: auto;
   padding: 20px 15px;
   border-top: 1px solid #354257;

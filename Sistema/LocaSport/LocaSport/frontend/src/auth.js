@@ -81,14 +81,15 @@ function mensagemPorStatus(status, mensagemApi) {
   return mensagemApi || 'Não foi possível fazer login.'
 }
 
-export async function login(cpf, senha) {
+async function consultarJson(caminho, opcoes = {}) {
   let resposta
 
   try {
-    resposta = await requisicaoApi('/auth/web/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cpf: apenasDigitos(cpf), senha })
+    resposta = await requisicaoApi(caminho, {
+      ...opcoes,
+      headers: {
+        'Content-Type': 'application/json'
+      }
     })
   } catch (falha) {
     throw new Error('Não foi possível conectar ao servidor. Verifique sua internet.', { cause: falha })
@@ -97,16 +98,25 @@ export async function login(cpf, senha) {
   const texto = await resposta.text()
   let dados
   try {
-    dados = texto ? JSON.parse(texto) : {}
+    dados = texto ? JSON.parse(texto) : null
   } catch {
-    dados = { mensagem: texto }
+    dados = texto
   }
+  return { resposta, dados }
+}
+
+export async function login(cpf, senha) {
+  const { resposta, dados } = await consultarJson('/auth/web/login', {
+    method: 'POST',
+    body: JSON.stringify({ cpf: apenasDigitos(cpf), senha })
+  })
 
   if (!resposta.ok) {
-    const mensagemApi = dados.mensagem || dados.message || dados.detail
+    const mensagemApi = typeof dados === 'string' ? dados : dados?.mensagem || dados?.message || dados?.detail
     throw new Error(mensagemPorStatus(resposta.status, mensagemApi))
   }
 
+  if (!dados || typeof dados !== 'object') throw new Error('Resposta de login inválida.')
   usuarioAtual = dados
   return { usuario: dados }
 }
@@ -149,26 +159,7 @@ export function emailValido(email) {
 }
 
 async function requisicaoConta(caminho, opcoes = {}) {
-  let resposta
-
-  try {
-    resposta = await requisicaoApi(caminho, {
-      ...opcoes,
-      headers: {
-        'Content-Type': 'application/json'
-      }
-    })
-  } catch (falha) {
-    throw new Error('Não foi possível conectar ao servidor. Verifique sua internet.', { cause: falha })
-  }
-
-  const texto = await resposta.text()
-  let dados
-  try {
-    dados = texto ? JSON.parse(texto) : null
-  } catch {
-    dados = texto
-  }
+  const { resposta, dados } = await consultarJson(caminho, opcoes)
 
   if (!resposta.ok) {
     if (resposta.status === 401) {
