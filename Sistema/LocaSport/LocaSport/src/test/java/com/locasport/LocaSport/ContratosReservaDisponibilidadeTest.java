@@ -215,7 +215,7 @@ class ContratosReservaDisponibilidadeTest {
         var r = new Reserva();
         r.setUsuario(cliente);
         r.setQuadra(quadra);
-        when(reservas.buscarProximasReservas(2L)).thenReturn(List.of(r));
+        when(reservas.buscarProximasReservas(2L, org.springframework.data.domain.PageRequest.of(0, 25))).thenReturn(List.of(r));
         mvc.perform(get("/reservas/dashboard/proximas").header("Authorization", token(admin)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].usuario.nome").value("Teste"))
                 .andExpect(jsonPath("$[0].usuario.length()").value(1))

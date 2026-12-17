@@ -183,10 +183,20 @@ public class ReservaController {
         return agendaPainelService.consultar(usuario.getId(), inicio, quadraId);
     }
 
+    private static org.springframework.data.domain.PageRequest paginar(int pagina, int tamanho) {
+        if (pagina < 0 || tamanho < 1 || tamanho > 100 || (long) pagina * tamanho > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paginação inválida.");
+        }
+        return org.springframework.data.domain.PageRequest.of(pagina, tamanho);
+    }
+
     @GetMapping("/painel")
     public List<ReservaPainelResponse> listarNoPeriodo(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
+            @RequestParam(required = false) Long quadraId,
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "25") int tamanho,
             @AuthenticationPrincipal Jwt jwt) {
         Usuario usuario = buscarUsuarioAutenticado(jwt);
         if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
@@ -195,16 +205,28 @@ public class ReservaController {
         if (fim.isBefore(inicio) || fim.toEpochDay() - inicio.toEpochDay() >= 366) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecione um período de até 366 dias.");
         }
-        return reservaService.listarNoPeriodo(usuario.getId(), inicio, fim);
+        return reservaService.listarNoPeriodo(usuario.getId(), inicio, fim, quadraId, paginar(pagina, tamanho));
     }
+
+    @org.springframework.beans.factory.annotation.Value("${locasport.exportacao.limite:1000}")
+    private int limiteExportacao = 1000;
 
     @GetMapping("/dashboard/proximas")
     public List<ProximaReservaResponse> buscarProximasReservas(
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "25") int tamanho,
+            @RequestParam(defaultValue = "false") boolean exportar,
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = administrador(jwt);
 
-        return reservaService.buscarProximasReservas(usuario.getId()).stream()
+        var pedido = exportar ? org.springframework.data.domain.PageRequest.of(0, limiteExportacao + 1) : paginar(pagina, tamanho);
+        var reservas = reservaService.buscarProximasReservas(usuario.getId(), pedido);
+        if (exportar && reservas.size() > limiteExportacao) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "O CSV excede o limite de reservas. Use PDF ou Excel com filtros.");
+        }
+        return reservas.stream()
                 .map(ProximaReservaResponse::de).toList();
     }
 }

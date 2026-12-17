@@ -1,5 +1,6 @@
-import { requisicaoApi } from './auth'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
+import { consultarReserva } from './dadosReserva'
+import { useConsultaAdministrativa } from './reservasAdministrativo'
 import './Relatorios.css'
 import RelatorioReservas from './RelatorioReservas'
 
@@ -13,13 +14,6 @@ const DIAS = {
   SEXTA_FEIRA: 'Sexta-feira',
   SABADO: 'Sábado',
   DOMINGO: 'Domingo'
-}
-
-function dataLocalISO(data) {
-  const ano = data.getFullYear()
-  const mes = String(data.getMonth() + 1).padStart(2, '0')
-  const dia = String(data.getDate()).padStart(2, '0')
-  return `${ano}-${mes}-${dia}`
 }
 
 function formatarMoeda(valor) {
@@ -38,139 +32,36 @@ function escaparCSV(valor) {
   return `"${texto.replace(/"/g, '""')}"`
 }
 
-async function requisicao(endpoint) {
-  const resposta = await requisicaoApi(`${API_URL}${endpoint}`)
-
-  if (!resposta.ok) {
-    const detalhe = await resposta.text().catch(() => '')
-    throw new Error(detalhe || `Erro ${resposta.status} ao consultar ${endpoint}.`)
-  }
-
-  if (resposta.status === 204) return null
-  const texto = await resposta.text()
-  if (!texto) return null
-
-  try {
-    return JSON.parse(texto)
-  } catch {
-    return texto
-  }
-}
-
-function obterDiasDaSemana() {
-  const hoje = new Date()
-  const dia = hoje.getDay()
-  const deslocamento = dia === 0 ? -6 : 1 - dia
-  const segunda = new Date(hoje)
-  segunda.setDate(hoje.getDate() + deslocamento)
-
-  return Array.from({ length: 7 }, (_, indice) => {
-    const data = new Date(segunda)
-    data.setDate(segunda.getDate() + indice)
-    return {
-      chave: dataLocalISO(data),
-      nome: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'][indice]
-    }
-  })
+async function consultarResumo(signal) {
+  const dados = await consultarReserva(API_URL, '/reservas/painel/relatorio/resumo', signal)
+  return { ...dados, atualizadoEm: new Date() }
 }
 
 function Relatorios() {
-  const [reservasHoje, setReservasHoje] = useState(null)
-  const [reservasPendentes, setReservasPendentes] = useState(null)
-  const [reservasSemana, setReservasSemana] = useState([])
-  const [proximasReservas, setProximasReservas] = useState([])
-  const [tarifasQuadras, setTarifasQuadras] = useState([])
-  const [carregando, setCarregando] = useState(true)
-  const [erroGeral, setErroGeral] = useState('')
-  const [avisos, setAvisos] = useState([])
-  const [atualizadoEm, setAtualizadoEm] = useState(null)
+  const [pagina, setPagina] = useState(0)
+  const [versao, setVersao] = useState(0)
+  const resumo = useConsultaAdministrativa(versao, consultarResumo)
+  const { carregando, erro: erroGeral } = resumo
+  const { indicadores, tarifas: tarifasQuadras = [], atualizadoEm } = resumo.dados ?? {}
+  const reservasHoje = indicadores?.hoje ?? null
+  const reservasPendentes = indicadores?.pendentes ?? null
+  const dadosSemana = (indicadores?.semana ?? []).map(({ data, total }, indice) => ({
+    chave: data, nome: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'][indice], quantidade: total
+  }))
+  const totalSemana = dadosSemana.reduce((total, item) => total + item.quantidade, 0)
 
-  const dias = useMemo(() => obterDiasDaSemana(), [])
-
-  const dadosSemana = useMemo(() => {
-    return dias.map(dia => {
-      const registro = reservasSemana.find(item => item.data === dia.chave)
-      return { ...dia, quantidade: Number(registro?.quantidade) || 0 }
-    })
-  }, [dias, reservasSemana])
-
-  const totalSemana = useMemo(
-    () => dadosSemana.reduce((total, item) => total + item.quantidade, 0),
-    [dadosSemana]
-  )
-
+  const caminho = '/reservas/dashboard/proximas?pagina=' + pagina + '&tamanho=25'
+  const consultar = useCallback(signal => consultarReserva(API_URL, caminho, signal), [caminho])
+  const proximas = useConsultaAdministrativa(caminho + ':' + versao, consultar)
+  const proximasReservas = proximas.dados ?? []
   const maiorQuantidade = Math.max(...dadosSemana.map(item => item.quantidade), 1)
 
-  const carregarRelatorios = useCallback(async () => {
+  async function exportarCSV(signal, limite) {
+    if (!indicadores || erroGeral) throw new Error('Resumo incompleto. Atualize os relatórios antes de exportar.')
+    const todas = await consultarReserva(API_URL, '/reservas/dashboard/proximas?exportar=true', signal)
+    if (signal.aborted) return
+    if (!Array.isArray(todas) || todas.length > limite) throw new Error('Não foi possível exportar o CSV completo.')
 
-    setCarregando(true)
-    setErroGeral('')
-    setAvisos([])
-
-    const avisosNovos = []
-    const consultas = [
-      ['/reservas/dashboard/hoje', setReservasHoje, 'Não foi possível carregar o total de reservas de hoje.'],
-      ['/reservas/dashboard/pendentes', setReservasPendentes, 'Não foi possível carregar as reservas pendentes.'],
-      ['/reservas/dashboard/semana/por-dia', setReservasSemana, 'Não foi possível carregar o resumo semanal.'],
-      ['/reservas/dashboard/proximas', setProximasReservas, 'Não foi possível carregar as próximas reservas.']
-    ]
-
-    await Promise.all(consultas.map(async ([endpoint, atualizar, mensagem]) => {
-      try {
-        const dados = await requisicao(endpoint)
-        atualizar(endpoint.includes('semana') || endpoint.includes('proximas')
-          ? (Array.isArray(dados) ? dados : [])
-          : (dados ?? 0))
-      } catch (erro) {
-        atualizar(endpoint.includes('semana') || endpoint.includes('proximas') ? [] : null)
-        avisosNovos.push(`${mensagem} ${erro.message}`)
-      }
-    }))
-
-    // Tarifas cadastradas: os arquivos do projeto já utilizam estes três endpoints.
-    try {
-      const arenas = await requisicao('/arenas')
-      if (!Array.isArray(arenas)) throw new Error('A API não retornou uma lista de arenas.')
-
-      const quadrasPorArena = await Promise.all(arenas.map(async arena => {
-        const quadras = await requisicao(`/quadras/arena/${arena.id}`)
-        return (Array.isArray(quadras) ? quadras : []).map(quadra => ({
-          ...quadra,
-          nomeArena: arena.nome || arena.descricao || `Arena ${arena.id}`
-        }))
-      }))
-
-      const todasQuadras = quadrasPorArena.flat()
-      const tarifasPorQuadra = await Promise.all(todasQuadras.map(async quadra => {
-        try {
-          const tarifas = await requisicao(`/tarifas/quadra/${quadra.id}`)
-          return (Array.isArray(tarifas) ? tarifas : []).map(tarifa => ({
-            ...tarifa,
-            nomeQuadra: quadra.descricao || `Quadra ${quadra.id}`,
-            nomeArena: quadra.nomeArena
-          }))
-        } catch (erro) {
-          avisosNovos.push(`Não foi possível carregar as tarifas da ${quadra.descricao || `quadra ${quadra.id}`}: ${erro.message}`)
-          return []
-        }
-      }))
-      setTarifasQuadras(tarifasPorQuadra.flat())
-    } catch (erro) {
-      setTarifasQuadras([])
-      avisosNovos.push(`Não foi possível carregar a tabela de tarifas: ${erro.message}`)
-    }
-
-    setAvisos(avisosNovos)
-    setAtualizadoEm(new Date())
-    setCarregando(false)
-  }, [])
-
-  useEffect(() => {
-    const timer = setTimeout(carregarRelatorios, 0)
-    return () => clearTimeout(timer)
-  }, [carregarRelatorios])
-
-  function exportarCSV() {
     const linhas = [
       ['RELATÓRIOS LOCASPORT'],
       ['Gerado em', atualizadoEm ? atualizadoEm.toLocaleString('pt-BR') : new Date().toLocaleString('pt-BR')],
@@ -187,7 +78,7 @@ function Relatorios() {
       [],
       ['PRÓXIMAS RESERVAS - DADOS DISPONIBILIZADOS PELA API'],
       ['Horário', 'Cliente', 'Quadra', 'Status'],
-      ...proximasReservas.map(item => [
+      ...todas.map(item => [
         formatarHora(item.Hora_Inicio),
         item.usuario?.nome || 'Cliente não informado',
         item.quadra?.descricao || 'Quadra não informada',
@@ -242,26 +133,20 @@ function Relatorios() {
         </article>
         <article className="indicador-relatorio">
           <span>Reservas na semana</span>
-          <strong>{carregando ? '...' : totalSemana}</strong>
+          <strong>{carregando ? '...' : erroGeral ? '--' : totalSemana}</strong>
           <small>Soma dos registros semanais retornados</small>
         </article>
         <article className="indicador-relatorio">
           <span>Tarifas cadastradas</span>
-          <strong>{carregando ? '...' : tarifasQuadras.length}</strong>
+          <strong>{carregando ? '...' : erroGeral ? '--' : tarifasQuadras.length}</strong>
           <small>Preços configurados por horário</small>
         </article>
       </div>
 
-      <RelatorioReservas url={API_URL} atualizarResumo={carregarRelatorios} exportarCSV={exportarCSV}
+      <RelatorioReservas url={API_URL} atualizarResumo={() => setVersao(v => v + 1)} exportarCSV={exportarCSV}
         carregandoResumo={carregando} />
 
       {erroGeral && <div className="mensagem-erro-relatorio">{erroGeral}</div>}
-      {avisos.length > 0 && (
-        <div className="avisos-relatorio">
-          <strong>Algumas informações não puderam ser carregadas:</strong>
-          <ul>{avisos.map((aviso, indice) => <li key={indice}>{aviso}</li>)}</ul>
-        </div>
-      )}
 
       <div className="grade-relatorios">
         <section className="painel-relatorio painel-grafico-relatorio">
@@ -285,7 +170,8 @@ function Relatorios() {
 
         <section className="painel-relatorio">
           <div className="titulo-painel-relatorio"><div><h2>Próximas reservas</h2><p>Reservas retornadas pelo painel da API</p></div></div>
-          {carregando ? <p className="estado-relatorio">Carregando reservas...</p> : proximasReservas.length === 0 ? (
+          {proximas.erro ? <p role="alert">{proximas.erro}</p> :
+            proximas.carregando ? <p className="estado-relatorio">Carregando reservas...</p> : proximasReservas.length === 0 ? (
             <p className="estado-relatorio">Nenhuma próxima reserva foi retornada.</p>
           ) : (
             <div className="tabela-responsiva-relatorio">
@@ -302,6 +188,11 @@ function Relatorios() {
               </table>
             </div>
           )}
+          {(pagina > 0 || proximasReservas.length === 25) && <nav aria-label="Próximas reservas">
+            <button disabled={!pagina || proximas.carregando} onClick={() => setPagina(pagina - 1)}>Anterior</button>
+            <span> Página {pagina + 1} </span>
+            <button disabled={proximasReservas.length < 25} onClick={() => setPagina(pagina + 1)}>Próxima</button>
+          </nav>}
         </section>
       </div>
 

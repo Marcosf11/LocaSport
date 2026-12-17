@@ -108,14 +108,19 @@ export function distribuirEventos(eventos) {
 }
 
 export async function identificarReservaAgenda(url, evento, coluna, signal) {
-  const parametros = new URLSearchParams({ inicio: coluna.dia, fim: coluna.dia })
-  const reservas = await consultarReserva(url, '/reservas/painel?' + parametros, signal)
-  if (!Array.isArray(reservas)) throw new Error('A API retornou uma lista de reservas inválida.')
-  const candidatas = reservas.filter(reserva => String(reserva.quadraId) === coluna.quadra.id &&
-    reserva.data === coluna.dia && minutos(reserva.inicio) === minutos(evento.inicio) &&
-    minutos(reserva.fim) === minutos(evento.fim) &&
-    (reserva.cliente ?? '') === (evento.descricao ?? '') &&
-    reserva.status?.toLowerCase() === evento.status?.toLowerCase())
+  const parametros = new URLSearchParams({ inicio: coluna.dia, fim: coluna.dia, quadraId: coluna.quadra.id, tamanho: 100 })
+  const candidatas = []
+  for (let pagina = 0; ; pagina++) {
+    parametros.set('pagina', pagina)
+    const reservas = await consultarReserva(url, '/reservas/painel?' + parametros, signal)
+    if (!Array.isArray(reservas)) throw new Error('A API retornou uma lista de reservas inválida.')
+    candidatas.push(...reservas.filter(reserva => String(reserva.quadraId) === coluna.quadra.id &&
+      reserva.data === coluna.dia && minutos(reserva.inicio) === minutos(evento.inicio) &&
+      minutos(reserva.fim) === minutos(evento.fim) &&
+      (reserva.cliente ?? '') === (evento.descricao ?? '') &&
+      reserva.status?.toLowerCase() === evento.status?.toLowerCase()))
+    if (reservas.length < 100 || candidatas.length > 1) break
+  }
   return candidatas.length === 1 ? candidatas[0].id : null
 }
 

@@ -204,10 +204,10 @@ void naoDeveFazerNadaQuandoNaoExistiremReservasExpiradas() {
     void usaDataDaArenaQuandoEmUtcJaVirouODia() {
         when(relogio.instant()).thenReturn(Instant.parse("2026-11-27T02:30:00Z"));
 
-        reservaService.buscarProximasReservas(1L);
+        reservaService.buscarProximasReservas(1L, org.springframework.data.domain.PageRequest.of(0, 25));
 
         verify(reservaRepository).buscarProximasReservasPorAdministrador(
-                1L, LocalDate.of(2026, 11, 26), LocalTime.of(23, 30));
+                1L, LocalDate.of(2026, 11, 26), LocalTime.of(23, 30), org.springframework.data.domain.PageRequest.of(0, 25));
     }
 
     @Test

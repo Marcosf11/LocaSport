@@ -1,3 +1,4 @@
+import { consultaRelatorio, validarExportacao } from './paginacaoReservas'
 import { useEffect, useRef, useState } from 'react'
 import DetalhesReserva from './DetalhesReserva'
 import { consultarReserva, dataReserva, horaReserva, moedaReserva, formaPagamento } from './dadosReserva'
@@ -13,7 +14,7 @@ const vazio = { inicio: '', fim: '', arena: '', quadra: '', cliente: '', statusR
 const linha = r => [r.id, r.cliente, r.arena, r.quadra, dataReserva(r.data),
   `${horaReserva(r.inicio)}–${horaReserva(r.fim)}`, moedaReserva(r.valorTotal), moedaReserva(r.valorTaxa),
   moedaReserva(r.valorRestante), formaPagamento(r.formaPagamento), r.statusPagamento, r.statusReserva]
-async function baixarExcel(resultado) {
+async function baixarExcel(resultado, signal) {
   const { default: ExcelJS } = await import('exceljs')
   const livro = new ExcelJS.Workbook()
   const resumo = livro.addWorksheet('Indicadores')
@@ -38,6 +39,7 @@ async function baixarExcel(resultado) {
   const arquivo = new Blob([await livro.xlsx.writeBuffer()], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   })
+  if (signal.aborted) return
   const endereco = URL.createObjectURL(arquivo)
   const link = document.createElement('a')
   link.href = endereco
@@ -46,8 +48,9 @@ async function baixarExcel(resultado) {
   setTimeout(() => URL.revokeObjectURL(endereco), 1000)
 }
 
-async function baixarPDF(resultado) {
+async function baixarPDF(resultado, signal) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
+  if (signal.aborted) return
   const pdf = new jsPDF({ orientation: 'landscape' })
   pdf.setFontSize(17)
   pdf.text('Relatório de reservas LocaSport', 12, 14)
@@ -87,22 +90,30 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
   const [opcoes, setOpcoes] = useState([])
   const [erroOpcoes, setErroOpcoes] = useState('')
   const [detalhes, setDetalhes] = useState(null)
+  const exportacao = useRef(null)
   const [exportando, setExportando] = useState(false)
   const [erroExportacao, setErroExportacao] = useState('')
   const [versao, setVersao] = useState(0)
-  const consulta = new URLSearchParams({ crescente, pagina, versao })
-  for (const [nome, valor] of Object.entries(filtros)) {
-    if (valor.trim()) consulta.set(nome, valor.trim())
-  }
-  const endpoint = `/reservas/painel/relatorio?${consulta}`
+  const financeiro = useRef(null)
+  const { chave, completo: endpoint, pagina: somentePagina } = consultaRelatorio(filtros, versao, pagina, crescente)
   const atual = resposta?.endpoint === endpoint ? resposta : null
 
   useEffect(() => {
     const controle = new AbortController()
-    consultarReserva(url, endpoint, controle.signal).then(dados => setResposta({ endpoint, dados }))
+    const anterior = financeiro.current
+    const reutilizar = anterior?.url === url && anterior.chave === chave
+    consultarReserva(url, reutilizar ? somentePagina : endpoint, controle.signal).then(dados => {
+      if (controle.signal.aborted) return
+      const { indicadores, limiteExportacao } = reutilizar ? anterior : dados
+      financeiro.current = { url, chave, indicadores, limiteExportacao }
+      setResposta({ endpoint, dados: { registros: dados.registros, indicadores, limiteExportacao } })
+    })
       .catch(erro => { if (!controle.signal.aborted) setResposta({ endpoint, erro: erro.message }) })
-    return () => controle.abort()
-  }, [url, endpoint])
+    return () => {
+      controle.abort()
+      exportacao.current?.abort()
+    }
+  }, [url, endpoint, somentePagina, chave])
 
   useEffect(() => {
     const controle = new AbortController()
@@ -113,16 +124,25 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
   }, [url])
 
   async function exportar(tipo) {
-    if (exportando) return
+    if (exportacao.current || !atual?.dados || (tipo !== 'csv' && excedido)) return
+    const controle = new AbortController()
+    exportacao.current = controle
     setExportando(true)
     setErroExportacao('')
     try {
-      const dados = await consultarReserva(url, endpoint + '&exportar=true')
-      if (tipo === 'excel') await baixarExcel(dados)
-      else await baixarPDF(dados)
+      if (tipo === 'csv') {
+        await exportarCSV(controle.signal, atual.dados.limiteExportacao)
+        return
+      }
+      const dados = await consultarReserva(url, endpoint + '&exportar=true', controle.signal)
+      if (controle.signal.aborted) return
+      validarExportacao(dados)
+      if (tipo === 'excel') await baixarExcel(dados, controle.signal)
+      else await baixarPDF(dados, controle.signal)
     } catch (erro) {
-      setErroExportacao(erro.message)
+      if (!controle.signal.aborted) setErroExportacao(erro.message)
     } finally {
+      exportacao.current = null
       setExportando(false)
     }
   }
@@ -132,6 +152,7 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
   }
 
   function aplicar(valores) {
+    setErroExportacao('')
     setFiltros(valores)
     setPagina(0)
     setVersao(valor => valor + 1)
@@ -146,6 +167,7 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
   const quadras = opcoes.filter(a => !rascunho.arena || String(a.id) === rascunho.arena)
     .flatMap(a => a.quadras.map(q => [q.id, rascunho.arena ? q.descricao : `${a.nome} · ${q.descricao}`]))
   const dados = atual?.dados
+  const excedido = dados && dados.indicadores.total > dados.limiteExportacao
   const quantidadeFiltros = Object.values(filtros).filter(valor => valor.trim()).length
   const arenaAplicada = opcoes.find(arena => String(arena.id) === filtros.arena)
   const periodoAplicado = filtros.inicio && filtros.fim
@@ -176,11 +198,11 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
             onClick={() => { atualizarResumo(); setVersao(valor => valor + 1) }}>{carregandoResumo ? 'Atualizando…' : 'Atualizar'}</button>
           <div className="exportacoes-relatorio" role="group" aria-label="Exportações">
             <button className="botao-secundario-relatorio" type="button" aria-label="Exportar PDF"
-              disabled={!dados || exportando} onClick={() => exportar('pdf')}>PDF</button>
+              disabled={!dados || exportando || excedido} onClick={() => exportar('pdf')}>PDF</button>
             <button className="botao-secundario-relatorio" type="button" aria-label="Exportar Excel"
-              disabled={!dados || exportando} onClick={() => exportar('excel')}>Excel</button>
+              disabled={!dados || exportando || excedido} onClick={() => exportar('excel')}>Excel</button>
             <button className="botao-secundario-relatorio" type="button" aria-label="Exportar resumo CSV"
-              disabled={carregandoResumo} onClick={exportarCSV}>CSV</button>
+              disabled={carregandoResumo || exportando || !dados} onClick={() => exportar('csv')}>CSV</button>
           </div>
         </div>
       </header>
@@ -210,6 +232,8 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
         {periodoAplicado} · {arenaAplicada?.nome ?? (filtros.arena ? 'Arena selecionada' : 'Todas as arenas')}
       </p>
       {(erroOpcoes || atual?.erro || erroExportacao) && <p role="alert">{erroOpcoes || atual?.erro || erroExportacao}</p>}
+      {excedido && <p role="status">Há {dados.indicadores.total} reservas. Para exportar em PDF ou Excel,
+        restrinja o período ou os filtros a até {dados.limiteExportacao} reservas.</p>}
       {exportando && <p role="status">Preparando exportação…</p>}
       {!atual && <p role="status">Carregando reservas…</p>}
       {dados && <>

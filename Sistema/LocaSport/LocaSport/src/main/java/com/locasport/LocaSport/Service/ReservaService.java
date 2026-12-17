@@ -550,18 +550,16 @@ public class ReservaService {
         }
 
         public List<ReservaPainelResponse> listarNoPeriodo(
-                        Long administradorId, LocalDate inicio, LocalDate fim) {
-                return reservaRepository.listarNoPeriodo(administradorId, inicio, fim, null);
+                        Long administradorId, LocalDate inicio, LocalDate fim, Long quadraId, org.springframework.data.domain.Pageable pagina) {
+                return reservaRepository.listarNoPeriodo(administradorId, inicio, fim, quadraId, pagina);
         }
 
-        public List<Reserva> buscarProximasReservas(
-                Long administradorId) {
-
+        public List<Reserva> buscarProximasReservas(Long administradorId, org.springframework.data.domain.Pageable pagina) {
                 LocalDateTime agora = HorarioLocaSport.emHorarioLocal(relogio.instant());
 
                 return reservaRepository.buscarProximasReservasPorAdministrador(
                         administradorId,
                         agora.toLocalDate(),
-                        agora.toLocalTime());
+                        agora.toLocalTime(), pagina);
         }
 }

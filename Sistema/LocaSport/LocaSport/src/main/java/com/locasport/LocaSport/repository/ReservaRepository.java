@@ -52,7 +52,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       @Param("administradorId") Long administradorId,
       @Param("inicio") LocalDate inicio,
       @Param("fim") LocalDate fim,
-      @Param("quadraId") Long quadraId);
+      @Param("quadraId") Long quadraId, org.springframework.data.domain.Pageable pagina);
 
   @Query("""
       SELECT COUNT(r) > 0
@@ -127,12 +127,13 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
             OR (r.data = :hoje AND r.Hora_Inicio >= :horaAtual)
         )
         AND LOWER(r.status.descricao) <> 'cancelada'
-      ORDER BY r.data ASC, r.Hora_Inicio ASC
+      ORDER BY r.data ASC, r.Hora_Inicio ASC, r.id ASC
       """)
+  @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"usuario", "quadra", "status"})
   List<Reserva> buscarProximasReservasPorAdministrador(
       @Param("administradorId") Long administradorId,
       @Param("hoje") LocalDate hoje,
-      @Param("horaAtual") LocalTime horaAtual);
+      @Param("horaAtual") LocalTime horaAtual, org.springframework.data.domain.Pageable pagina);
 
   @Query("""
       SELECT r FROM Reserva r

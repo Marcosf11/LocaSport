@@ -1,6 +1,7 @@
 package com.locasport.LocaSport.Service;
 
 import com.locasport.LocaSport.controller.AcompanhamentoReservaController;
+import com.locasport.LocaSport.dto.IndicadoresPainel.Financeiro;
 import com.locasport.LocaSport.model.*;
 import com.locasport.LocaSport.repository.*;
 import jakarta.persistence.*;
@@ -300,11 +301,11 @@ class PagamentoConcorrenciaMySqlTest {
                 mock(NotificacaoClienteRepository.class), mock(ReservaRepository.class), mock(PagamentoRepository.class));
         var jwt = Jwt.withTokenValue("isolado").header("alg", "none").subject(String.valueOf(admin)).build();
         var filtros = new AcompanhamentoReservaController.Filtros(null, null, null, null, null, null, null, null);
-        var indicadores = (Map<?, ?>) relatorio.relatorio(jwt, filtros, 0, false, false).get("indicadores");
-        assertEquals(0, TAXA.compareTo((BigDecimal) indicadores.get("taxasRecebidas")));
-        assertEquals(0, TAXA.compareTo((BigDecimal) indicadores.get("recebimentosExcedentes")));
-        assertEquals(0, pendente.compareTo((BigDecimal) indicadores.get("estornosExcedentesPendentes")));
-        assertEquals(0, estornado.compareTo((BigDecimal) indicadores.get("estornosExcedentesConfirmados")));
+        var indicadores = (Financeiro) relatorio.relatorio(jwt, filtros, 0, false, false).get("indicadores");
+        assertEquals(0, TAXA.compareTo(indicadores.taxasRecebidas()));
+        assertEquals(0, TAXA.compareTo(indicadores.recebimentosExcedentes()));
+        assertEquals(0, pendente.compareTo(indicadores.estornosExcedentesPendentes()));
+        assertEquals(0, estornado.compareTo(indicadores.estornosExcedentesConfirmados()));
     }
 
     private static Cenario prepararDados(EntityManager em) {

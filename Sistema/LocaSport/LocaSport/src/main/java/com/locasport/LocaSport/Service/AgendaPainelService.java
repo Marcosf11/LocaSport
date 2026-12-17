@@ -54,7 +54,7 @@ public class AgendaPainelService {
         LocalDate fim = inicio.plusDays(6);
         Map<LocalDate, List<Evento>> eventosPorDia = new HashMap<>();
 
-        reservas.listarNoPeriodo(administradorId, inicio, fim, quadra.getId()).stream()
+        reservas.listarNoPeriodo(administradorId, inicio, fim, quadra.getId(), org.springframework.data.domain.Pageable.unpaged()).stream()
                 .filter(item -> item.status() != null && (STATUS_RESERVADOS.contains(item.status().toLowerCase(Locale.ROOT))
                         || "Cancelada".equalsIgnoreCase(item.status())))
                 .forEach(item -> eventosPorDia.computeIfAbsent(item.data(), data -> new ArrayList<>())

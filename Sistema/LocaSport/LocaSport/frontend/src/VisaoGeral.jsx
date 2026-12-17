@@ -2,9 +2,8 @@ import { useCallback, useState } from 'react'
 import { Aviso, Botao, Campo, Estados } from './GestaoUI'
 import DetalhesReserva from './DetalhesReserva'
 import { consultarReserva, horaReserva } from './dadosReserva'
-import { consultarQuadrasArena } from './quadrasArena'
 import {
-  apresentarReserva, normalizar,
+  apresentarReserva,
   useConsultaAdministrativa, useRelogioReservas
 } from './reservasAdministrativo'
 
@@ -127,45 +126,23 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
   const hoje = agora.slice(0, 10)
   const inicio = semanaDe(hoje)
   const fim = somarDias(inicio, 6)
-  const consultarArenas = useCallback(async signal => {
-    const dados = await consultarReserva(url, '/arenas', signal)
-    if (!Array.isArray(dados)) throw new Error('A API retornou uma lista de arenas inválida.')
-    return dados
-  }, [url])
-  const locais = useConsultaAdministrativa(url, consultarArenas)
-  const arenas = locais.dados ?? semArenas
-
   const consultarResumo = useCallback(signal => {
     const parametros = arenaId ? '?' + new URLSearchParams({ arena: arenaId }) : ''
     return consultarReserva(url, '/reservas/painel/resumo' + parametros, signal)
   }, [url, arenaId])
-  const consultarQuadras = useCallback(async signal => {
-    if (!locais.dados) return null
-    const escopo = arenas.filter(arena => !arenaId || String(arena.id) === arenaId)
-    if (arenaId && !escopo.length) throw new Error('A arena selecionada não está disponível.')
-    const listas = await Promise.all(escopo.map(arena => consultarQuadrasArena(url, arena.id, signal)))
-    if (listas.some(lista => !Array.isArray(lista))) throw new Error('A API retornou uma lista de quadras inválida.')
-    const quadras = listas.flat()
-    const porStatus = { Ativas: 0, Inativas: 0, Interditadas: 0 }
-    for (const quadra of quadras) {
-      const estado = normalizar(quadra.status?.descricao)
-      if (/^ativ[ao]$/.test(estado)) porStatus.Ativas += 1
-      if (/^inativ[ao]$/.test(estado)) porStatus.Inativas += 1
-      if (/^interditad[ao]$/.test(estado)) porStatus.Interditadas += 1
-    }
-    return { total: quadras.length, porStatus }
-  }, [url, arenaId, arenas, locais.dados])
-  const resumo = useConsultaAdministrativa(JSON.stringify([arenaId, hoje]), consultarResumo, 30000)
-  const totaisPorDia = new Map(resumo.dados?.semana.map(dia => [dia.data, Number(dia.total)]))
+  const resumo = useConsultaAdministrativa(JSON.stringify([url, arenaId, hoje]), consultarResumo, 30000)
+  const totaisPorDia = new Map(resumo.dados?.indicadores.semana.map(dia => [dia.data, Number(dia.total)]))
   const dias = Array.from({ length: 7 }, (_, i) => {
     const data = somarDias(inicio, i)
     return { data, total: totaisPorDia.get(data) ?? 0 }
   })
-  const situacao = useConsultaAdministrativa(JSON.stringify([arenaId, arenas.map(arena => arena.id), locais.carregando, locais.erro]), consultarQuadras)
-  const consultaQuadras = locais.carregando || locais.erro ? locais : situacao
+  const arenas = resumo.dados?.arenas ?? semArenas
+  const estrutura = resumo.dados?.estrutura
+  const porStatus = estrutura && {
+    Ativas: estrutura.ativas, Inativas: estrutura.inativas, Interditadas: estrutura.interditadas
+  }
   const listaProximas = (resumo.dados?.proximas ?? []).filter(reserva => apresentarReserva(reserva, agora).aba === 'Próximas')
-  const falhou = resumo.erro || consultaQuadras.erro
-  const outrosStatus = situacao.dados && situacao.dados.total - secoes.reduce((total, chave) => total + situacao.dados.porStatus[chave], 0)
+  const outrosStatus = estrutura && estrutura.total - secoes.reduce((total, chave) => total + porStatus[chave], 0)
 
   return <section className="visao-geral gestao">
     {detalhes != null && <DetalhesReserva key={detalhes} url={url} id={detalhes} fechar={() => setDetalhes(null)} variante="gestao" />}
@@ -174,7 +151,7 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
         {dataLonga.format(dataCalendario(hoje))}
       </time></div>
       <div className="gestao-filtros visao-seletor">
-        <Campo rotulo="Arena"><select value={arenaId} disabled={locais.carregando || !!locais.erro}
+        <Campo rotulo="Arena"><select value={arenaId} disabled={resumo.carregando || !!resumo.erro}
           onChange={evento => setArenaId(evento.target.value)}>
           <option value="">Todas as arenas</option>
           {arenaId && !arenas.some(arena => String(arena.id) === arenaId) && <option value={arenaId}>Arena selecionada</option>}
@@ -183,18 +160,16 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
       </div>
     </header>
 
-    {falhou && <div className="visao-erro">
+    {resumo.erro && <div className="visao-erro">
       <Aviso erro>Alguns dados do painel não puderam ser carregados.</Aviso>
-      <Botao variante="secundario" onClick={() => {
-        for (const consulta of [resumo, consultaQuadras]) if (consulta.erro) consulta.recarregar()
-      }}>Tentar novamente</Botao>
+      <Botao variante="secundario" onClick={resumo.recarregar}>Tentar novamente</Botao>
     </div>}
 
     <div className="visao-indicadores">
       <Indicador titulo="Reservas de hoje" icone="agenda" valor={totaisPorDia.get(hoje) ?? 0}
         consulta={resumo} descricao="Reservas de hoje, exceto canceladas." />
       <Indicador titulo="Reservas pendentes" icone="relogio" valor={resumo.dados?.indicadores.pendentes} consulta={resumo} descricao="Reservas registradas como pendentes." />
-      <Indicador titulo="Quadras ativas" icone="quadra" valor={situacao.dados?.porStatus.Ativas} consulta={consultaQuadras} descricao="Quadras com cadastro ativo." />
+      <Indicador titulo="Quadras ativas" icone="quadra" valor={estrutura?.ativas} consulta={resumo} descricao="Quadras com cadastro ativo." />
       <Indicador titulo="Próximas reservas" icone="seta" valor={resumo.dados?.indicadores.proximas} consulta={resumo} descricao="Reservas confirmadas cujo horário de término ainda não passou." />
     </div>
 
@@ -211,9 +186,9 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
 
       <section className="visao-card">
         <h2>Situação das quadras</h2>
-        <Estados carregando={consultaQuadras.carregando}
-          vazio={(consultaQuadras.erro || !situacao.dados) && 'Situação das quadras indisponível.'}>
-          {situacao.dados && <RoscaQuadras {...situacao.dados} outros={outrosStatus} />}
+        <Estados carregando={resumo.carregando}
+          vazio={(resumo.erro || !estrutura) && 'Situação das quadras indisponível.'}>
+          {estrutura && <RoscaQuadras total={estrutura.total} porStatus={porStatus} outros={outrosStatus} />}
         </Estados>
       </section>
     </div>

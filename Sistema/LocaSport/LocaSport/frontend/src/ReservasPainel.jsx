@@ -1,11 +1,12 @@
-import { Fragment, useCallback, useMemo, useState } from 'react'
+import { caminhoPainel } from './paginacaoReservas'
+import { Fragment, useCallback, useState } from 'react'
 import './ReservasPainel.css'
 import DetalhesReserva from './DetalhesReserva'
 import { Aviso, Botao, Campo, Estados, Paginacao, Status } from './GestaoUI'
 import { consultarReserva, dataReserva, horaReserva, moedaReserva, formaPagamento } from './dadosReserva'
 import {
-  abasReservas, apresentarReserva, compararReservas, consultarOpcoesReservas,
-  normalizar, useConsultaAdministrativa, useRelogioReservas
+  abasReservas, apresentarReserva, consultarOpcoesReservas,
+  normalizar, useConsultaAdministrativa
 } from './reservasAdministrativo'
 
 const filtrosVazios = { inicio: '', fim: '', arena: '', quadra: '', statusReserva: '', statusPagamento: '', formaPagamento: '' }
@@ -25,47 +26,22 @@ export default function ReservasPainel({ url, arenaInicial = '' }) {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const [busca, setBusca] = useState('')
   const [pagina, setPagina] = useState(1)
-  const agora = useRelogioReservas()
   const { inicio, fim, arena, quadra, statusReserva, statusPagamento, formaPagamento: metodo } = filtros
 
+  const endpoint = caminhoPainel(aba, pagina, porPagina, filtros, busca)
   const consultar = useCallback(async signal => {
-    const parametros = new URLSearchParams(Object.entries({ inicio, fim, arena, quadra }).filter(([, valor]) => valor))
-    const dados = await consultarReserva(url, '/reservas/painel/lista?' + parametros, signal)
-    if (!Array.isArray(dados)) throw new Error('Não foi possível carregar as reservas.')
+    const dados = await consultarReserva(url, endpoint, signal)
+    if (!Array.isArray(dados?.registros)) throw new Error('Não foi possível carregar as reservas.')
     return dados
-  }, [url, inicio, fim, arena, quadra])
+  }, [url, endpoint])
   const consultarOpcoes = useCallback(signal => consultarOpcoesReservas(url, signal), [url])
-  const resultado = useConsultaAdministrativa(JSON.stringify([url, inicio, fim, arena, quadra]), consultar, 30000)
+  const resultado = useConsultaAdministrativa(url + endpoint, consultar, 30000, busca ? 300 : 0)
   const opcoes = useConsultaAdministrativa(url, consultarOpcoes)
-
-  const registros = resultado.dados ?? vazio
   const arenas = opcoes.dados?.arenas ?? vazio
   const quadras = (opcoes.dados?.quadras ?? vazio).filter(item => !arena || String(item.arenaId) === arena)
-  const opcoesDe = campo => [...new Set(registros.map(item => item[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  const estadosReserva = opcoesDe('statusReserva')
-  const estadosPagamento = opcoesDe('statusPagamento')
-  const meios = opcoesDe('formaPagamento')
-  const termo = normalizar(busca).replace(/^#/, '')
-
-  const porAba = useMemo(() => {
-    const grupos = Object.fromEntries(abasReservas.map(nome => [nome, []]))
-    for (const reserva of registros) {
-      if (statusReserva && reserva.statusReserva !== statusReserva) continue
-      if (statusPagamento && reserva.statusPagamento !== statusPagamento) continue
-      if (metodo && reserva.formaPagamento !== metodo) continue
-      if (termo && ![reserva.cliente, reserva.quadra, reserva.arena, reserva.id].some(valor => normalizar(valor).includes(termo))) continue
-      const classificacao = apresentarReserva(reserva, agora)
-      grupos[classificacao.aba].push({ ...reserva, rotulo: classificacao.rotulo })
-    }
-    grupos.Próximas.sort(compararReservas)
-    grupos.Pendentes.sort(compararReservas)
-    grupos.Histórico.sort((a, b) => compararReservas(b, a))
-    return grupos
-  }, [registros, statusReserva, statusPagamento, metodo, termo, agora])
-
-  const reservas = porAba[aba]
-  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(reservas.length / porPagina)))
-  const visiveis = reservas.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)
+  const { registros = vazio, total = 0, pagina: paginaAtual = 1, totais,
+    estadosReserva = vazio, estadosPagamento = vazio, meios = vazio, agora } = resultado.dados ?? {}
+  const visiveis = registros.map(item => ({ ...item, rotulo: apresentarReserva(item, agora).rotulo }))
 
   function atualizar(campo, valor) {
     setFiltros(anterior => ({ ...anterior, [campo]: valor,
@@ -107,7 +83,7 @@ export default function ReservasPainel({ url, arenaInicial = '' }) {
     <nav className="gestao-abas reservas-abas" aria-label="Situação das reservas">
       {abasReservas.map(nome => <Botao key={nome} variante="secundario" aria-pressed={aba === nome}
         onClick={() => { setAba(nome); setPagina(1) }}>
-        {nome}{resultado.dados && <span className="reservas-contador">{porAba[nome].length}</span>}
+        {nome}{resultado.dados && <span className="reservas-contador">{totais[nome]}</span>}
       </Botao>)}
     </nav>
 
@@ -165,8 +141,8 @@ export default function ReservasPainel({ url, arenaInicial = '' }) {
 
     {resultado.erro ? <div><Aviso erro>{resultado.erro}</Aviso>
       <Botao variante="secundario" onClick={resultado.recarregar}>Tentar novamente</Botao></div> : <>
-      {!resultado.carregando && <p className="gestao-contagem" role="status">{reservas.length} {reservas.length === 1 ? 'resultado' : 'resultados'}</p>}
-      <Estados carregando={resultado.carregando} vazio={!reservas.length && 'Nenhuma reserva encontrada para esta aba e os filtros selecionados.'}>
+      {!resultado.carregando && <p className="gestao-contagem" role="status">{total} {total === 1 ? 'resultado' : 'resultados'}</p>}
+      <Estados carregando={resultado.carregando} vazio={!total && 'Nenhuma reserva encontrada para esta aba e os filtros selecionados.'}>
         <div className="reservas-tabela-rolagem" role="region" aria-label="Lista de reservas" tabIndex={0}>
           <table className="reservas-tabela" aria-label={'Reservas — ' + aba}>
             <thead><tr><th>Data e horário</th><th>Quadra e arena</th><th>Cliente</th><th>Valor total</th><th>Status</th><th>Ação</th></tr></thead>
@@ -185,7 +161,7 @@ export default function ReservasPainel({ url, arenaInicial = '' }) {
             </Fragment>)}</tbody>
           </table>
         </div>
-        <Paginacao pagina={paginaAtual} porPagina={porPagina} total={reservas.length} navegar={setPagina} />
+        <Paginacao pagina={paginaAtual} porPagina={porPagina} total={total} navegar={setPagina} />
       </Estados>
     </>}
   </section>

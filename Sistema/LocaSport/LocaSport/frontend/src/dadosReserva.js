@@ -10,6 +10,13 @@ export async function consultarReserva(url, caminho, signal) {
   const resposta = await requisicaoApi(url + caminho, {
     signal, cache: 'no-store'
   })
+  if (resposta.status === 422 && caminho.includes('exportar=true')) {
+    if (caminho.includes('/dashboard/proximas')) {
+      throw new Error('O CSV ultrapassa o limite de próximas reservas. Use PDF ou Excel com filtros mais restritos.')
+    }
+    const problema = await resposta.json().catch(() => null)
+    throw new Error(problema?.detail || 'Limite de exportação excedido. Restrinja o período ou os filtros.')
+  }
   if (!resposta.ok) throw new Error('Não foi possível consultar os dados. Verifique sua sessão e tente novamente.')
   return resposta.json()
 }

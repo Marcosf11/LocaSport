@@ -50,7 +50,7 @@ export function consultarOpcoesReservas(url, signal) {
   return consultarReserva(url, '/reservas/painel/relatorio/opcoes', signal)
 }
 
-export function useConsultaAdministrativa(chave, consultar, intervalo = 0) {
+export function useConsultaAdministrativa(chave, consultar, intervalo = 0, atraso = 0) {
   const [resultado, setResultado] = useState(null)
   const recarga = useRef(null)
   const recarregar = useCallback(() => recarga.current?.(), [])
@@ -89,7 +89,7 @@ export function useConsultaAdministrativa(chave, consultar, intervalo = 0) {
 
     const atualizarVisivel = () => atualizar()
     recarga.current = () => atualizar(true)
-    atualizar(true)
+    const inicial = window.setTimeout(recarregar, atraso)
     const timer = intervalo ? window.setInterval(atualizarVisivel, intervalo) : undefined
     if (intervalo) {
       window.addEventListener('focus', atualizarVisivel)
@@ -97,12 +97,13 @@ export function useConsultaAdministrativa(chave, consultar, intervalo = 0) {
     }
     return () => {
       controle.abort()
+      window.clearTimeout(inicial)
       recarga.current = null
       window.clearInterval(timer)
       window.removeEventListener('focus', atualizarVisivel)
       document.removeEventListener('visibilitychange', atualizarVisivel)
     }
-  }, [chave, consultar, intervalo])
+  }, [chave, consultar, intervalo, atraso, recarregar])
 
   const atual = resultado?.chave === chave ? resultado : null
   return { dados: atual?.dados, erro: atual?.erro, carregando: !atual, recarregar }

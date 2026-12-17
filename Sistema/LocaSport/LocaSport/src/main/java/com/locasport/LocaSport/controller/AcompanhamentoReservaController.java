@@ -6,8 +6,18 @@ import com.locasport.LocaSport.repository.NotificacaoClienteRepository;
 import com.locasport.LocaSport.repository.PagamentoRepository;
 import com.locasport.LocaSport.repository.ReservaRepository;
 import com.locasport.LocaSport.repository.UsuarioRepository;
+import com.locasport.LocaSport.dto.IndicadoresPainel.Dia;
+import com.locasport.LocaSport.dto.IndicadoresPainel.Estrutura;
+import com.locasport.LocaSport.dto.IndicadoresPainel.Financeiro;
+import com.locasport.LocaSport.dto.IndicadoresPainel.Reservas;
+import org.springframework.jdbc.core.DataClassRowMapper;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.TreeSet;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ProblemDetail;
+import org.springframework.transaction.annotation.Isolation;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +48,23 @@ public class AcompanhamentoReservaController {
         this.notificacoes = notificacoes;
         this.reservas = reservas;
         this.pagamentos = pagamentos;
+    }
+
+    // PDF e Excel são montados no navegador. Limite também o total retido no servidor.
+    private int limiteExportacao = 1000;
+
+    @Value("${locasport.exportacao.limite:1000}")
+    void configurarLimite(int limite) {
+        if (limite < 1 || limite > 5000) throw new IllegalArgumentException("Limite de exportação fora de 1 a 5000.");
+        limiteExportacao = limite;
+    }
+
+    static class ExportacaoExcedida extends RuntimeException {}
+
+    @ExceptionHandler(ExportacaoExcedida.class)
+    ProblemDetail limiteExcedido() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY,
+                "A exportação permite até " + limiteExportacao + " reservas. Restrinja o período ou os filtros.");
     }
 
     private static final String RESERVAS = """
@@ -130,10 +157,22 @@ public class AcompanhamentoReservaController {
             String statusReserva, String statusPagamento, String formaPagamento) {}
 
     @GetMapping("/reservas/painel/relatorio")
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, Object> relatorio(@AuthenticationPrincipal Jwt jwt, @ModelAttribute Filtros filtros,
             @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "false") boolean crescente,
             @RequestParam(defaultValue = "false") boolean exportar) {
+        return consultarRelatorio(jwt, filtros, pagina, crescente, exportar, true);
+    }
+
+    @GetMapping("/reservas/painel/relatorio/pagina")
+    @Transactional(readOnly = true)
+    public Map<String, Object> paginaRelatorio(@AuthenticationPrincipal Jwt jwt, @ModelAttribute Filtros filtros,
+            @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "false") boolean crescente) {
+        return consultarRelatorio(jwt, filtros, pagina, crescente, false, false);
+    }
+
+    private Map<String, Object> consultarRelatorio(Jwt jwt, Filtros filtros, int pagina, boolean crescente,
+            boolean exportar, boolean incluirIndicadores) {
         Long usuario = usuario(jwt, "Administrador");
         if (filtros.inicio() != null && filtros.fim() != null && filtros.fim().isBefore(filtros.inicio())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data final deve ser igual ou posterior à inicial.");
@@ -149,7 +188,13 @@ public class AcompanhamentoReservaController {
         filtro(where, params, "statusReserva", "LOWER(rs.descricao)=LOWER(:statusReserva)", filtros.statusReserva());
         filtro(where, params, "statusPagamento", "LOWER(CASE WHEN p.aprovacao_simulada THEN 'Simulado' ELSE COALESCE(ps.descricao,'Sem cobrança') END)=LOWER(:statusPagamento)", filtros.statusPagamento());
         filtro(where, params, "formaPagamento", "LOWER(p.metodo_pagamento)=LOWER(:formaPagamento)", filtros.formaPagamento());
-        var indicadores = banco.queryForMap("""
+        String ordem = crescente ? " ASC" : " DESC";
+        String ordenar = " ORDER BY r.data" + ordem + ",r.hora_inicio" + ordem + ",r.id" + ordem;
+        String sql = linhasRelatorio(where, ordenar);
+        if (!incluirIndicadores) {
+            return Map.of("registros", banco.queryForList(sql, params.addValue("lote", 25)));
+        }
+        var indicadores = banco.queryForObject("""
                 SELECT COUNT(*) AS total,
                    COUNT(CASE WHEN LOWER(rs.descricao)='confirmada' THEN 1 END) AS confirmadas,
                    COUNT(CASE WHEN LOWER(rs.descricao)='pendente' THEN 1 END) AS pendentes,
@@ -162,12 +207,36 @@ public class AcompanhamentoReservaController {
                    COALESCE(SUM(fin.excedenteEstornado),0) AS estornosExcedentesConfirmados,
                    COALESCE(SUM(fin.emRevisao),0) AS recebimentosEmRevisao,
                    COALESCE(SUM(c.valor_retido),0) AS taxasRetidas
-                """ + VINCULOS + where, params);
-        String ordem = crescente ? " ASC" : " DESC";
-        var registros = banco.queryForList(RESERVAS + ADMIN + VINCULOS + where +
-                " ORDER BY r.data" + ordem + ",r.hora_inicio" + ordem + ",r.id" + ordem
-                + (exportar ? "" : " LIMIT 25 OFFSET :offset"), params);
-        return Map.of("registros", registros, "indicadores", indicadores);
+                """ + VINCULOS + where, params, DataClassRowMapper.newInstance(Financeiro.class));
+        long total = indicadores.total();
+        if (exportar && total > limiteExportacao) throw new ExportacaoExcedida();
+        var registros = exportar ? exportar(sql, params, total)
+                : banco.queryForList(sql, params.addValue("lote", 25));
+        return Map.of("registros", registros, "indicadores", indicadores, "limiteExportacao", limiteExportacao);
+    }
+
+    // A tabela e os arquivos usam os mesmos campos. Não agregar o histórico financeiro por página.
+    private static String linhasRelatorio(StringBuilder where, String ordenar) {
+        return LINHA + """
+                , r.valor AS valorTotal, COALESCE(p.valor_taxa,r.valor_taxa_registrado) AS valorTaxa,
+                  CASE WHEN LOWER(rs.descricao)='cancelada' THEN NULL
+                       ELSE COALESCE(p.valor_restante,r.valor-r.valor_taxa_registrado) END AS valorRestante,
+                  p.metodo_pagamento AS formaPagamento,
+                  CASE WHEN p.aprovacao_simulada THEN 'Simulado' ELSE COALESCE(ps.descricao,'Sem cobrança') END AS statusPagamento
+                """ + LISTA + " LEFT JOIN usuario u ON u.id=r.usuario_id " + PAGAMENTO_EXIBIDO
+                + where + ordenar + " LIMIT :lote OFFSET :offset";
+    }
+
+    private List<Map<String, Object>> exportar(String sql, MapSqlParameterSource params, long total) {
+        var registros = new ArrayList<Map<String, Object>>();
+        while (registros.size() < total) {
+            int lote = (int) Math.min(200, total - registros.size());
+            var parte = banco.queryForList(sql, params.addValue("offset", registros.size()).addValue("lote", lote));
+            if (parte.size() != lote) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Não foi possível obter todas as reservas. Atualize o relatório.");
+            registros.addAll(parte);
+        }
+        return registros;
     }
 
     private static void filtro(StringBuilder where, MapSqlParameterSource params, String chave, String sql, Object valor) {
@@ -186,51 +255,154 @@ public class AcompanhamentoReservaController {
                    q.descricao AS quadra,a.nome AS arena,u.nome AS cliente,rs.descricao AS statusReserva
             """;
 
+    private static final String EXPIRADA = """
+            EXISTS (SELECT 1 FROM log_reserva l WHERE l.reserva_id=r.id AND l.acao='ExpiracaoAutomatica')
+            """;
+    private static final String ABA = "CASE WHEN " + EXPIRADA + """
+            THEN 'Histórico'
+            WHEN LOWER(TRIM(rs.descricao))='confirmada' AND TIMESTAMP(r.data,r.hora_fim)>:agora THEN 'Próximas'
+            WHEN LOWER(TRIM(rs.descricao))='pendente' OR LOWER(TRIM(rs.descricao)) LIKE 'aguardando %' THEN 'Pendentes'
+            ELSE 'Histórico' END
+            """;
+    private static final String PAGAMENTO = "CASE WHEN p.aprovacao_simulada THEN 'Simulado' ELSE COALESCE(ps.descricao,'Sem cobrança') END";
+
     @GetMapping("/reservas/painel/lista")
-    @Transactional(readOnly = true)
-    public List<Map<String, Object>> lista(@AuthenticationPrincipal Jwt jwt, @ModelAttribute Filtros filtros) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> lista(@AuthenticationPrincipal Jwt jwt, @ModelAttribute Filtros filtros,
+            @RequestParam(defaultValue = "Próximas") String aba, @RequestParam(defaultValue = "") String busca,
+            @RequestParam(defaultValue = "1") int pagina, @RequestParam(defaultValue = "12") int tamanho) {
         if (filtros.inicio() != null && filtros.fim() != null && filtros.fim().isBefore(filtros.inicio())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data final deve ser igual ou posterior à inicial.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Período inválido.");
         }
-        var params = new MapSqlParameterSource("usuario", usuario(jwt, "Administrador"));
-        var where = new StringBuilder(ESCOPO);
-        filtro(where, params, "inicio", "r.data >= :inicio", filtros.inicio());
-        filtro(where, params, "fim", "r.data <= :fim", filtros.fim());
-        filtro(where, params, "arena", "a.id=:arena", filtros.arena());
-        filtro(where, params, "quadra", "q.id=:quadra", filtros.quadra());
-        return banco.queryForList(LINHA + """
-                , r.valor AS valorTotal, p.metodo_pagamento AS formaPagamento,
-                  CASE WHEN p.aprovacao_simulada THEN 'Simulado' ELSE COALESCE(ps.descricao,'Sem cobrança') END AS statusPagamento,
-                  EXISTS (SELECT 1 FROM log_reserva l WHERE l.reserva_id=r.id AND l.acao='ExpiracaoAutomatica') AS expiracaoAutomatica
-                """ + LISTA + """
-                LEFT JOIN usuario u ON u.id=r.usuario_id
-                """ + PAGAMENTO_EXIBIDO + where + " ORDER BY r.data DESC,r.hora_inicio DESC,r.id DESC", params);
+        var totais = new LinkedHashMap<String, Long>();
+        for (String nome : List.of("Próximas", "Pendentes", "Histórico")) totais.put(nome, 0L);
+        if (!totais.containsKey(aba) || pagina < 1 || tamanho < 1 || tamanho > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Aba ou paginação inválida.");
+        }
+        var agora = HorarioLocaSport.agoraLocal().withNano(0);
+        var params = new MapSqlParameterSource("usuario", usuario(jwt, "Administrador"))
+                .addValue("agora", agora).addValue("aba", aba).addValue("tamanho", tamanho);
+        var base = new StringBuilder(LISTA).append(" LEFT JOIN usuario u ON u.id=r.usuario_id ")
+                .append(PAGAMENTO_EXIBIDO).append(ESCOPO);
+        filtro(base, params, "inicio", "r.data >= :inicio", filtros.inicio());
+        filtro(base, params, "fim", "r.data <= :fim", filtros.fim());
+        filtro(base, params, "arena", "a.id=:arena", filtros.arena());
+        filtro(base, params, "quadra", "q.id=:quadra", filtros.quadra());
+        var condicao = new StringBuilder("1=1");
+        filtro(condicao, params, "cliente", "LOCATE(:cliente,u.nome)>0", filtros.cliente());
+        filtro(condicao, params, "statusReserva", "rs.descricao=:statusReserva", filtros.statusReserva());
+        filtro(condicao, params, "statusPagamento", PAGAMENTO + "=:statusPagamento", filtros.statusPagamento());
+        filtro(condicao, params, "formaPagamento", "p.metodo_pagamento=:formaPagamento", filtros.formaPagamento());
+        filtro(condicao, params, "busca", """
+                (LOCATE(:busca,u.nome)>0 OR LOCATE(:busca,q.descricao)>0 OR LOCATE(:busca,a.nome)>0
+                 OR LOCATE(:busca,CAST(r.id AS CHAR))>0)
+                """, busca.strip().replaceFirst("^#", ""));
+
+        // As opções abrangem o período e as arenas, mesmo quando a página ou a aba está vazia.
+        var estados = new TreeSet<String>();
+        var pagamentos = new TreeSet<String>();
+        var meios = new TreeSet<String>();
+        String grupos = "SELECT " + ABA + " AS categoria, rs.descricao AS situacao, " + PAGAMENTO
+                + " AS pagamentoExibido, p.metodo_pagamento AS meio, COUNT(CASE WHEN " + condicao
+                + " THEN 1 END) AS quantidade " + base + " GROUP BY categoria, situacao, pagamentoExibido, meio";
+        banco.query(grupos, params, rs -> {
+            totais.merge(rs.getString("categoria"), rs.getLong("quantidade"), Long::sum);
+            if (rs.getString("situacao") != null) estados.add(rs.getString("situacao"));
+            pagamentos.add(rs.getString("pagamentoExibido"));
+            if (rs.getString("meio") != null) meios.add(rs.getString("meio"));
+        });
+
+        long total = totais.get(aba);
+        long atual = Math.min(pagina, Math.max(1, (total + tamanho - 1) / tamanho));
+        params.addValue("offset", (atual - 1) * tamanho);
+        String ordem = aba.equals("Histórico") ? " DESC" : " ASC";
+        String sql = LINHA + ",r.valor AS valorTotal, p.metodo_pagamento AS formaPagamento, "
+                + PAGAMENTO + " AS statusPagamento, " + EXPIRADA + " AS expiracaoAutomatica "
+                + base + " AND " + condicao + " AND " + ABA + "=:aba ORDER BY r.data" + ordem
+                + ",r.hora_inicio" + ordem + ",r.id" + ordem + " LIMIT :tamanho OFFSET :offset";
+        return Map.of("registros", total == 0 ? List.of() : banco.queryForList(sql, params),
+                "pagina", atual, "tamanho", tamanho, "total", total, "totais", totais,
+                "estadosReserva", estados, "estadosPagamento", pagamentos, "meios", meios,
+                "agora", agora.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+    }
+
+    private static final String PROXIMAS = """
+            LOWER(rs.descricao)='confirmada' AND (r.data>:hoje OR (r.data=:hoje AND r.hora_fim>:hora))
+            """;
+
+    private MapSqlParameterSource parametrosPainel(Jwt jwt) {
+        var agora = HorarioLocaSport.agoraLocal();
+        return new MapSqlParameterSource("usuario", usuario(jwt, "Administrador"))
+                .addValue("hoje", agora.toLocalDate()).addValue("hora", agora.toLocalTime())
+                .addValue("inicio", agora.toLocalDate().with(java.time.DayOfWeek.MONDAY));
+    }
+
+    private Reservas indicadoresReservas(MapSqlParameterSource params, String where) {
+        // No máximo sete dias e um grupo para as reservas fora da semana.
+        String sql = """
+                SELECT CASE WHEN r.data BETWEEN :inicio AND DATE_ADD(:inicio, INTERVAL 6 DAY)
+                       THEN r.data END AS diaSemana,
+                       COUNT(CASE WHEN LOWER(rs.descricao)<>'cancelada' THEN 1 END) AS quantidade,
+                       COUNT(CASE WHEN LOWER(rs.descricao)='pendente' THEN 1 END) AS pendentes,
+                       COUNT(CASE WHEN %s THEN 1 END) AS proximas
+                """.formatted(PROXIMAS) + LISTA + where + " GROUP BY diaSemana";
+        return banco.query(sql, params, rs -> {
+            long pendentes = 0, proximas = 0;
+            var totais = new LinkedHashMap<LocalDate, Long>();
+            while (rs.next()) {
+                pendentes += rs.getLong("pendentes");
+                proximas += rs.getLong("proximas");
+                var data = rs.getObject("diaSemana", LocalDate.class);
+                if (data != null) totais.put(data, rs.getLong("quantidade"));
+            }
+            LocalDate inicio = (LocalDate) params.getValue("inicio");
+            var semana = inicio.datesUntil(inicio.plusDays(7))
+                    .map(data -> new Dia(data, totais.getOrDefault(data, 0L))).toList();
+            return new Reservas(totais.getOrDefault(params.getValue("hoje"), 0L), pendentes, proximas, semana);
+        });
     }
 
     @GetMapping("/reservas/painel/resumo")
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, Object> resumo(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) Long arena) {
-        var agora = HorarioLocaSport.agoraLocal();
-        var params = new MapSqlParameterSource("usuario", usuario(jwt, "Administrador"))
-                .addValue("hoje", agora.toLocalDate()).addValue("hora", agora.toLocalTime())
-                .addValue("inicio", agora.toLocalDate().minusDays(agora.getDayOfWeek().getValue() - 1));
+        var params = parametrosPainel(jwt);
         var where = new StringBuilder(ESCOPO);
         filtro(where, params, "arena", "a.id=:arena", arena);
-        String proximas = " AND LOWER(rs.descricao)='confirmada' AND (r.data>:hoje OR (r.data=:hoje AND r.hora_fim>:hora)) ";
-        var indicadores = banco.queryForMap("""
-                SELECT COUNT(CASE WHEN LOWER(rs.descricao)='pendente' THEN 1 END) AS pendentes,
-                       COUNT(CASE WHEN LOWER(rs.descricao)='confirmada'
-                         AND (r.data>:hoje OR (r.data=:hoje AND r.hora_fim>:hora)) THEN 1 END) AS proximas
-                """ + LISTA + where, params);
-        var semana = banco.queryForList("SELECT DATE_FORMAT(r.data,'%Y-%m-%d') AS data, COUNT(*) AS total "
-                + LISTA + where + """
-                 AND LOWER(rs.descricao)<>'cancelada' AND r.data BETWEEN :inicio AND DATE_ADD(:inicio, INTERVAL 6 DAY)
-                GROUP BY r.data
-                """, params);
+        var arenas = banco.queryForList("SELECT id,nome FROM arena WHERE administrador_id=:usuario ORDER BY nome,id", params);
+        var estrutura = banco.queryForObject("""
+                SELECT COUNT(DISTINCT a.id) AS arenas,
+                  COUNT(DISTINCT CASE WHEN LOWER(TRIM(s.descricao))='ativa' THEN a.id END) AS arenasAtivas,
+                  COUNT(DISTINCT CASE WHEN LOWER(TRIM(s.descricao))='inativa' THEN a.id END) AS arenasInativas,
+                  COUNT(CASE WHEN qs.descricao IS NULL OR LOWER(qs.descricao)<>'excluída' THEN q.id END) AS total,
+                  COUNT(CASE WHEN LOWER(TRIM(qs.descricao)) IN ('ativa','ativo') THEN q.id END) AS ativas,
+                  COUNT(CASE WHEN LOWER(TRIM(qs.descricao)) IN ('inativa','inativo') THEN q.id END) AS inativas,
+                  COUNT(CASE WHEN LOWER(TRIM(qs.descricao)) IN ('interditada','interditado') THEN q.id END) AS interditadas
+                FROM arena a LEFT JOIN arena_status s ON s.id=a.status_id
+                LEFT JOIN quadra q ON q.arena_id=a.id LEFT JOIN quadra_status qs ON qs.id=q.status_id
+                """ + where, params, DataClassRowMapper.newInstance(Estrutura.class));
+        var indicadores = indicadoresReservas(params, where.toString());
         var agenda = banco.queryForList(LINHA + LISTA + " LEFT JOIN usuario u ON u.id=r.usuario_id " + where
-                + proximas + " ORDER BY r.data,r.hora_inicio,r.id LIMIT 5", params);
-        return Map.of("indicadores", indicadores, "semana", semana, "proximas", agenda);
+                + " AND " + PROXIMAS + " ORDER BY r.data,r.hora_inicio,r.id LIMIT 5", params);
+        return Map.of("indicadores", indicadores, "proximas", agenda, "arenas", arenas, "estrutura", estrutura);
+    }
+
+    @GetMapping("/reservas/painel/relatorio/resumo")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> resumoRelatorio(@AuthenticationPrincipal Jwt jwt) {
+        var params = parametrosPainel(jwt);
+        var tarifas = banco.queryForList("""
+                SELECT t.id, t.dia_semana AS diaSemana, TIME_FORMAT(t.hora_inicio,'%H:%i') AS horaInicio,
+                       TIME_FORMAT(t.hora_fim,'%H:%i') AS horaFim, t.valor,
+                       COALESCE(NULLIF(q.descricao,''),CONCAT('Quadra ',q.id)) AS nomeQuadra,
+                       COALESCE(NULLIF(a.nome,''),NULLIF(a.descricao,''),CONCAT('Arena ',a.id)) AS nomeArena
+                FROM tarifa t JOIN quadra q ON q.id=t.quadra_id JOIN arena a ON a.id=q.arena_id
+                LEFT JOIN quadra_status qs ON qs.id=q.status_id
+                WHERE a.administrador_id=:usuario AND t.fl_ativo=TRUE
+                  AND (qs.descricao IS NULL OR LOWER(qs.descricao)<>'excluída')
+                ORDER BY a.id,q.id,t.id
+                """, params);
+        return Map.of("indicadores", indicadoresReservas(params, ESCOPO), "tarifas", tarifas);
     }
 
     @GetMapping("/reservas/painel/relatorio/opcoes")
