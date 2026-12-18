@@ -291,7 +291,7 @@ public class QuadraService {
                 }
 
                 if (usuario.getPerfil() == null
-                                || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+                                || !Autorizacao.painel(usuario)) {
                         throw new IllegalArgumentException(
                                         "Somente administradores podem gerenciar quadras.");
                 }
@@ -304,9 +304,7 @@ public class QuadraService {
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Arena não encontrada."));
 
-                if (arena.getAdministrador() == null
-                                || !usuario.getId().equals(
-                                                arena.getAdministrador().getId())) {
+                if (!Autorizacao.gerencia(usuario, arena)) {
                         throw new IllegalArgumentException(
                                         "Você não tem permissão para gerenciar "
                                                         + "quadras desta arena.");

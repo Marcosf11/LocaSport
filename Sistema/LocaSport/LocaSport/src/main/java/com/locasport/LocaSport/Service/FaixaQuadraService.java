@@ -88,13 +88,12 @@ public class FaixaQuadraService {
         if (usuario == null || usuario.getId() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        if (!Autorizacao.painel(usuario)) {
             throw new AccessDeniedException("Somente administradores podem gerenciar faixas.");
         }
         Quadra quadra = quadras.buscarPorIdComBloqueio(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
-        if (quadra.getArena() == null || quadra.getArena().getAdministrador() == null
-                || !usuario.getId().equals(quadra.getArena().getAdministrador().getId())) {
+        if (!Autorizacao.gerencia(usuario, quadra.getArena())) {
             throw new AccessDeniedException("Você não tem permissão para gerenciar faixas desta quadra.");
         }
         return quadra;

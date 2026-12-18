@@ -42,7 +42,7 @@ async function consultarResumo(signal) {
   return { ...dados, atualizadoEm: new Date() }
 }
 
-function Relatorios() {
+function Relatorios({ global }) {
   const [pagina, setPagina] = useState(0)
   const [versao, setVersao] = useState(0)
   const resumo = useConsultaAdministrativa(versao, consultarResumo)
@@ -153,7 +153,7 @@ function Relatorios() {
         </article>
       </div>
 
-      <RelatorioReservas url={API_URL} atualizarResumo={() => setVersao(v => v + 1)} exportarCSV={exportarCSV}
+      <RelatorioReservas global={global} url={API_URL} atualizarResumo={() => setVersao(v => v + 1)} exportarCSV={exportarCSV}
         carregandoResumo={carregando} />
 
 

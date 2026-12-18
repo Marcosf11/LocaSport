@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.Service.Autorizacao;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.time.LocalDate;
@@ -121,7 +122,7 @@ public class ReservaController {
 
     private Usuario administrador(Jwt jwt) {
         Usuario usuario = buscarUsuarioAutenticado(jwt);
-        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        if (!Autorizacao.painel(usuario)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         return usuario;
@@ -175,7 +176,7 @@ public class ReservaController {
             @RequestParam(required = false) Long quadraId,
             @AuthenticationPrincipal Jwt jwt) {
         Usuario usuario = buscarUsuarioAutenticado(jwt);
-        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        if (!Autorizacao.painel(usuario)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         if (inicio.isAfter(LocalDate.MAX.minusDays(7))) {
@@ -200,7 +201,7 @@ public class ReservaController {
             @RequestParam(defaultValue = "25") int tamanho,
             @AuthenticationPrincipal Jwt jwt) {
         Usuario usuario = buscarUsuarioAutenticado(jwt);
-        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        if (!Autorizacao.painel(usuario)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         if (fim.isBefore(inicio) || fim.toEpochDay() - inicio.toEpochDay() >= 366) {

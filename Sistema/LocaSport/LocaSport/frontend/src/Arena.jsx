@@ -1,4 +1,4 @@
-import { requisicaoApi } from './auth'
+import { requisicaoApi, requisicaoConta } from './auth'
 import { consultarQuadrasArena } from './quadrasArena'
 import { Aviso, Botao, Campo, Estados, Paginacao, Status } from './GestaoUI'
 import { consultarCep } from './viaCep'
@@ -28,7 +28,10 @@ const iconeMarcador = L.icon({
 
 const url = '/backend'
 
-function Arena({ abrirQuadras, cadastroInicial = false }) {
+function Arena({ abrirQuadras, cadastroInicial = false, global = false }) {
+    const [erro, setErro] = useState('')
+    const [administradores, setAdministradores] = useState([])
+    const [responsavel, setResponsavel] = useState('')
     const [tela, setTela] = useState(cadastroInicial ? 'cadastro' : 'lista')
     const [busca, setBusca] = useState('')
     const [localFiltro, setLocalFiltro] = useState('')
@@ -38,6 +41,15 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
     const [salvando, setSalvando] = useState(false)
     const envio = useRef(false)
     const [arenaSelecionada, setArenaSelecionada] = useState(null)
+
+    useEffect(() => {
+        if (!global || tela !== 'cadastro') return
+        const controle = new AbortController()
+        requisicaoConta('/api/superadmin/administradores', { signal: controle.signal })
+            .then(lista => setAdministradores(lista.filter(a => a.ativo)))
+            .catch(e => { if (!controle.signal.aborted) setErro(e.message) })
+        return () => controle.abort()
+    }, [global, tela])
 
     const [arenas, setArenas] = useState([])
     const [contagemQuadras, setContagemQuadras] = useState({})
@@ -68,7 +80,6 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
     const [localizandoEndereco, setLocalizandoEndereco] = useState(false)
     const [erroLocalizacao, setErroLocalizacao] = useState('')
 
-    const [erro, setErro] = useState('')
     const [carregando, setCarregando] = useState(true)
 
     const ultimaBuscaRef = useRef(0)
@@ -387,7 +398,8 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
                 }
             }
 
-            const resposta = await requisicaoApi(`${url}/arenas`, {
+            const destino = url + '/arenas' + (global ? '?administradorId=' + responsavel : '')
+            const resposta = await requisicaoApi(destino, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -399,6 +411,7 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
                 throw new Error('Não foi possível cadastrar a arena.')
             }
 
+            setResponsavel('')
             setNome('')
             setCnpj('')
             setCep('')
@@ -479,7 +492,7 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
             }} />}
         {tela === 'lista' && <>
             <header className="cabecalho-arena">
-                <div><h1>Minhas arenas</h1><p>Consulte suas unidades e gerencie as quadras vinculadas.</p></div>
+                <div><h1>{global ? 'Arenas' : 'Minhas arenas'}</h1><p>Consulte suas unidades e gerencie as quadras vinculadas.</p></div>
                 <Botao onClick={() => { setErro(''); setSucesso(''); setTela('cadastro') }}>+ Cadastrar arena</Botao>
             </header>
             <Aviso erro>{erro}</Aviso><Aviso>{sucesso}</Aviso>
@@ -734,6 +747,13 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
                         </fieldset>
                         <fieldset className="gestao-form-grade arena-cadastro-config" disabled={salvando}>
                             <legend>Configurações</legend>
+                        {global && <>
+                            <label htmlFor="gestor">Administrador responsável</label>
+                            <select id="gestor" required value={responsavel} onChange={e => setResponsavel(e.target.value)}>
+                                <option value="">Selecione um administrador ativo</option>
+                                {administradores.map(a => <option key={a.id} value={a.id}>{a.nome} · {a.email}</option>)}
+                            </select>
+                        </>}
                         <label htmlFor="taxa-arena">Taxa de reserva (%)</label>
                         <input
                             id="taxa-arena"

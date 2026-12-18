@@ -1,5 +1,9 @@
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.Service.Autorizacao;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.locasport.LocaSport.Service.ArenaService;
 import com.locasport.LocaSport.model.Arena;
 import com.locasport.LocaSport.model.Usuario;
@@ -34,16 +38,52 @@ public class ArenaController {
         this.usuarioRepository = usuarioRepository;
     }
 
+    @Transactional
     @PostMapping
     public Arena criar(
             @RequestBody Arena arena,
+            @RequestParam(required = false) Long administradorId,
             @AuthenticationPrincipal Jwt jwt) {
 
         try {
-            return arenaService.salvar(arena, administrador(jwt));
+            Usuario autor = administrador(jwt);
+            if (!Autorizacao.global(autor) && administradorId != null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            return arenaService.salvar(arena, autor, Autorizacao.global(autor) ? responsavel(administradorId) : autor);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
+    }
+
+    private Usuario responsavel(Long id) {
+        if (id == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecione um administrador.");
+        return usuarioRepository.buscarPorIdComBloqueio(id)
+                .filter(u -> "Administrador".equalsIgnoreCase(u.getPerfil()) && u.getStatus() != null
+                        && "Ativo".equalsIgnoreCase(u.getStatus().getDescricao()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Responsável inválido."));
+    }
+
+    public record Vinculo(Long id, String nome, Long administradorId, String situacao) {}
+    public record Transferencia(Long administradorId, Long anterior) {}
+
+    @GetMapping("/vinculos")
+    @Transactional(readOnly = true)
+    public java.util.List<Vinculo> vinculos(@AuthenticationPrincipal Jwt jwt) {
+        var autor = Autorizacao.exigirGlobal(administrador(jwt));
+        return arenaService.listarPorAdministrador(autor).stream().map(a -> new Vinculo(a.getId(), a.getNome(),
+                a.getAdministrador() == null ? null : a.getAdministrador().getId(),
+                a.getStatus() == null ? null : a.getStatus().getDescricao())).toList();
+    }
+
+    @PutMapping("/{id}/responsavel")
+    @Transactional
+    public void transferir(@PathVariable Long id, @RequestBody Transferencia dados, @AuthenticationPrincipal Jwt jwt) {
+        var autor = Autorizacao.exigirGlobal(administrador(jwt));
+        arenaService.transferir(id, autor, responsavel(dados.administradorId()), dados.anterior());
+    }
+
+    @PatchMapping("/{id}/{acao:suspender|reativar}")
+    public void situacao(@PathVariable Long id, @PathVariable String acao, @AuthenticationPrincipal Jwt jwt) {
+        arenaService.situacao(id, administrador(jwt), "reativar".equals(acao));
     }
 
     @PutMapping("/{id}")
@@ -75,7 +115,7 @@ public class ArenaController {
                         "Usuário autenticado não encontrado."));
 
         if (usuario.getPerfil() == null
-        || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        || !Autorizacao.painel(usuario)) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Somente administradores podem gerenciar arenas.");

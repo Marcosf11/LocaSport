@@ -1,5 +1,6 @@
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.Service.Autorizacao;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 
 import com.locasport.LocaSport.Service.JwtService;
@@ -69,6 +70,7 @@ public class AuthController {
         @Transactional(noRollbackFor = ResponseStatusException.class)
         public LoginResponse login(@RequestBody LoginRequest request) {
                 Usuario usuario = autenticar(request);
+                if (Autorizacao.global(usuario)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Use o painel web.");
                 return new LoginResponse(jwtService.gerarToken(usuario), "Bearer", jwtService.getExpiracaoSegundos(),
                         usuario.getId(), usuario.getNome(), usuario.getPerfil());
         }
@@ -166,7 +168,7 @@ public class AuthController {
         @Transactional(noRollbackFor = ResponseStatusException.class)
         public ResponseEntity<SessaoWeb> loginWeb(@RequestBody LoginRequest request) {
                 Usuario usuario = autenticar(request);
-                if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+                if (!Autorizacao.painel(usuario)) {
                         throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                                 "O acesso web é exclusivo para administradores.");
                 }

@@ -104,22 +104,22 @@ public class UsuarioService {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void criarAdministradorInicial(Usuario usuario) {
 
-        if (usuarioRepository.existsByPerfilIgnoreCase("Administrador")) {
+        if (usuarioRepository.existsByPerfilIgnoreCase("SuperAdmin")) {
             return;
         }
 
         usuario.setId(null);
         usuario.setCpfIndice(null);
         usuario.setStatus(null);
-        usuario.setPerfil("Administrador");
+        usuario.setPerfil("SuperAdmin");
 
         prepararNovoUsuario(usuario);
 
         Usuario inicial = usuarioRepository.save(usuario);
         registrarEvento(inicial, null, RegistroLog.sistema(RegistroLog.SISTEMA), "Criacao",
-                "Administrador inicial cadastrado.", null, RegistroLog.status(inicial), "Sucesso", RegistroLog.dados());
+                "SuperAdmin inicial cadastrado.", null, RegistroLog.status(inicial), "Sucesso", RegistroLog.dados());
 
-        System.out.println("Administrador inicial criado com sucesso!");
+        System.out.println("SuperAdmin inicial criado com sucesso!");
     }
 
     private Usuario buscarAdministradorAutorizado(Usuario usuarioOrigem) {
@@ -133,14 +133,28 @@ public class UsuarioService {
                 .orElseThrow(() -> new IllegalStateException(
                         "Usuário autenticado não encontrado."));
 
-        if (administrador.getPerfil() == null
-                || !"Administrador".equalsIgnoreCase(
-                        administrador.getPerfil())) {
-            throw new IllegalStateException(
-                    "Somente um Administrador pode executar esta operação.");
-        }
+        return Autorizacao.exigirGlobal(administrador);
+    }
 
-        return administrador;
+    @Transactional
+    public Usuario gerenciarAdministrador(Usuario autor, Long id, MinhaContaRequest dados, Boolean ativo) {
+        Autorizacao.exigirGlobal(autor);
+        Usuario alvo = usuarioRepository.buscarPorIdComBloqueio(id)
+                .filter(u -> "Administrador".equalsIgnoreCase(u.getPerfil()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var antes = dadosCadastrais(alvo);
+        if (ativo != null) {
+            String status = ativo ? "Ativo" : "Inativo";
+            if (status.equalsIgnoreCase(RegistroLog.status(alvo))) return alvo;
+            alvo.setStatus(usuarioStatusRepository.findByDescricaoIgnoreCase(status).orElseThrow());
+            alvo.revogarSessoes();
+        } else {
+            if (dados == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            aplicarCadastro(alvo, dados);
+        }
+        usuarioRepository.flush();
+        registrarAtualizacao(alvo, autor, RegistroLog.autor(autor), antes);
+        return alvo;
     }
 
     private String validarCpf(String cpf) {
@@ -338,6 +352,13 @@ public class UsuarioService {
 
         var antes = dadosCadastrais(usuario);
         var autor = RegistroLog.autor(usuario);
+        aplicarCadastro(usuario, dados);
+        usuarioRepository.flush();
+        registrarAtualizacao(usuario, usuario, autor, antes);
+        return MinhaContaResponse.de(usuario);
+    }
+
+    private void aplicarCadastro(Usuario usuario, MinhaContaRequest dados) {
         if (dados.nome() != null) {
             String nome = dados.nome().strip();
             if (nome.length() < 3 || nome.length() > 255) {
@@ -361,10 +382,6 @@ public class UsuarioService {
         if (dados.endereco() != null) {
             usuario.setEnderecoConta(validarEndereco(dados.endereco()));
         }
-
-        usuarioRepository.flush();
-        registrarAtualizacao(usuario, usuario, autor, antes);
-        return MinhaContaResponse.de(usuario);
     }
 
     private EnderecoUsuario validarEndereco(EnderecoConta endereco) {

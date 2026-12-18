@@ -12,7 +12,7 @@ import com.locasport.LocaSport.model.Usuario;
 
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE)
-@ConditionalOnProperty(name = "locasport.bootstrap.admin", havingValue = "true")
+@ConditionalOnProperty(name = "locasport.bootstrap.superadmin", havingValue = "true")
 public class AdministradorInicializador implements CommandLineRunner {
 
     private final UsuarioService usuarioService;
@@ -27,19 +27,19 @@ public class AdministradorInicializador implements CommandLineRunner {
     @Override
     public void run(String... args) {
 
-        System.out.println("Iniciando criacao do administrador...");
+        System.out.println("Iniciando criacao do SuperAdmin...");
 
-        String nome = System.getenv("ADMIN_INICIAL_NOME");
-        String email = System.getenv("ADMIN_INICIAL_EMAIL");
-        String cpf = System.getenv("ADMIN_INICIAL_CPF");
-        String senha = System.getenv("ADMIN_INICIAL_SENHA");
+        String nome = System.getenv("SUPERADMIN_INICIAL_NOME");
+        String email = System.getenv("SUPERADMIN_INICIAL_EMAIL");
+        String cpf = System.getenv("SUPERADMIN_INICIAL_CPF");
+        String senha = System.getenv("SUPERADMIN_INICIAL_SENHA");
 
         if (nome == null || nome.isBlank()
                 || email == null || email.isBlank()
                 || cpf == null || cpf.isBlank()
                 || senha == null || senha.isBlank()) {
 
-            System.out.println("ERRO: Variaveis do administrador nao configuradas.");
+            System.out.println("ERRO: Variaveis do SuperAdmin nao configuradas.");
             return;
         }
 

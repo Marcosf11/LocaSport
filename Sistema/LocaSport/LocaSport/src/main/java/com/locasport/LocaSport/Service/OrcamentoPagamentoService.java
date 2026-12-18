@@ -57,6 +57,9 @@ public class OrcamentoPagamentoService {
         ).orElseThrow(() -> new IllegalArgumentException(
                 "Quadra não encontrada."));
 
+        if (quadra.getStatus() != null && quadra.getStatus().getTipo() != com.locasport.LocaSport.model.QuadraStatus.Tipo.ATIVA) {
+            throw new IllegalArgumentException("A quadra não está ativa.");
+        }
         if (quadra.isExcluida()) {
             throw new IllegalArgumentException("Esta quadra foi excluída.");
         }

@@ -62,12 +62,6 @@ public class UsuarioController {
         }
     }
 
-    private boolean ehAdministrador(Usuario usuario) {
-        return usuario != null
-                && usuario.getPerfil() != null
-                && "Administrador".equalsIgnoreCase(usuario.getPerfil());
-    }
-
     // Cadastro público: o perfil sempre será Cliente.
     @PostMapping
     public ResponseEntity<?> cadastrar(@RequestBody CadastroRequest dados) {
@@ -170,7 +164,7 @@ public class UsuarioController {
         }
     }
 
-    // Somente um administrador existente pode cadastrar outro.
+    // Criação restrita à gestão da plataforma.
     @PostMapping("/administrador")
     public ResponseEntity<?> cadastrarAdministrador(
             @RequestBody CadastroRequest dados,
@@ -183,9 +177,9 @@ public class UsuarioController {
                     .body("Usuário não autenticado ou não encontrado.");
         }
 
-        if (!ehAdministrador(autenticado)) {
+        if (!com.locasport.LocaSport.Service.Autorizacao.global(autenticado)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body("Somente um Administrador pode cadastrar outro Administrador.");
+                    .body("Somente o SuperAdmin pode cadastrar administradores.");
         }
 
         try {

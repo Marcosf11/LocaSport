@@ -1,6 +1,7 @@
 
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.Service.Autorizacao;
 import com.locasport.LocaSport.Service.QuadraService;
 import com.locasport.LocaSport.model.Quadra;
 import com.locasport.LocaSport.model.Usuario;
@@ -195,7 +196,7 @@ public class QuadraController {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        if (!Autorizacao.painel(usuario)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         try {

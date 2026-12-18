@@ -120,7 +120,7 @@ function DataDaReserva({ dia }) {
   </time>
 }
 
-export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, abrirAgenda, cadastrarArena, cadastrarQuadra, gerenciarQuadra, bloquearHorarios, abrirRelatorios }) {
+export default function VisaoGeral({ global, url, arenaId, setArenaId, abrirReservas, abrirAgenda, cadastrarArena, cadastrarQuadra, gerenciarQuadra, bloquearHorarios, abrirRelatorios }) {
   const [detalhes, setDetalhes] = useState(null)
   const agora = useRelogioReservas()
   const hoje = agora.slice(0, 10)
@@ -159,6 +159,10 @@ export default function VisaoGeral({ url, arenaId, setArenaId, abrirReservas, ab
         </select></Campo>
       </div>
     </header>
+
+    {global && estrutura && <p className="gestao-contagem">
+      Arenas no filtro · {estrutura.arenas} no total · {estrutura.arenasAtivas} ativas · {estrutura.arenasInativas} suspensas
+    </p>}
 
     {resumo.erro && <div className="visao-erro">
       <Aviso erro>Alguns dados do painel não puderam ser carregados.</Aviso>

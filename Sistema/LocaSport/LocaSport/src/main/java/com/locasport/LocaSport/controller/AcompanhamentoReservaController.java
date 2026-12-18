@@ -1,5 +1,6 @@
 package com.locasport.LocaSport.controller;
 
+import com.locasport.LocaSport.Service.Autorizacao;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 import com.locasport.LocaSport.dto.NotificacaoClienteResponse;
 import com.locasport.LocaSport.repository.NotificacaoClienteRepository;
@@ -151,10 +152,19 @@ public class AcompanhamentoReservaController {
                      AND op.operacao='ESTORNAR' AND op.concluida=FALSE
                  )) AS valorEstornoPendente
             """;
-    private static final String ESCOPO = " WHERE a.administrador_id=:usuario ";
+    private static final String ESCOPO = """
+            WHERE (a.administrador_id=:usuario OR EXISTS (
+                SELECT 1 FROM usuario gestor WHERE gestor.id=:usuario AND LOWER(gestor.perfil)='superadmin'
+            ))
+            """;
 
     public record Filtros(@DateTimeFormat(iso = DATE) LocalDate inicio, @DateTimeFormat(iso = DATE) LocalDate fim, Long arena, Long quadra, String cliente,
-            String statusReserva, String statusPagamento, String formaPagamento) {}
+            String statusReserva, String statusPagamento, String formaPagamento, Long administrador) {
+        public Filtros(LocalDate inicio, LocalDate fim, Long arena, Long quadra, String cliente,
+                String statusReserva, String statusPagamento, String formaPagamento) {
+            this(inicio, fim, arena, quadra, cliente, statusReserva, statusPagamento, formaPagamento, null);
+        }
+    }
 
     @GetMapping("/reservas/painel/relatorio")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -183,6 +193,7 @@ public class AcompanhamentoReservaController {
         filtro(where, params, "inicio", "r.data >= :inicio", filtros.inicio());
         filtro(where, params, "fim", "r.data <= :fim", filtros.fim());
         filtro(where, params, "arena", "a.id=:arena", filtros.arena());
+        filtro(where, params, "administrador", "a.administrador_id=:administrador", filtros.administrador());
         filtro(where, params, "quadra", "q.id=:quadra", filtros.quadra());
         filtro(where, params, "cliente", "LOCATE(LOWER(:cliente),LOWER(u.nome))>0", filtros.cliente());
         filtro(where, params, "statusReserva", "LOWER(rs.descricao)=LOWER(:statusReserva)", filtros.statusReserva());
@@ -369,7 +380,7 @@ public class AcompanhamentoReservaController {
         var params = parametrosPainel(jwt);
         var where = new StringBuilder(ESCOPO);
         filtro(where, params, "arena", "a.id=:arena", arena);
-        var arenas = banco.queryForList("SELECT id,nome FROM arena WHERE administrador_id=:usuario ORDER BY nome,id", params);
+        var arenas = banco.queryForList("SELECT a.id,a.nome FROM arena a " + ESCOPO + " ORDER BY a.nome,a.id", params);
         var estrutura = banco.queryForObject("""
                 SELECT COUNT(DISTINCT a.id) AS arenas,
                   COUNT(DISTINCT CASE WHEN LOWER(TRIM(s.descricao))='ativa' THEN a.id END) AS arenasAtivas,
@@ -398,7 +409,8 @@ public class AcompanhamentoReservaController {
                        COALESCE(NULLIF(a.nome,''),NULLIF(a.descricao,''),CONCAT('Arena ',a.id)) AS nomeArena
                 FROM tarifa t JOIN quadra q ON q.id=t.quadra_id JOIN arena a ON a.id=q.arena_id
                 LEFT JOIN quadra_status qs ON qs.id=q.status_id
-                WHERE a.administrador_id=:usuario AND t.fl_ativo=TRUE
+                """ + ESCOPO + """
+                AND t.fl_ativo=TRUE
                   AND (qs.descricao IS NULL OR LOWER(qs.descricao)<>'excluída')
                 ORDER BY a.id,q.id,t.id
                 """, params);
@@ -408,11 +420,10 @@ public class AcompanhamentoReservaController {
     @GetMapping("/reservas/painel/relatorio/opcoes")
     public Map<String, Object> opcoes(@AuthenticationPrincipal Jwt jwt) {
         var parametros = Map.of("usuario", usuario(jwt, "Administrador"));
-        return Map.of("arenas", banco.queryForList("""
-                SELECT id,nome FROM arena WHERE administrador_id=:usuario ORDER BY nome,id
-                """, parametros), "quadras", banco.queryForList("""
+        return Map.of("arenas", banco.queryForList("SELECT a.id,a.nome FROM arena a " + ESCOPO + " ORDER BY a.nome,a.id", parametros), "quadras", banco.queryForList("""
                 SELECT q.id,q.descricao,q.arena_id AS arenaId FROM quadra q JOIN arena a ON a.id=q.arena_id
-                WHERE a.administrador_id=:usuario ORDER BY q.descricao,q.id
+                """ + ESCOPO + """
+                ORDER BY q.descricao,q.id
                 """, parametros));
     }
 
@@ -501,7 +512,7 @@ public class AcompanhamentoReservaController {
         if (jwt == null || jwt.getSubject() == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         try {
             return usuarios.findById(Long.valueOf(jwt.getSubject()))
-                    .filter(u -> perfil.equalsIgnoreCase(u.getPerfil())).orElseThrow(
+                    .filter(u -> "Administrador".equals(perfil) ? Autorizacao.painel(u) : perfil.equalsIgnoreCase(u.getPerfil())).orElseThrow(
                             () -> new ResponseStatusException(HttpStatus.FORBIDDEN)).getId();
         } catch (NumberFormatException erro) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);

@@ -2,7 +2,12 @@ package com.locasport.LocaSport.controller;
 
 import com.locasport.LocaSport.controller.AcompanhamentoReservaController.Filtros;
 import com.locasport.LocaSport.model.Usuario;
-import com.locasport.LocaSport.repository.UsuarioRepository;
+import com.locasport.LocaSport.repository.*;
+import com.locasport.LocaSport.Service.ArenaService;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
+import org.springframework.orm.jpa.*;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.locasport.LocaSport.dto.IndicadoresPainel.Financeiro;
 import com.locasport.LocaSport.dto.IndicadoresPainel.Estrutura;
 import com.locasport.LocaSport.dto.IndicadoresPainel.Reservas;
@@ -38,12 +43,14 @@ class PaginacaoReservasMySqlTest {
 
     @BeforeAll
     static void dados() {
+        String senhaIsolada = System.getenv("LOCASPORT_MYSQL_P241_SENHA");
+        if (senhaIsolada != null) FONTE.setPassword(senhaIsolada);
         Flyway.configure().dataSource(FONTE).load().migrate();
         var banco = new JdbcTemplate(FONTE);
         banco.update("""
                 INSERT INTO usuario(id,email,perfil,nome,tentativas_login) VALUES
                 (1,'a@a.invalid','Administrador','A',0),(2,'b@a.invalid','Administrador','B',0),
-                (3,'c@a.invalid','Cliente','João',0)
+                (3,'c@a.invalid','Cliente','João',0),(4,'s@a.invalid','SuperAdmin','Plataforma',0)
                 """);
         banco.update("INSERT INTO arena(id,nome,administrador_id,percentual_taxa_reserva) VALUES (11,'Centro',1,10),(12,'Sul',2,10)");
         banco.update("INSERT INTO quadra(id,descricao,arena_id) VALUES (21,'Futebol',11),(22,'Outra',12)");
@@ -101,6 +108,73 @@ class PaginacaoReservasMySqlTest {
         fonteTeste = new SingleConnectionDataSource(conexao, true);
         var jdbc = new NamedParameterJdbcTemplate(fonteTeste);
         api = new AcompanhamentoReservaController(jdbc,usuarios,null,null,null);
+    }
+
+    @Test void transferenciaAtualizaEscopoJpaSemAlterarReservas() {
+        var fabrica = new LocalContainerEntityManagerFactoryBean();
+        fabrica.setDataSource(FONTE);
+        fabrica.setPackagesToScan("com.locasport.LocaSport.model");
+        fabrica.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        fabrica.setJpaPropertyMap(Map.of("hibernate.physical_naming_strategy",
+                "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy"));
+        fabrica.afterPropertiesSet();
+        try {
+            var emf = fabrica.getObject();
+            var em = SharedEntityManagerCreator.createSharedEntityManager(emf);
+            var repos = new JpaRepositoryFactory(em);
+            var quadras = repos.getRepository(QuadraRepository.class);
+            var reservas = repos.getRepository(ReservaRepository.class);
+            var horarios = repos.getRepository(DisponibilidadeRepository.class);
+            var usuarios = repos.getRepository(UsuarioRepository.class);
+            var servico = new ArenaService(repos.getRepository(LogArenaRepository.class),
+                    repos.getRepository(ArenaRepository.class), repos.getRepository(ArenaStatusRepository.class));
+            new TransactionTemplate(new JpaTransactionManager(emf)).executeWithoutResult(tx -> {
+                tx.setRollbackOnly();
+                var global = usuarios.findById(4L).orElseThrow();
+                var destino = usuarios.buscarPorIdComBloqueio(2L).orElseThrow();
+                destino.setStatus(repos.getRepository(UsuarioStatusRepository.class)
+                        .findByDescricaoIgnoreCase("Ativo").orElseThrow());
+                assertEquals(2, usuarios.findByPerfilIgnoreCaseOrderByNomeAscIdAsc("Administrador").size());
+                assertEquals(2, reservas.contarReservasPendentesPorAdministrador(4L));
+                assertEquals(1, reservas.contarReservasPendentesPorAdministrador(1L));
+                assertEquals(5, quadras.listarParaAgenda(4L).size());
+                assertTrue(horarios.listarDisponiveisPorAdministrador(4L).isEmpty());
+                servico.transferir(11L, global, destino, 1L);
+                servico.situacao(11L, global, false);
+                em.flush();
+                assertEquals(0, reservas.contarReservasPendentesPorAdministrador(1L));
+                assertEquals(2, reservas.contarReservasPendentesPorAdministrador(2L));
+                assertEquals(208, reservas.count());
+                assertEquals(2, repos.getRepository(LogArenaRepository.class).count());
+            });
+        } finally {
+            fabrica.destroy();
+        }
+    }
+
+    @Test void superAdminConsolidaSemDuplicarReservasOuExporCredenciais() {
+        var usuarios = mock(UsuarioRepository.class);
+        var global = new Usuario();
+        global.setId(4L);
+        global.setPerfil("SuperAdmin");
+        when(usuarios.findById(4L)).thenReturn(Optional.of(global));
+        var jdbc = new NamedParameterJdbcTemplate(fonteTeste);
+        var painel = new AcompanhamentoReservaController(jdbc, usuarios, null, null, null);
+        var token = jwt(4);
+        assertEquals(3, ((List<?>)painel.opcoes(token).get("arenas")).size());
+        assertEquals(3, ((List<?>)painel.resumo(token, null).get("arenas")).size());
+        assertEquals(208, ((Financeiro)painel.relatorio(token,TODOS,0,false,false).get("indicadores")).total());
+        var filtro = new Filtros(null,null,null,null,null,null,null,null,2L);
+        assertEquals(3, ((Financeiro)painel.relatorio(token,filtro,0,false,false).get("indicadores")).total());
+        assertEquals("Sul", painel.detalhesAdmin(206L,token).get("arena"));
+        var financeiro = new FinanceiroGlobalController(jdbc, usuarios);
+        var dashboard = financeiro.dashboard(token);
+        assertEquals(208, ((Number)((Map<?,?>)dashboard.get("reservas")).get("total")).intValue());
+        var pagamentos = financeiro.pagamentos(token,11L,null,null,null,0);
+        assertEquals(2, ((List<?>)pagamentos.get("itens")).size());
+        assertEquals(5, ((Number)((Map<?,?>)pagamentos.get("resumo")).get("recebidas")).intValue());
+        assertEquals(1, ((List<?>)financeiro.pagamentos(token,null,null,null,"Aprovado",0).get("itens")).size());
+        assertFalse(financeiro.detalhe(token,1L).containsKey("qr_code_pix"));
     }
 
     private List<Long> ids(Map<String,Object> resposta) {

@@ -11,11 +11,17 @@ Use variáveis do processo ou um cofre de segredos. Os comandos do README config
 | `LOCASPORT_FLYWAY_MYSQL_USER`, `LOCASPORT_FLYWAY_MYSQL_PASSWORD`, `LOCASPORT_FLYWAY_MYSQL_PORT` | Perfil exclusivo de desenvolvimento `flyway-local`. Verifique o destino efetivo antes de iniciar. |
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `DB_PASSWORD` | Fora do perfil local, revise URL, usuário e senha em conjunto. Alterar somente a senha mantém o destino configurado. |
 | `JWT_SECRET`, `CPF_ENCRYPTION_KEY`, `CPF_HMAC_KEY` | Três chaves independentes de 32 bytes cada, codificadas em Base64. Planeje a migração dos dados antes de trocar chaves de CPF. |
-| `LOCASPORT_BOOTSTRAP_ADMIN` | Apenas para provisionamento controlado. Quando necessário, ative com `true` e forneça `ADMIN_INICIAL_NOME`, `ADMIN_INICIAL_EMAIL`, `ADMIN_INICIAL_CPF` e `ADMIN_INICIAL_SENHA` com dados sintéticos válidos em desenvolvimento. Desative após o uso. |
+| `LOCASPORT_BOOTSTRAP_SUPERADMIN` | Desativado por padrão. Para provisionar a primeira conta SuperAdmin, habilite uma única vez com `true` e forneça `SUPERADMIN_INICIAL_NOME`, `SUPERADMIN_INICIAL_EMAIL`, `SUPERADMIN_INICIAL_CPF` e `SUPERADMIN_INICIAL_SENHA` pelo ambiente. Use dados sintéticos válidos em desenvolvimento. Desative e remova os valores após o uso. |
 | `AZURE_STORAGE_CONNECTION_STRING` | Conexão para fotos. O perfil local usa `UseDevelopmentStorage=true` e requer armazenamento compatível para testar uploads. |
 | `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET` | Credenciais de API e validação de eventos Pix. |
 | `MERCADO_PAGO_CARTAO_ACCESS_TOKEN`, `MERCADO_PAGO_CARTAO_WEBHOOK_SECRET` | Par separado para cartão. Use apenas contas e credenciais de teste em desenvolvimento. |
 | `PAGAMENTOS_SIMULACAO_INTERNA_HABILITADA`, `LOCASPORT_DOCUMENTACAO` | Mantenha ambas em `false` para o cenário básico. A primeira controla simulação interna e a segunda habilita documentação OpenAPI e Swagger UI quando verdadeira. |
+
+## Administração da plataforma
+
+A opção anterior de criação do primeiro administrador foi substituída. A inicialização verifica a existência de um SuperAdmin e nunca promove contas existentes. O acesso global usa o login web. Em **Administradores**, o SuperAdmin cadastra e gerencia as contas dos responsáveis. A desativação revoga as sessões e mantém os vínculos para uma eventual reativação.
+
+Em **Vínculos e suspensões**, escolha um administrador ativo por arena. A transferência muda o acesso ao histórico da arena. Suspender uma arena ou marcar uma quadra como inativa impede novas reservas e preserva as existentes. A interdição continua sujeita à confirmação dos cancelamentos. A tela **Pagamentos** é de consulta e filtra por data de criação em UTC.
 
 ## Testes isolados
 

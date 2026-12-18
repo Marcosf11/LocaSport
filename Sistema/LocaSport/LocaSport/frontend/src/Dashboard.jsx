@@ -5,7 +5,8 @@ import './Dashboard.css'
 import Quadra from './Quadra'
 import Relatorios from './Relatorios'
 import Configuracoes from './Configuracoes'
-import CadastroAdministrador from './CadastroAdministrador'
+import { ehSuperAdmin } from './auth'
+import { Administradores, ResumoGlobal, Pagamentos, Responsaveis } from './SuperAdmin'
 import ReservasPainel from './ReservasPainel'
 import AgendaPainel from './AgendaPainel'
 import VisaoGeral from './VisaoGeral'
@@ -21,6 +22,7 @@ const Arena = lazy(() => import('./Arena').catch(() => ({
 const url = '/backend'
 
 function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
+  const global = ehSuperAdmin(usuario)
   const [paginaAtual, definirPagina] = useState('dashboard')
   const [reservaNotificada, setReservaNotificada] = useState(null)
   const edicaoContaRef = useRef({ pendente: false, salvando: false })
@@ -78,7 +80,7 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
 
         <div className="logo">
           <h2>LocaSport</h2>
-          <span>GESTÃO DE ARENAS</span>
+          <span>{global ? 'SUPER ADMIN' : 'GESTÃO DE ARENAS'}</span>
         </div>
 
         <nav>
@@ -86,8 +88,19 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
             className={`menu-item ${paginaAtual === 'dashboard' ? 'ativo' : ''}`}
             aria-current={paginaAtual === 'dashboard' ? 'page' : undefined}
             onClick={() => setPaginaAtual('dashboard')}>
-            Dashboard
+            {global ? 'Dashboard geral' : 'Dashboard'}
           </button>
+          {global && <>
+            <button type="button" className={'menu-item ' + (paginaAtual === 'administradores' ? 'ativo' : '')}
+              aria-current={paginaAtual === 'administradores' ? 'page' : undefined}
+              onClick={() => setPaginaAtual('administradores')}>Administradores</button>
+            <button type="button" className={'menu-item ' + (paginaAtual === 'responsaveis' ? 'ativo' : '')}
+              aria-current={paginaAtual === 'responsaveis' ? 'page' : undefined}
+              onClick={() => setPaginaAtual('responsaveis')}>Vínculos e suspensões</button>
+            <button type="button" className={'menu-item ' + (paginaAtual === 'pagamentos' ? 'ativo' : '')}
+              aria-current={paginaAtual === 'pagamentos' ? 'page' : undefined}
+              onClick={() => setPaginaAtual('pagamentos')}>Pagamentos</button>
+          </>}
 
           <button type="button" className={`menu-item ${paginaAtual === 'agenda' ? 'ativo' : ''}`}
             aria-current={paginaAtual === 'agenda' ? 'page' : undefined} onClick={() => setPaginaAtual('agenda')}>
@@ -102,7 +115,7 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
             className={`menu-item ${paginaAtual === 'arena' ? 'ativo' : ''}`} aria-current={paginaAtual === 'arena' ? 'page' : undefined}
             onClick={() => abrirArenas()}
           >
-            Minhas arenas
+            {global ? 'Arenas' : 'Minhas arenas'}
           </button>
 
           <button type="button"
@@ -123,8 +136,8 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
           </button>
 
           <button type="button"
-            className={`menu-item ${['configuracoes', 'cadastroAdministrador'].includes(paginaAtual) ? 'ativo' : ''}`}
-            aria-current={['configuracoes', 'cadastroAdministrador'].includes(paginaAtual) ? 'page' : undefined}
+            className={`menu-item ${paginaAtual === 'configuracoes' ? 'ativo' : ''}`}
+            aria-current={paginaAtual === 'configuracoes' ? 'page' : undefined}
             onClick={() => setPaginaAtual('configuracoes')}
           >
             Configurações
@@ -157,14 +170,18 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
 
         ) : paginaAtual === 'arena' ? (
           <Suspense fallback={<p role="status">Carregando arenas…</p>}>
-            <Arena key={versaoArenas} abrirQuadras={abrirQuadras} cadastroInicial={cadastroArena} />
+            <Arena global={global} key={versaoArenas} abrirQuadras={abrirQuadras} cadastroInicial={cadastroArena} />
           </Suspense>
 
         ) : paginaAtual === 'relatorios' ? (
-          <Relatorios />
+          <Relatorios global={global} />
 
-        ) : paginaAtual === 'cadastroAdministrador' ? (
-          <CadastroAdministrador onVoltar={() => setPaginaAtual('configuracoes')} />
+        ) : global && paginaAtual === 'administradores' ? (
+          <Administradores vincular={() => setPaginaAtual('responsaveis')} />
+        ) : global && paginaAtual === 'responsaveis' ? (
+          <Responsaveis />
+        ) : global && paginaAtual === 'pagamentos' ? (
+          <Pagamentos />
 
         ) : paginaAtual === 'configuracoes' ? (
           <Configuracoes
@@ -175,11 +192,14 @@ function Dashboard({ usuario, onSair, onUsuarioAtualizado }) {
           />
 
         ) : (
-          <VisaoGeral url={url} usuario={usuario} arenaId={arenaDashboard} setArenaId={setArenaDashboard}
+          <>
+          {global && <ResumoGlobal />}
+          <VisaoGeral global={global} url={url} usuario={usuario} arenaId={arenaDashboard} setArenaId={setArenaDashboard}
             abrirReservas={abrirReservas} abrirAgenda={() => setPaginaAtual('agenda')}
             cadastrarArena={() => abrirArenas(true)} cadastrarQuadra={id => abrirQuadras(id, 'cadastrar')}
             gerenciarQuadra={id => abrirQuadras(id, 'horarios')} bloquearHorarios={id => abrirQuadras(id, 'bloqueios')}
             abrirRelatorios={() => setPaginaAtual('relatorios')} />
+          </>
         )}
 
       </main>

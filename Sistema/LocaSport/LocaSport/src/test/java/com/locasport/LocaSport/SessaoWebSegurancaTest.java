@@ -89,6 +89,15 @@ class SessaoWebSegurancaTest {
     }
 
     @Test
+    void superAdminAcessaPainelSemTokenMobile() throws Exception {
+        administrador.setPerfil("SuperAdmin");
+        Cookie sessao = loginWeb(csrf());
+        mvc.perform(get("/auth/me").cookie(sessao)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.perfil").value("SuperAdmin"));
+        mvc.perform(login("/auth/login")).andExpect(status().isForbidden());
+    }
+
+    @Test
     void loginWebEmiteSomenteCookieERecuperaPerfil() throws Exception {
         Cookie sessao = loginWeb(csrf());
         mvc.perform(get("/auth/me").cookie(sessao))

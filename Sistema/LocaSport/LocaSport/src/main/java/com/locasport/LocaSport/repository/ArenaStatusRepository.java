@@ -5,4 +5,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ArenaStatusRepository
         extends JpaRepository<ArenaStatus, Long> {
+    java.util.Optional<ArenaStatus> findByDescricaoIgnoreCase(String descricao);
 }

@@ -29,6 +29,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     @Query("select count(u) > 0 from Usuario u where lower(trim(u.email)) = :email and u.id <> :id")
     boolean existeOutroUsuarioComEmail(@Param("email") String email, @Param("id") Long id);
 
+    java.util.List<Usuario> findByPerfilIgnoreCaseOrderByNomeAscIdAsc(String perfil);
+
     boolean existsByPerfilIgnoreCase(String perfil);
 
     @Query("select count(u) > 0 from Usuario u where lower(trim(u.email)) = :email")

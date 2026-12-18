@@ -45,8 +45,8 @@ class SegurancaP21Test {
         }
     }
 
-    @Test void administradorExistenteImpedeNovoBootstrap() {
-        when(usuarios.existsByPerfilIgnoreCase("Administrador")).thenReturn(true);
+    @Test void superAdminExistenteImpedeNovoBootstrap() {
+        when(usuarios.existsByPerfilIgnoreCase("SuperAdmin")).thenReturn(true);
         contas.criarAdministradorInicial(new Usuario());
         verify(usuarios, never()).save(any());
     }
@@ -70,8 +70,8 @@ class SegurancaP21Test {
         verifyNoInteractions(pagamentos, reservas);
     }
 
-    @Test void administradorPodeInicializarSomenteStatusAusentes() {
-        conta("Administrador");
+    @Test void superAdminPodeInicializarSomenteStatusAusentes() {
+        conta("SuperAdmin");
         var repo = mock(ReservaStatusRepository.class);
         when(repo.findByDescricaoIgnoreCase("Pendente")).thenReturn(Optional.of(new ReservaStatus()));
         new ReservaStatusController(repo, init).cadastrarPadroes(jwt);
@@ -79,11 +79,16 @@ class SegurancaP21Test {
     }
 
     @Test void statusJaExistentesNaoSaoDuplicados() {
-        conta("Administrador");
+        conta("SuperAdmin");
         var repo = mock(PagamentoStatusRepository.class);
         when(repo.findByDescricaoIgnoreCase(anyString())).thenReturn(Optional.of(new PagamentoStatus()));
         new PagamentoStatusController(repo, init).cadastrarPadroes(jwt);
         verify(repo, never()).save(any());
+    }
+
+    @Test void administradorNaoGerenciaStatusGlobais() {
+        conta("Administrador");
+        assertThrows(ResponseStatusException.class, () -> init.comoAdministrador(jwt, () -> true));
     }
 
     @Test void conflitoRepeteTransacaoSerializavelCompleta() {

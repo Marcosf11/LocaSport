@@ -31,7 +31,7 @@ public interface DisponibilidadeRepository
 
     @Query("""
             SELECT d FROM Disponibilidade d
-            WHERE d.quadra.arena.administrador.id = :administradorId
+            WHERE (d.quadra.arena.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
               AND d.flAtivo = true AND d.disponivel = true
             """)
     List<Disponibilidade> listarDisponiveisPorAdministrador(@Param("administradorId") Long administradorId);

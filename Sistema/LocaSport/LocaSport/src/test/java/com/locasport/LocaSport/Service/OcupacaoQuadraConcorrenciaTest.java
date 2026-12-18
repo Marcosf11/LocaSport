@@ -62,6 +62,7 @@ class OcupacaoQuadraConcorrenciaTest {
         var arena = new Arena();
         arena.setId(1L);
         arena.setAdministrador(administrador);
+        when(arenas.bloquear(1L)).thenReturn(Optional.of(arena));
         when(arenas.findById(1L)).thenReturn(Optional.of(arena));
         var ativa = new ArenaStatus();
         ativa.setDescricao("Ativa");
@@ -183,6 +184,19 @@ class OcupacaoQuadraConcorrenciaTest {
         assertSame(status, arena.getStatus());
         assertEquals("Nova", arena.getNome());
         assertEquals(BigDecimal.TEN, arena.getPercentualTaxaReserva());
+    }
+
+    @Test
+    void suspensaoGlobalBloqueiaReservaSemInterditar() {
+        var inativa = new QuadraStatus();
+        inativa.setDescricao("Inativa");
+        when(statusQuadra.findAll()).thenReturn(List.of(inativa));
+        var global = new Usuario();
+        global.setPerfil("SuperAdmin");
+        global.setId(99L);
+        interditar.desativar(1L, global);
+        assertThrows(ConflitoAgendaException.class, () -> reservar.salvar(reserva(1L), cliente));
+        verifyNoInteractions(cancelamentos);
     }
 
     @Test

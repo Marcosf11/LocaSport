@@ -138,8 +138,12 @@ export async function encerrarSessao() {
   return resposta.ok
 }
 
+export function ehSuperAdmin(usuario) {
+  return usuario?.perfil?.toLowerCase() === 'superadmin'
+}
+
 export function ehAdministrador(usuario) {
-  return usuario?.perfil?.toLowerCase() === 'administrador'
+  return ehSuperAdmin(usuario) || usuario?.perfil?.toLowerCase() === 'administrador'
 }
 
 // ---------- Configurações da conta ----------
@@ -158,7 +162,7 @@ export function emailValido(email) {
   return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)
 }
 
-async function requisicaoConta(caminho, opcoes = {}) {
+export async function requisicaoConta(caminho, opcoes = {}) {
   const { resposta, dados } = await consultarJson(caminho, opcoes)
 
   if (!resposta.ok) {

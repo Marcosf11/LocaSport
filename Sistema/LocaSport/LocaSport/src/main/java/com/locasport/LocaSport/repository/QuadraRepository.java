@@ -34,7 +34,7 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
             SELECT q FROM Quadra q
             JOIN FETCH q.arena a
             LEFT JOIN FETCH q.status s
-            WHERE a.administrador.id = :administradorId
+            WHERE (a.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
               AND (s.descricao IS NULL OR LOWER(s.descricao) <> 'excluída')
             ORDER BY a.nome, a.id, q.descricao, q.id
             """)
@@ -43,7 +43,7 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
     @Query("""
             SELECT COUNT(q)
             FROM Quadra q
-            WHERE q.arena.administrador.id = :administradorId
+            WHERE (q.arena.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
               AND LOWER(q.status.descricao) = 'ativa'
             """)
     long contarQuadrasAtivas(@Param("administradorId") Long administradorId);
@@ -51,7 +51,7 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
     @Query("""
             SELECT COUNT(q)
             FROM Quadra q
-            WHERE q.arena.administrador.id = :administradorId
+            WHERE (q.arena.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
               AND LOWER(q.status.descricao) IN ('interditada', 'inativa')
             """)
     long contarQuadrasBloqueadas(@Param("administradorId") Long administradorId);
@@ -59,7 +59,7 @@ public interface QuadraRepository extends JpaRepository<Quadra, Long> {
     @Query("""
             SELECT COUNT(q)
             FROM Quadra q
-            WHERE q.arena.administrador.id = :administradorId
+            WHERE (q.arena.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
               AND LOWER(q.status.descricao) = 'ativa'
               AND EXISTS (
                   SELECT r.id

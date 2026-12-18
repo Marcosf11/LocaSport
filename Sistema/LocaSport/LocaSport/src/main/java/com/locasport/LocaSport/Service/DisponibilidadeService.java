@@ -174,7 +174,7 @@ public class DisponibilidadeService {
 
     @Transactional(readOnly = true)
     public List<Disponibilidade> listarDisponibilidades(Usuario usuario) {
-        if (usuario == null || usuario.getId() == null || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        if (usuario == null || usuario.getId() == null || !Autorizacao.painel(usuario)) {
             throw new AccessDeniedException("Somente administradores podem consultar a lista de disponibilidades.");
         }
         return disponibilidadeRepository.listarDisponiveisPorAdministrador(usuario.getId());
@@ -192,7 +192,7 @@ public class DisponibilidadeService {
         }
 
         if (usuario.getPerfil() == null
-                || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+                || !Autorizacao.painel(usuario)) {
             throw new AccessDeniedException(
                     "Somente administradores podem gerenciar disponibilidades.");
         }
@@ -224,10 +224,7 @@ public class DisponibilidadeService {
         Quadra quadra = quadraRepository.buscarPorIdComBloqueio(quadraId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
 
-        if (quadra.getArena() == null
-                || quadra.getArena().getAdministrador() == null
-                || !usuario.getId().equals(
-                        quadra.getArena().getAdministrador().getId())) {
+        if (!Autorizacao.gerencia(usuario, quadra.getArena())) {
 
             throw new AccessDeniedException(
                     "Você não tem permissão para gerenciar "

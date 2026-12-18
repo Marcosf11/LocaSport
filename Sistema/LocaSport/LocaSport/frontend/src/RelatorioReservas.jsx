@@ -1,3 +1,4 @@
+import { requisicaoConta } from './auth'
 import { consultaRelatorio, validarExportacao } from './paginacaoReservas'
 import { useEffect, useRef, useState } from 'react'
 import DetalhesReserva from './DetalhesReserva'
@@ -10,7 +11,7 @@ const indicadores = [
   ['locacoesPrevistas', 'Valor previsto das locações', true], ['taxasRecebidas', 'Taxas recebidas (bruto)', true],
   ['taxasEstornadas', 'Taxas estornadas', true], ['taxasRetidas', 'Taxas retidas por cancelamento em menos de 24h', true]
 ]
-const vazio = { inicio: '', fim: '', arena: '', quadra: '', cliente: '', statusReserva: '', statusPagamento: '', formaPagamento: '' }
+const vazio = { administrador: '', inicio: '', fim: '', arena: '', quadra: '', cliente: '', statusReserva: '', statusPagamento: '', formaPagamento: '' }
 const linha = r => [r.id, r.cliente, r.arena, r.quadra, dataReserva(r.data),
   `${horaReserva(r.inicio)}–${horaReserva(r.fim)}`, moedaReserva(r.valorTotal), moedaReserva(r.valorTaxa),
   moedaReserva(r.valorRestante), formaPagamento(r.formaPagamento), r.statusPagamento, r.statusReserva]
@@ -79,7 +80,7 @@ function Tabela({ registros, abrir }) {
   </table>
 }
 
-export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, carregandoResumo }) {
+export default function RelatorioReservas({ global, url, atualizarResumo, exportarCSV, carregandoResumo }) {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const botaoFiltros = useRef(null)
   const [rascunho, setRascunho] = useState(vazio)
@@ -87,6 +88,14 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
   const [pagina, setPagina] = useState(0)
   const [crescente, setCrescente] = useState(false)
   const [resposta, setResposta] = useState(null)
+  const [gestores, setGestores] = useState([])
+  useEffect(() => {
+    if (!global) return
+    const controle = new AbortController()
+    requisicaoConta('/api/superadmin/administradores', { signal: controle.signal })
+      .then(setGestores).catch(() => { if (!controle.signal.aborted) setGestores([]) })
+    return () => controle.abort()
+  }, [global])
   const [opcoes, setOpcoes] = useState([])
   const [recargaOpcoes, setRecargaOpcoes] = useState(0)
   const [erroOpcoes, setErroOpcoes] = useState('')
@@ -227,6 +236,7 @@ export default function RelatorioReservas({ url, atualizarResumo, exportarCSV, c
         <div className="filtros-relatorio-reservas">
           <label>Data inicial<input type="date" value={rascunho.inicio} max={rascunho.fim || undefined} onChange={e => campo('inicio', e.target.value)} /></label>
           <label>Data final<input type="date" value={rascunho.fim} min={rascunho.inicio || undefined} onChange={e => campo('fim', e.target.value)} /></label>
+          {global && selecao('administrador', 'Responsável atual', gestores.map(g => [g.id, g.nome + ' · ' + g.email]))}
           {selecao('arena', 'Arena', opcoes.map(a => [a.id, a.nome]))}
           {selecao('quadra', 'Quadra', quadras)}
           <label>Nome do cliente<input value={rascunho.cliente} onChange={e => campo('cliente', e.target.value)} /></label>

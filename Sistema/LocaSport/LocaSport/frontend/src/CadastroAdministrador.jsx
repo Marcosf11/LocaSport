@@ -49,7 +49,7 @@ export default function CadastroAdministrador({ onVoltar }) {
   return (
     <section className="configuracoes">
       <header className="config-topo">
-        <button className="config-botao" type="button" onClick={onVoltar}>Voltar às configurações</button>
+        <button className="config-botao" type="button" onClick={onVoltar}>Voltar aos administradores</button>
         <h1>Cadastrar administrador</h1>
       </header>
       <form className="config-card" onSubmit={enviar}>

@@ -104,11 +104,18 @@ public class TarifaService {
         registrarLog(tarifa, usuario, "Exclusao", "Tarifa desativada.", antes);
     }
 
+    public void validarConsulta(Long id, Usuario usuario) {
+        if ("Cliente".equalsIgnoreCase(usuario.getPerfil())) return;
+        validarAdministrador(usuario);
+        var quadra = quadras.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!Autorizacao.gerencia(usuario, quadra.getArena())) throw new AccessDeniedException("Quadra não vinculada.");
+    }
+
     private void validarAdministrador(Usuario usuario) {
         if (usuario == null || usuario.getId() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+        if (!Autorizacao.painel(usuario)) {
             throw new AccessDeniedException("Somente administradores podem gerenciar tarifas.");
         }
     }
@@ -138,8 +145,7 @@ public class TarifaService {
     private Quadra bloquearQuadraDoAdministrador(Long id, Usuario usuario) {
         Quadra quadra = quadras.buscarPorIdComBloqueio(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
-        if (quadra.getArena() == null || quadra.getArena().getAdministrador() == null
-                || !usuario.getId().equals(quadra.getArena().getAdministrador().getId())) {
+        if (!Autorizacao.gerencia(usuario, quadra.getArena())) {
             throw new AccessDeniedException("Você não tem permissão para gerenciar tarifas desta quadra.");
         }
         return quadra;

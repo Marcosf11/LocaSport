@@ -197,7 +197,7 @@ public class BloqueioQuadraService {
         }
 
         if (usuario.getPerfil() == null
-                || !"Administrador".equalsIgnoreCase(usuario.getPerfil())) {
+                || !Autorizacao.painel(usuario)) {
             throw new IllegalArgumentException(
                     "Somente administradores podem gerenciar bloqueios.");
         }
@@ -226,10 +226,7 @@ public class BloqueioQuadraService {
     }
 
     private Quadra validarProprietario(Quadra quadra, Usuario usuario) {
-        if (quadra.getArena() == null
-                || quadra.getArena().getAdministrador() == null
-                || !usuario.getId().equals(
-                        quadra.getArena().getAdministrador().getId())) {
+        if (!Autorizacao.gerencia(usuario, quadra.getArena())) {
 
             throw new IllegalArgumentException(
                     "Você não tem permissão para gerenciar "

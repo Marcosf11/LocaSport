@@ -39,7 +39,7 @@ public class InicializacaoService {
         if (jwt == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return executar(() -> {
             usuarios.findById(Long.valueOf(jwt.getSubject()))
-                    .filter(u -> "Administrador".equalsIgnoreCase(u.getPerfil()))
+                    .filter(Autorizacao::global)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
             return tarefa.get();
         });

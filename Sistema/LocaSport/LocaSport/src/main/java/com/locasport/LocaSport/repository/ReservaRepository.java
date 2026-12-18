@@ -46,7 +46,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       JOIN q.arena a
       LEFT JOIN r.usuario cliente
       LEFT JOIN r.status rs
-      WHERE a.administrador.id = :administradorId AND r.data BETWEEN :inicio AND :fim
+      WHERE (a.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin')) AND r.data BETWEEN :inicio AND :fim
         AND (:quadraId IS NULL OR q.id = :quadraId)
       ORDER BY r.data, r.Hora_Inicio, r.id
       """)
@@ -99,7 +99,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       SELECT COUNT(r)
       FROM Reserva r
       WHERE r.data = :data
-        AND r.quadra.arena.administrador.id = :administradorId
+        AND (r.quadra.arena.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
         AND LOWER(r.status.descricao) <> 'cancelada'
       """)
   long contarReservasHojePorAdministrador(
@@ -109,7 +109,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
   @Query("""
       SELECT COUNT(r)
       FROM Reserva r
-      WHERE r.quadra.arena.administrador.id = :administradorId
+      WHERE (r.quadra.arena.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
         AND LOWER(r.status.descricao) = 'pendente'
       """)
   long contarReservasPendentesPorAdministrador(
@@ -118,7 +118,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
   @Query("""
       SELECT new com.locasport.LocaSport.dto.ReservasPorDiaResponse(r.data, COUNT(r))
       FROM Reserva r
-      WHERE r.quadra.arena.administrador.id = :administradorId
+      WHERE (r.quadra.arena.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
         AND r.data BETWEEN :inicio AND :fim
         AND LOWER(r.status.descricao) <> 'cancelada'
       GROUP BY r.data
@@ -133,7 +133,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       SELECT new com.locasport.LocaSport.dto.ProximaReservaResponse(
           r.id, r.data, r.Hora_Inicio, r.Hora_Fim, u.id, u.nome, q.id, q.descricao, s.id, s.descricao)
       FROM Reserva r JOIN r.quadra q JOIN r.status s LEFT JOIN r.usuario u
-      WHERE q.arena.administrador.id = :administradorId
+      WHERE (q.arena.administrador.id = :administradorId OR EXISTS (SELECT gestor.id FROM Usuario gestor WHERE gestor.id = :administradorId AND LOWER(gestor.perfil) = 'superadmin'))
         AND (
             r.data > :hoje
             OR (r.data = :hoje AND r.Hora_Inicio >= :horaAtual)

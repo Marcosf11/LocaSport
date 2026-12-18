@@ -126,6 +126,9 @@ public class ReservaService {
                         == QuadraStatus.Tipo.INTERDITADA) {
                         throw new ConflitoAgendaException("Esta quadra está interditada.");
                 }
+                if (quadraBloqueada.getStatus() != null && quadraBloqueada.getStatus().getTipo() == QuadraStatus.Tipo.INATIVA) {
+                        throw new ConflitoAgendaException("Esta quadra está inativa.");
+                }
                 if (reserva.getQuadra().isExcluida()) {
                         throw new ConflitoAgendaException("Esta quadra foi excluída.");
                 }
@@ -362,7 +365,8 @@ public class ReservaService {
                         .findById(quadraId)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quadra não encontrada."));
 
-                if (quadra.getStatus() != null && quadra.getStatus().getTipo() == QuadraStatus.Tipo.INTERDITADA) {
+                if (quadra.getStatus() != null && (quadra.getStatus().getTipo() == QuadraStatus.Tipo.INTERDITADA
+                        || quadra.getStatus().getTipo() == QuadraStatus.Tipo.INATIVA)) {
                         return List.of();
                 }
                 if (quadra.isExcluida()) {

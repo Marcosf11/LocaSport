@@ -67,7 +67,8 @@ public class TarifaController {
     }
 
     @GetMapping("/quadra/{quadraId}")
-    public List<TarifaResponse> listarPorQuadra(@PathVariable Long quadraId) {
+    public List<TarifaResponse> listarPorQuadra(@PathVariable Long quadraId, @AuthenticationPrincipal Jwt jwt) {
+        tarifaService.validarConsulta(quadraId, responsavel(jwt));
         return tarifaService.listarPorQuadra(quadraId).stream()
                 .map(TarifaResponse::de).toList();
     }
@@ -75,14 +76,16 @@ public class TarifaController {
     @GetMapping("/quadra/{quadraId}/dia/{Dia_semana}")
     public List<TarifaResponse> listarPorQuadraEDia(
             @PathVariable("quadraId") Long quadraId,
-            @PathVariable("Dia_semana") DiaSemana diaSemana) {
+            @PathVariable("Dia_semana") DiaSemana diaSemana, @AuthenticationPrincipal Jwt jwt) {
+        tarifaService.validarConsulta(quadraId, responsavel(jwt));
         return tarifaService.listarPorQuadraEDia(quadraId, diaSemana).stream()
                 .map(TarifaResponse::de).toList();
     }
 
     @GetMapping("/quadra/{quadraId}/horarios")
     public List<LocalTime> listarHorariosDeInicio(@PathVariable Long quadraId, @RequestParam DiaSemana diaSemana,
-            @RequestParam @Positive @Max(23) int duracaoHoras) {
+            @RequestParam @Positive @Max(23) int duracaoHoras, @AuthenticationPrincipal Jwt jwt) {
+        tarifaService.validarConsulta(quadraId, responsavel(jwt));
         return tarifaService.listarHorariosDeInicio(
                 quadraId,
                 diaSemana,
