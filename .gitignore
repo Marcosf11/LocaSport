@@ -1,0 +1,28 @@
+# Local environment files and shareable templates
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+
+# Editor state and local diagnostics
+/.idea/
+/.vscode/
+*.iml
+*.log
+*.hprof
+hs_err_pid*.log
+*.bak
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Local caches and test output
+.vite/
+.eslintcache
+coverage/
+
+# Local packaging and database exports
+/Sistema/LocaSport/LocaSport/frontend/locasport-admin.zip
+/Sistema/LocaSport/LocaSport/sql/Dump*.sql
