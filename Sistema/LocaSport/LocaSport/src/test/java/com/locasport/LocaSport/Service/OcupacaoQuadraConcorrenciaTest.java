@@ -116,6 +116,76 @@ class OcupacaoQuadraConcorrenciaTest {
     }
 
     @Test
+    void confirmaSemTaxaENotificaSemCobranca() {
+        var cobrancas = mock(PagamentoRepository.class);
+        var pagamentos = new PagamentoService(cobrancas, null, null, reservas, statusReserva,
+                mock(LogReservaRepository.class), null);
+        org.springframework.test.util.ReflectionTestUtils.setField(pagamentos, "cancelamentos", cancelamentos);
+        org.springframework.test.util.ReflectionTestUtils.setField(reservar, "conciliacaoPagamentos", pagamentos);
+        var confirmada = new ReservaStatus();
+        confirmada.setDescricao("Confirmada");
+        when(statusReserva.findByDescricaoIgnoreCase("Confirmada")).thenReturn(Optional.of(confirmada));
+        var pedido = reserva(1L);
+        doAnswer(chamada -> {
+            Reserva criada = chamada.getArgument(0);
+            criada.setId(42L);
+            return criada;
+        }).when(reservas).save(any(Reserva.class));
+        when(reservas.buscarPorIdComBloqueio(42L)).thenReturn(Optional.of(pedido));
+        var criada = reservar.criar(pedido, cliente, BigDecimal.ZERO);
+        assertSame(confirmada, criada.getStatus());
+        assertNull(criada.getDataExpiracao());
+        verify(cancelamentos).notificarConfirmacao(criada, true);
+        verify(cobrancas, never()).save(any());
+    }
+
+    @Test
+    void taxaPositivaExigePagamentoMesmoComOrcamentoAdulterado() {
+        arenas.findById(1L).orElseThrow().setPercentualTaxaReserva(BigDecimal.TEN);
+        assertThrows(ConflitoAgendaException.class, () -> reservar.criar(reserva(1L), cliente, BigDecimal.ZERO));
+        var criada = reservar.criar(reserva(2L), cliente, BigDecimal.TEN);
+        assertEquals("Pendente", criada.getStatus().getDescricao());
+        assertNotNull(criada.getDataExpiracao());
+        verify(cancelamentos, never()).notificarConfirmacao(any(), anyBoolean());
+    }
+
+    @Test
+    void editaQuadraSemMudarArenaOuReservas() {
+        var dados = new Quadra();
+        dados.setDescricao("Campo 1 - coberto");
+        dados.setModalidade("Futebol");
+        dados.setPercentualTaxaReserva(BigDecimal.TEN);
+        var atualizada = interditar.atualizar(1L, dados, administrador);
+        assertEquals("Campo 1 - coberto", atualizada.getDescricao());
+        assertEquals("Futebol", atualizada.getModalidade());
+        assertEquals(BigDecimal.TEN, atualizada.getPercentualTaxaReserva());
+        assertEquals(1L, atualizada.getArena().getId());
+        assertNull(interditar.atualizar(1L, new Quadra(), administrador, null, null, true).getPercentualTaxaReserva());
+        verifyNoInteractions(cancelamentos);
+    }
+
+    @Test
+    void edicaoArenaRestritaAoDonoPreservaVinculos() {
+        var service = new ArenaService(mock(LogArenaRepository.class), arenas, null);
+        var arena = arenas.findById(1L).orElseThrow();
+        var status = arena.getStatus();
+        var dados = new com.locasport.LocaSport.dto.EdicaoArena("Nova", "Rua A", "999999999", "Coberta",
+                BigDecimal.ONE, BigDecimal.TEN, BigDecimal.TEN);
+        var outro = new Usuario();
+        outro.setId(9L);
+        outro.setPerfil("Administrador");
+        assertEquals(403, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.atualizar(1L, dados, outro)).getStatusCode().value());
+        verify(arenas, never()).save(any());
+        service.atualizar(1L, dados, administrador);
+        verify(arenas).save(arena);
+        assertSame(administrador, arena.getAdministrador());
+        assertSame(status, arena.getStatus());
+        assertEquals("Nova", arena.getNome());
+        assertEquals(BigDecimal.TEN, arena.getPercentualTaxaReserva());
+    }
+
+    @Test
     void duasReservasDaMesmaQuadraRevalidamAposEsperar() throws Exception {
         concorrer(() -> reservar.salvar(reserva(1L), cliente), () -> reservar.salvar(reserva(1L), cliente),
                 "já possui uma reserva");

@@ -397,7 +397,7 @@ export async function calcularOrcamentoPagamento(dadosReserva) {
 
 // Cria uma reserva para o cliente autenticado.
 // O backend calcula o valor da locação e controla o status e a expiração.
-export async function criarReserva(dadosReserva) {
+export async function criarReserva(dadosReserva, taxaEsperada) {
   if (!dadosReserva || typeof dadosReserva !== 'object') {
     throw new Error('Os dados da reserva são inválidos.');
   }
@@ -412,7 +412,7 @@ export async function criarReserva(dadosReserva) {
   }
 
   return requisicaoAutenticada(
-    '/reservas',
+    taxaEsperada == null ? '/reservas' : '/reservas?taxaEsperada=' + encodeURIComponent(taxaEsperada),
     'POST',
     dadosReserva
   );

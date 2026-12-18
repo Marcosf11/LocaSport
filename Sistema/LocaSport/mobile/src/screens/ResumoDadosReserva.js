@@ -56,7 +56,7 @@ export function ValoresDaReserva({ valores, formatarMoeda, calculando, pago, enc
         <>
           <View style={styles.taxa}>
             <Item icone="wallet-outline">
-              <Text style={styles.rotuloTaxa}>{pago ? 'Taxa de reserva paga' : encerrado ? 'Taxa de reserva' : 'Pagar agora'}</Text>
+              <Text style={styles.rotuloTaxa}>{valores?.percentualTaxa === 0 ? 'Sem antecipação' : pago ? 'Taxa de reserva paga' : encerrado ? 'Taxa de reserva' : 'Pagar agora'}</Text>
               <Text style={styles.valorTaxa}>{formatarMoeda(valores?.valorTaxa)}</Text>
               <Text style={styles.secundario}>
                 {pago || encerrado ? 'Taxa aplicada' : 'Taxa de reserva'}{valores?.percentualTaxa != null ? ` · ${valores.percentualTaxa}%` : ''}
@@ -67,9 +67,9 @@ export function ValoresDaReserva({ valores, formatarMoeda, calculando, pago, enc
           <LinhaValor rotulo="Restante a pagar na arena" valor={formatarMoeda(valores?.valorRestante)} restante />
         </>
       )}
-      <Text style={styles.secundario}>
+      {valores?.percentualTaxa !== 0 && <Text style={styles.secundario}>
         Somente a taxa de reserva é paga pelo aplicativo. O restante é pago diretamente à arena.
-      </Text>
+      </Text>}
     </View>
   );
 }

@@ -52,11 +52,12 @@ public class ReservaController {
     @ResponseStatus(HttpStatus.CREATED)
     public ReservaResponse criar(
             @Valid @RequestBody ReservaRequest reserva,
+            @RequestParam(required = false) java.math.BigDecimal taxaEsperada,
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
-        return ReservaResponse.de(reservaService.salvar(reserva.paraReserva(), usuario));
+        return ReservaResponse.de(reservaService.criar(reserva.paraReserva(), usuario, taxaEsperada));
     }
 
     @GetMapping("/{reservaId}/previa-cancelamento")

@@ -462,7 +462,21 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
         return () => consulta.abort()
     }, [tela, paginaVisivel])
 
+    function editar(arena) {
+        setArenaSelecionada(arena)
+        setErro('')
+        setSucesso('')
+        setTela('edicao')
+    }
+
     return <div className="pagina-arena gestao">
+        {tela === 'edicao' && <EditarArena arena={arenaSelecionada}
+            cancelar={() => visualizarArena(arenaSelecionada)}
+            concluir={atualizada => {
+                setArenas(lista => lista.map(a => a.id === atualizada.id ? atualizada : a))
+                setSucesso('Arena atualizada com sucesso.')
+                setTela('lista')
+            }} />}
         {tela === 'lista' && <>
             <header className="cabecalho-arena">
                 <div><h1>Minhas arenas</h1><p>Consulte suas unidades e gerencie as quadras vinculadas.</p></div>
@@ -470,7 +484,6 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
             </header>
             <Aviso erro>{erro}</Aviso><Aviso>{sucesso}</Aviso>
             {erro && !carregando && <Botao variante="secundario" onClick={() => { setErro(''); carregarArenas(); carregarStatus() }}>Tentar novamente</Botao>}
-            <p id="edicao-arena-indisponivel" className="gestao-contagem">A edição de arenas existentes ainda está indisponível na API.</p>
             <div className="gestao-filtros">
                 <Campo rotulo="Pesquisar arena"><input type="search" value={busca} placeholder="Nome da arena"
                     onChange={e => { setBusca(e.target.value); setPagina(1) }} /></Campo>
@@ -491,7 +504,7 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
                             {contagemQuadras[arena.id] != null && <p>{contagemQuadras[arena.id]} {contagemQuadras[arena.id] === 1 ? 'quadra' : 'quadras'}</p>}
                             <div className="gestao-acoes">
                                 <Botao variante="secundario" onClick={() => visualizarArena(arena)}>Visualizar</Botao>
-                                <EditarArena />
+                                <Botao variante="secundario" onClick={() => editar(arena)}>Editar arena</Botao>
                                 <Botao onClick={() => abrirQuadras(arena.id)}>Ver quadras</Botao>
                             </div>
                         </article>
@@ -763,11 +776,10 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
                 </div>
                 <div className="gestao-acoes">
                     <Botao variante="secundario" onClick={() => setTela('lista')}>‹ Minhas arenas</Botao>
-                    <EditarArena />
+                    <Botao variante="secundario" onClick={() => editar(arenaSelecionada)}>Editar arena</Botao>
                     <Botao onClick={() => abrirQuadras(arenaSelecionada.id)}>Ver quadras</Botao>
                 </div>
             </header>
-            <p id="edicao-arena-indisponivel" className="gestao-contagem">A edição de arenas existentes ainda está indisponível na API.</p>
             <div className="arena-detalhes">
                 <section className="gestao-resumo">
                     <h2>Dados cadastrais</h2>
@@ -798,9 +810,87 @@ function Arena({ abrirQuadras, cadastroInicial = false }) {
     </div>
 }
 
-function EditarArena() {
-    return <Botao variante="secundario" disabled title="A API ainda não permite atualizar arenas existentes."
-        aria-describedby="edicao-arena-indisponivel">Editar arena</Botao>
+function EditarArena({ arena, cancelar, concluir }) {
+    const [latitude, setLatitude] = useState(arena.latitude ?? '')
+    const [longitude, setLongitude] = useState(arena.longitude ?? '')
+    const [erro, setErro] = useState('')
+    const [salvando, setSalvando] = useState(false)
+    const posicaoValida = latitude !== '' && longitude !== '' &&
+        Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+
+    async function salvar(event) {
+        event.preventDefault()
+        if (salvando) return
+        const campos = new FormData(event.currentTarget)
+        const dados = {
+            nome: campos.get('nome').trim(),
+            telefone: campos.get('telefone').trim(),
+            descricao: campos.get('descricao').trim(),
+            endereco: campos.get('endereco').trim(),
+            latitude: Number(latitude),
+            longitude: Number(longitude),
+            percentualTaxaReserva: Number(campos.get('taxa'))
+        }
+        if (!dados.nome || !dados.endereco || !posicaoValida) {
+            setErro('Confira nome, endereço e localização.')
+            return
+        }
+        setErro('')
+        setSalvando(true)
+        try {
+            const resposta = await requisicaoApi(url + '/arenas/' + arena.id, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(dados)
+            })
+            if (!resposta.ok) throw new Error(resposta.status === 403
+                ? 'Você não tem permissão para editar esta arena.'
+                : 'Não foi possível salvar a arena. Confira os dados e tente novamente.')
+            concluir(await resposta.json())
+        } catch (falha) {
+            setErro(falha.message)
+        } finally {
+            setSalvando(false)
+        }
+    }
+
+    return <>
+        <h1>Editar arena</h1>
+        <form className="formulario-arena" onSubmit={salvar}>
+            <fieldset className="gestao-form-grade" disabled={salvando}>
+                <legend>Dados e contato</legend>
+                <Campo rotulo="Nome"><input name="nome" required maxLength={255} defaultValue={arena.nome} /></Campo>
+                <Campo rotulo="Telefone"><input name="telefone" type="tel" maxLength={255} defaultValue={arena.telefone} /></Campo>
+                <Campo rotulo="Descrição"><textarea name="descricao" rows={3} maxLength={1000} defaultValue={arena.descricao} /></Campo>
+                <Campo rotulo="Taxa padrão de reserva (%)"><input name="taxa" type="number" required
+                    min="0" max="100" step="0.01" defaultValue={arena.percentualTaxaReserva} /></Campo>
+            </fieldset>
+            <fieldset className="gestao-form-grade" disabled={salvando}>
+                <legend>Endereço e localização</legend>
+                <Campo rotulo="Endereço completo"><input name="endereco" required maxLength={255} defaultValue={arena.endereco} /></Campo>
+                <Campo rotulo="Latitude"><input type="number" required min="-90" max="90" step="any"
+                    value={latitude} onChange={e => setLatitude(e.target.value)} /></Campo>
+                <Campo rotulo="Longitude"><input type="number" required min="-180" max="180" step="any"
+                    value={longitude} onChange={e => setLongitude(e.target.value)} /></Campo>
+            </fieldset>
+            <p>Ao alterar o endereço, ajuste as coordenadas ou arraste o marcador até a arena.</p>
+            {posicaoValida && <MapContainer key={latitude + ',' + longitude} center={[Number(latitude), Number(longitude)]}
+                zoom={17} className="mapa-arena">
+                <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                <Marker icon={iconeMarcador} draggable={!salvando} position={[Number(latitude), Number(longitude)]}
+                    eventHandlers={{ dragend: e => {
+                        const ponto = e.target.getLatLng()
+                        setLatitude(ponto.lat.toFixed(7))
+                        setLongitude(ponto.lng.toFixed(7))
+                    } }} />
+            </MapContainer>}
+            <Aviso erro>{erro}</Aviso>
+            <div className="gestao-acoes">
+                <Botao variante="secundario" disabled={salvando} onClick={cancelar}>Cancelar</Botao>
+                <Botao type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar arena'}</Botao>
+            </div>
+        </form>
+    </>
 }
 
 export default Arena

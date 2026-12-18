@@ -109,6 +109,15 @@ public class QuadraService {
 
         @Transactional
         public Quadra atualizar(Long id, Quadra dados, Usuario usuario, String motivo, Integer quantidade) {
+                return atualizar(id, dados, usuario, motivo, quantidade, false);
+        }
+
+        @Transactional
+        public Quadra atualizar(Long id, Quadra dados, Usuario usuario, String motivo, Integer quantidade,
+                        boolean herdarTaxaArena) {
+                if (herdarTaxaArena && dados != null && dados.getPercentualTaxaReserva() != null) {
+                        throw new IllegalArgumentException("Escolha apenas uma configuração de taxa.");
+                }
 
                 validarAdministrador(usuario);
 
@@ -133,7 +142,10 @@ public class QuadraService {
                                                 "A descrição da quadra não pode ficar vazia.");
                         }
 
-                        existente.setDescricao(dados.getDescricao());
+                        if (dados.getDescricao().length() > 255) {
+                                throw new IllegalArgumentException("Informe até 255 caracteres para a quadra.");
+                        }
+                        existente.setDescricao(dados.getDescricao().strip());
                 }
 
                 if (dados.getModalidade() != null) {
@@ -176,7 +188,12 @@ public class QuadraService {
                         existente.setFotoUrl(dados.getFotoUrl());
                 }
 
-                if (dados.getPercentualTaxaReserva() != null) {
+                if (herdarTaxaArena) {
+                        existente.setPercentualTaxaReserva(null);
+                } else if (dados.getPercentualTaxaReserva() != null) {
+                        if (dados.getPercentualTaxaReserva().stripTrailingZeros().scale() > 2) {
+                                throw new IllegalArgumentException("Informe a taxa com até duas casas decimais.");
+                        }
                         validarPercentualTaxaReserva(
                                         dados.getPercentualTaxaReserva());
 

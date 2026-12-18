@@ -150,8 +150,12 @@ export default function ResumoReservaScreen({
     };
   }, [dadosReserva]);
 
+  const semTaxa = orcamento?.percentualTaxa === 0;
+  const confirmadaSemTaxa = semTaxa && reservaCriada?.status?.descricao?.toLowerCase() === 'confirmada';
+
   async function confirmarReserva() {
     if (
+      confirmadaSemTaxa ||
       envioEmAndamento.current ||
       carregandoOrcamento ||
       pagamento ||
@@ -169,7 +173,7 @@ export default function ResumoReservaScreen({
       let reserva = resultadoEnvio.current.reserva;
 
       if (!reserva) {
-        reserva = await criarReserva(dadosReserva.reserva);
+        reserva = await criarReserva(dadosReserva.reserva, orcamento.percentualTaxa);
 
         if (!reserva?.id) {
           throw new Error(
@@ -179,6 +183,13 @@ export default function ResumoReservaScreen({
 
         resultadoEnvio.current.reserva = reserva;
         setReservaCriada(reserva);
+      }
+
+      if (semTaxa) {
+        if (reserva.status?.descricao?.toLowerCase() !== 'confirmada') {
+          throw new Error('Confirmação pendente. Consulte Minhas reservas.');
+        }
+        return;
       }
 
       if (metodoPagamento !== 'PIX') {
@@ -222,8 +233,8 @@ export default function ResumoReservaScreen({
   const statusPagamento = statusDoPagamento(pagamento);
   const pagamentoAprovado = statusPagamento === 'aprovado';
   const cartao = !!nomesCartao[pagamento?.metodoPagamento];
-  const reservaConfirmada = pagamentoAprovado &&
-    pagamento?.reserva?.status?.descricao?.toLowerCase() === 'confirmada';
+  const reservaConfirmada = confirmadaSemTaxa || (pagamentoAprovado &&
+    pagamento?.reserva?.status?.descricao?.toLowerCase() === 'confirmada');
   const reservaId = pagamento?.reserva?.id ?? reservaCriada?.id;
   const faixaHoraria = `${dadosReserva?.horarioInicial || '--:--'} às ${dadosReserva?.horarioFinal?.slice(0, 5) || '--:--'}`;
   const pagamentoEncerrado =
@@ -271,14 +282,14 @@ export default function ResumoReservaScreen({
             <View style={styles.cartaoConfirmacao} accessibilityViewIsModal>
               <ScrollView>
                 <Text style={styles.titulo} accessibilityRole="header">Reserva confirmada</Text>
-                <Text style={styles.pagamentoAprovado}>✓ Taxa de reserva paga {cartao ? 'com cartão' : 'via Pix'}</Text>
+                <Text style={styles.pagamentoAprovado}>{semTaxa ? '✓ Sem pagamento antecipado' : '✓ Taxa de reserva paga ' + (cartao ? 'com cartão' : 'via Pix')}</Text>
                 {reservaId != null && <Text style={styles.dado}>Reserva nº {reservaId}</Text>}
                 <Text style={styles.nomeQuadra}>{nomeQuadra}</Text>
                 <Text style={styles.nomeArena}>{nomeArena}</Text>
                 <Text style={styles.endereco}>{endereco}</Text>
                 <Text style={styles.dado}>{formatarData(dadosReserva?.data)}</Text>
                 <Text style={styles.dado}>{faixaHoraria}</Text>
-                <Text style={styles.dado}>Taxa paga: {formatarMoeda(valores?.valorTaxa)}</Text>
+                {!semTaxa && <Text style={styles.dado}>Taxa paga: {formatarMoeda(valores?.valorTaxa)}</Text>}
                 <Text style={styles.dado}>Restante na arena: {formatarMoeda(valores?.valorRestante)}</Text>
               </ScrollView>
               <Pressable style={styles.botaoConfirmar} accessibilityRole="button"
@@ -289,7 +300,7 @@ export default function ResumoReservaScreen({
           </View>
         </Modal>
       )}
-      <CabecalhoInterno onVoltar={pagamento ? onVoltarInicio : onVoltar} />
+      <CabecalhoInterno onVoltar={pagamento || confirmadaSemTaxa ? onVoltarInicio : onVoltar} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -305,7 +316,7 @@ export default function ResumoReservaScreen({
               {reservaConfirmada ? (cartao ? '✓ Taxa de reserva paga com cartão.' : '✓ Taxa de reserva paga via Pix.') :
                 'Pagamento recebido. A reserva ainda consta como não confirmada. Consulte o status em Minhas reservas.'}
             </Text>
-          ) : !pagamento && (
+          ) : !pagamento && !confirmadaSemTaxa && (
             <Text style={styles.descricao}>Confira os dados da partida antes de prosseguir.</Text>
           )}
 
@@ -314,7 +325,9 @@ export default function ResumoReservaScreen({
           <ValoresDaReserva valores={valores} formatarMoeda={formatarMoeda}
             calculando={carregandoOrcamento && !pagamento} pago={pagamentoAprovado} encerrado={pagamentoEncerrado} />
 
-          {!pagamento ? (
+          {!orcamento && !pagamento ? null : semTaxa ? (
+            <Text style={styles.descricao}>Sem pagamento antecipado. Pague o valor integral na arena.</Text>
+          ) : !pagamento ? (
             <View style={styles.cartao}>
               <Text style={styles.tituloSecao}>
                 Forma de pagamento
@@ -402,7 +415,7 @@ export default function ResumoReservaScreen({
             </View>
           ) : null}
 
-          {!pagamento ? (
+          {!pagamento && !confirmadaSemTaxa ? (
             <Pressable
               style={[
                 styles.botaoConfirmar,
@@ -426,7 +439,7 @@ export default function ResumoReservaScreen({
                     ? 'Calculando valores...'
                     : !orcamento
                       ? 'Orçamento indisponível'
-                      : (metodoPagamento === 'PIX' ? 'Confirmar reserva e gerar Pix' : 'Continuar para pagamento com cartão')}
+                      : semTaxa ? 'Confirmar reserva' : (metodoPagamento === 'PIX' ? 'Confirmar reserva e gerar Pix' : 'Continuar para pagamento com cartão')}
                 </Text>
               )}
             </Pressable>
@@ -441,10 +454,10 @@ export default function ResumoReservaScreen({
             </Pressable>
           )}
 
-          <Text style={styles.rodape}>
+          {!semTaxa && <Text style={styles.rodape}>
             O pagamento da taxa não representa a quitação integral
             da locação da quadra.
-          </Text>
+          </Text>}
         </View>
       </ScrollView>
     </View>

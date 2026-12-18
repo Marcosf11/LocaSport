@@ -112,7 +112,7 @@ class ContratosReservaDisponibilidadeTest {
     }
 
     @Test void respostaDeConflitoNaoDependeDaMensagem() throws Exception {
-        when(reservas.salvar(any(), same(cliente))).thenThrow(new ConflitoAgendaException("SEGREDO"));
+        when(reservas.criar(any(), same(cliente), org.mockito.ArgumentMatchers.isNull())).thenThrow(new ConflitoAgendaException("SEGREDO"));
         mvc.perform(post("/reservas").header("Authorization", token(cliente))
                 .contentType(MediaType.APPLICATION_JSON).content(RESERVA))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(409))
@@ -120,7 +120,7 @@ class ContratosReservaDisponibilidadeTest {
     }
 
     @Test void falhaInesperadaNaoExpoeDetalhes() throws Exception {
-        when(reservas.salvar(any(), same(cliente))).thenThrow(new IllegalStateException("SEGREDO"));
+        when(reservas.criar(any(), same(cliente), org.mockito.ArgumentMatchers.isNull())).thenThrow(new IllegalStateException("SEGREDO"));
         mvc.perform(post("/reservas").header("Authorization", token(cliente))
                 .contentType(MediaType.APPLICATION_JSON).content(RESERVA))
                 .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.status").value(500))
@@ -173,7 +173,7 @@ class ContratosReservaDisponibilidadeTest {
     }
 
     @Test void contratoDoMobileMantemCamposCalculados() throws Exception {
-        when(reservas.salvar(any(), same(cliente))).thenAnswer(i -> {
+        when(reservas.criar(any(), same(cliente), org.mockito.ArgumentMatchers.isNull())).thenAnswer(i -> {
             Reserva r = i.getArgument(0);
             r.setId(50L);
             r.setUsuario(cliente);
@@ -199,17 +199,17 @@ class ContratosReservaDisponibilidadeTest {
     }
 
     @Test void reservaDescartaDadosControladosPeloServidor() throws Exception {
-        when(reservas.salvar(any(), same(cliente))).thenAnswer(i -> i.getArgument(0));
+        when(reservas.criar(any(), same(cliente), org.mockito.ArgumentMatchers.isNull())).thenAnswer(i -> i.getArgument(0));
         mvc.perform(post("/reservas").header("Authorization", token(cliente))
                 .contentType(MediaType.APPLICATION_JSON).content("""
                 {"data":"2030-01-02","Hora_Inicio":"09:00","Hora_Fim":"11:00","quadra":{"id":10,"arena":{"id":3}},
                  "usuario":{"id":2},"id":90,"valor":1,"status":{"id":1},"status_Pagamento":true,
                  "taxa_Cancelamento":30,"dataExpiracao":"2030-01-01T12:30:00"}
                 """)).andExpect(status().isCreated());
-        verify(reservas).salvar(argThat(r -> r.getUsuario() == null && r.getId() == null
+        verify(reservas).criar(argThat(r -> r.getUsuario() == null && r.getId() == null
                 && r.getStatus() == null && r.getValor() == null && r.getDataExpiracao() == null
                 && r.getTaxa_Cancelamento() == null && !r.isStatus_Pagamento()
-                && r.getQuadra().getArena() == null), same(cliente));
+                && r.getQuadra().getArena() == null), same(cliente), org.mockito.ArgumentMatchers.isNull());
     }
 
     @Test void proximasReservasOmitemContatosEArena() throws Exception {

@@ -92,6 +92,7 @@ public class QuadraController {
     }
 
     public static class AtualizacaoQuadra extends Quadra {
+        public boolean herdarTaxaArena;
         public String motivoInterdicao;
         public Integer quantidade;
     }
@@ -105,7 +106,7 @@ public class QuadraController {
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
         try {
-            return quadraService.atualizar(id, quadra, usuario, quadra.motivoInterdicao, quadra.quantidade);
+            return quadraService.atualizar(id, quadra, usuario, quadra.motivoInterdicao, quadra.quantidade, quadra.herdarTaxaArena);
         } catch (IllegalArgumentException e) {
             throw tratarErro(e);
         }

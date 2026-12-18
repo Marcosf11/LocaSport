@@ -90,6 +90,22 @@ public class ReservaService {
         }
 
         @Transactional
+        public Reserva criar(Reserva reserva, Usuario usuario, BigDecimal taxaEsperada) {
+                Reserva criada = salvar(reserva, usuario);
+                BigDecimal taxa = criada.getPercentualTaxaRegistrado();
+                if (taxa == null || taxa.signum() < 0) {
+                        throw new IllegalArgumentException("Taxa de reserva inválida.");
+                }
+                if (taxaEsperada != null && taxa.compareTo(taxaEsperada) != 0) {
+                        throw new ConflitoAgendaException("A taxa mudou. Consulte novamente o orçamento.");
+                }
+                // A confirmação ocorre antes de liberar a quadra ou publicar a reserva pendente.
+                return taxa.signum() == 0
+                        ? conciliacaoPagamentos.confirmarReservaSemTaxa(criada.getId(), usuario)
+                        : criada;
+        }
+
+        @Transactional
         public Reserva salvar(Reserva reserva, Usuario usuario) {
 
                 if (reserva.getQuadra() == null

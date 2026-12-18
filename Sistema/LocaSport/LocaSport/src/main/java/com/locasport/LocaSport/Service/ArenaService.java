@@ -12,6 +12,9 @@ import com.locasport.LocaSport.repository.ArenaStatusRepository;
 import com.locasport.LocaSport.repository.LogArenaRepository;
 
 import java.math.BigDecimal;
+import com.locasport.LocaSport.dto.EdicaoArena;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -74,6 +77,33 @@ public class ArenaService {
         logArenaRepository.save(log);
 
         return arenaSalva;
+    }
+
+    @Transactional
+    public Arena atualizar(Long id, EdicaoArena dados, Usuario usuario) {
+        Arena arena = arenaRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!"Administrador".equalsIgnoreCase(usuario.getPerfil()) || usuario.getId() == null
+                || arena.getAdministrador() == null || !usuario.getId().equals(arena.getAdministrador().getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        arena.setNome(dados.nome().strip());
+        arena.setEndereco(dados.endereco().strip());
+        arena.setTelefone(dados.telefone() == null ? null : dados.telefone().strip());
+        arena.setDescricao(dados.descricao());
+        arena.setLatitude(dados.latitude().setScale(7, java.math.RoundingMode.HALF_UP));
+        arena.setLongitude(dados.longitude().setScale(7, java.math.RoundingMode.HALF_UP));
+        arena.setPercentualTaxaReserva(dados.percentualTaxaReserva());
+
+        LogArena log = new LogArena();
+        log.setAcao("Atualizacao");
+        log.setData_hora(HorarioLocaSport.agoraUtc());
+        log.setUsuario(usuario);
+        log.setArena(arena);
+        RegistroLog.preencher(log, RegistroLog.autor(usuario), "Arena atualizada.", null,
+                null, "Sucesso", RegistroLog.arena(arena));
+        logArenaRepository.save(log);
+        return arenaRepository.save(arena);
     }
 
     public List<Arena> listarPorAdministrador(Usuario usuario) {

@@ -41,6 +41,7 @@ function Quadra({ arenaInicial, acaoInicial }) {
     const [filtroArena, setFiltroArena] = useState(arenaInicial)
     const [arenaCadastroId, setArenaCadastroId] = useState(arenaInicial)
     const [editando, setEditando] = useState(false)
+    const [nomeEdicao, setNomeEdicao] = useState('')
     const [descricaoEdicao, setDescricaoEdicao] = useState('')
     const [taxaEdicao, setTaxaEdicao] = useState('')
     const [secaoInicial, setSecaoInicial] = useState('')
@@ -110,7 +111,10 @@ function Quadra({ arenaInicial, acaoInicial }) {
     function abrirDetalhes(quadra, destino = '') {
         setErro('')
         setQuadraSelecionada(quadra)
-        setDescricaoEdicao(quadra.descricao ?? '')
+        // O catálogo guarda o nome na primeira linha e os detalhes no restante da descrição.
+        const [nome, ...detalhes] = (quadra.descricao ?? '').split(/\r?\n/)
+        setNomeEdicao(nome)
+        setDescricaoEdicao(detalhes.join('\n'))
         setModalidadeEdicao(quadra.modalidade ?? '')
         setStatusEdicao(String(quadra.status?.id ?? ''))
         setTaxaEdicao(String(quadra.percentualTaxaReserva ?? ''))
@@ -457,17 +461,22 @@ function Quadra({ arenaInicial, acaoInicial }) {
         event.preventDefault()
         if (salvandoModalidade) return
         const dados = {}
-        const descricaoNova = descricaoEdicao.trim()
+        const descricaoNova = [nomeEdicao.trim(), descricaoEdicao.trim()].filter(Boolean).join('\n')
+        if (!nomeEdicao.trim() || descricaoNova.length > 255) {
+            setResultadoModalidade({ erro: true, texto: 'Informe o nome e limite o conjunto de nome e descrição a 255 caracteres.' })
+            return
+        }
         const modalidadeNova = modalidadeEdicao.trim()
         if (descricaoNova !== quadraSelecionada.descricao) dados.descricao = descricaoNova
         if (modalidadeNova !== (quadraSelecionada.modalidade ?? '')) dados.modalidade = modalidadeNova
         if (taxaEdicao !== String(quadraSelecionada.percentualTaxaReserva ?? '')) {
             const taxa = Number(taxaEdicao)
-            if (!taxaEdicao.trim() || !Number.isFinite(taxa) || taxa < 0 || taxa > 100) {
+            if (!Number.isFinite(taxa) || taxa < 0 || taxa > 100) {
                 setResultadoModalidade({ erro: true, texto: 'Informe um percentual entre 0 e 100.' })
                 return
             }
-            dados.percentualTaxaReserva = taxa
+            if (taxaEdicao.trim()) dados.percentualTaxaReserva = taxa
+            else dados.herdarTaxaArena = true
         }
         if (statusEdicao && statusEdicao !== String(quadraSelecionada.status?.id ?? '')) {
             dados.status = { id: Number(statusEdicao) }
@@ -571,8 +580,13 @@ function Quadra({ arenaInicial, acaoInicial }) {
                         <h2>Editar dados e configurações</h2>
                         <div className="campos-dados-disponibilidade">
                             <label className="campo-disponibilidade">
-                                Nome ou descrição
-                                <input ref={descricaoRef} value={descricaoEdicao} required disabled={salvandoModalidade}
+                                Nome da quadra
+                                <input ref={descricaoRef} required maxLength={255} value={nomeEdicao}
+                                    disabled={salvandoModalidade} onChange={e => setNomeEdicao(e.target.value)} />
+                            </label>
+                            <label className="campo-disponibilidade">
+                                Descrição e características
+                                <textarea rows={3} maxLength={255} value={descricaoEdicao} disabled={salvandoModalidade}
                                     onChange={e => setDescricaoEdicao(e.target.value)} />
                             </label>
                             <label className="campo-disponibilidade">
@@ -594,12 +608,10 @@ function Quadra({ arenaInicial, acaoInicial }) {
                             <label className="campo-disponibilidade">
                                 Taxa personalizada (%)
                                 <input type="number" min="0" max="100" step="0.01" value={taxaEdicao}
-                                    required={taxa != null} disabled={salvandoModalidade} onChange={e => setTaxaEdicao(e.target.value)} />
+                                    disabled={salvandoModalidade} onChange={e => setTaxaEdicao(e.target.value)} />
                             </label>
                         </div>
-                        <p className="gestao-contagem">{taxa == null
-                            ? 'Deixe a taxa em branco para manter a herança da arena.'
-                            : 'A API permite alterar o percentual personalizado. Restaurar a herança ainda não está disponível.'}</p>
+                        <p className="gestao-contagem">Deixe em branco para usar a taxa padrão da arena.</p>
                         <div className="gestao-acoes">
                             <Botao variante="secundario" disabled={salvandoModalidade} onClick={() => {
                                 setEditando(false); setSecaoInicial(''); setResultadoModalidade(null)
