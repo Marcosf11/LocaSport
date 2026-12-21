@@ -26,3 +26,6 @@ coverage/
 # Local packaging and database exports
 /Sistema/LocaSport/LocaSport/frontend/locasport-admin.zip
 /Sistema/LocaSport/LocaSport/sql/Dump*.sql
+
+# Procedimento manual local de promoção de conta
+/Sistema/LocaSport/LocaSport/P4-promocao-id9.md

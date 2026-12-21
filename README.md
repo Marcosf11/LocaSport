@@ -16,7 +16,7 @@ Projeto acadêmico desenvolvido durante a graduação em **Sistemas de Informaç
 
 - 🗺️ Encontre arenas e quadras esportivas pelo mapa.
 - 📅 Consulte horários disponíveis e faça reservas.
-- 💳 Pague a taxa de reserva por Pix ou cartão.
+- 💳 Reserve sem pagamento antecipado quando a taxa for de 0%. Quando houver taxa, pague por Pix ou cartão.
 - ❤️ Salve suas arenas favoritas.
 - ⭐ Avalie os espaços esportivos.
 - 🔔 Acompanhe reservas, cancelamentos e notificações.
@@ -32,17 +32,9 @@ Projeto acadêmico desenvolvido durante a graduação em **Sistemas de Informaç
 
 ---
 
-## 🖥️ Veja a plataforma
+## Administração global
 
-*Espaço para adicionar imagens reais do projeto.*
-
-**Painel administrativo**
-
-Capturas da visão geral, agenda e gerenciamento de quadras.
-
-**Aplicativo mobile**
-
-Capturas do mapa, detalhes das arenas e processo de reserva.
+O perfil **SuperAdmin** permite gerenciar contas de administradores e acompanhar reservas e dados financeiros de diferentes arenas pelo painel web.
 
 ---
 
@@ -50,10 +42,10 @@ Capturas do mapa, detalhes das arenas e processo de reserva.
 
 | Área                      | Tecnologias                           |
 | ------------------------- | ------------------------------------- |
-| Backend                   | Java 21, Spring Boot, Spring Security |
+| Backend                   | Java 21, Spring Boot, Spring Security, Maven |
 | Frontend                  | React, JavaScript, Vite               |
 | Mobile                    | React Native, Expo                    |
-| Banco de dados            | MySQL                                 |
+| Banco de dados            | MySQL, Flyway                         |
 | Pagamentos                | Mercado Pago                          |
 | Nuvem                     | Microsoft Azure                       |
 | Versionamento e automação | Git, GitHub Actions                   |
@@ -75,11 +67,11 @@ Durante o projeto, foram trabalhados desafios como:
 
 ---
 
-## 🚀 Evolução do projeto
+## Estrutura do projeto
 
-O LocaSport está em desenvolvimento contínuo, com as principais funcionalidades de reservas e gestão de arenas implementadas.
-
-As próximas melhorias incluem aprimoramentos na experiência dos usuários e novas funcionalidades de autenticação e administração.
+- [API](Sistema/LocaSport/LocaSport/) — inclui o Maven Wrapper, as migrações e os testes do backend.
+- [Painel web](Sistema/LocaSport/LocaSport/frontend/) — interface dos gestores e do SuperAdmin.
+- [Aplicativo](Sistema/LocaSport/mobile/) — interface dos clientes.
 
 ---
 

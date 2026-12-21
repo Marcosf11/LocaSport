@@ -4,6 +4,7 @@ import com.locasport.LocaSport.Service.*;
 import com.locasport.LocaSport.model.*;
 import com.locasport.LocaSport.repository.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,6 +23,30 @@ class SuperAdminTest {
         u.setId(id);
         u.setPerfil(perfil);
         return u;
+    }
+
+    @Test void administradorNaoPodePromoverASiOuOutroUsuario() {
+        var dados = new Usuario();
+        dados.setPerfil("SuperAdmin");
+        assertThrows(IllegalStateException.class, () -> contas.atualizar(1L, dados, gestor));
+        assertThrows(IllegalStateException.class, () -> contas.atualizar(9L, dados, gestor));
+        verifyNoInteractions(usuarios);
+    }
+
+    @Test void promocaoExigeNovaSessaoParaOPerfilGlobal() {
+        var conta = usuario(9L, "Administrador");
+        var anterior = Jwt.withTokenValue("anterior").header("alg", "HS256")
+                .subject("9").claim("versaoSessao", 0L).build();
+        assertTrue(JwtService.sessaoAtual(anterior, conta));
+        assertFalse(Autorizacao.global(conta));
+        conta.setPerfil("SuperAdmin");
+        conta.revogarSessoes();
+        assertFalse(JwtService.sessaoAtual(anterior, conta));
+        var novo = Jwt.withTokenValue("novo").header("alg", "HS256")
+                .subject("9").claim("versaoSessao", 1L).build();
+        assertTrue(JwtService.sessaoAtual(novo, conta));
+        assertTrue(Autorizacao.painel(conta));
+        assertSame(conta, Autorizacao.exigirGlobal(conta));
     }
 
     @Test void administradorNaoPodeCriarOuGerenciarContas() {
