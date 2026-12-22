@@ -680,7 +680,8 @@ function Quadra({ arenaInicial, acaoInicial }) {
             <div><h1>{mostrarCadastro ? 'Cadastrar quadra' : 'Quadras'}</h1>
                 <p>Gerencie as quadras das suas arenas.</p></div>
             <div className="gestao-acoes">
-                <Botao disabled={salvando || cadastroParcial || (!mostrarCadastro && (carregando || !arenas.length))} aria-expanded={mostrarCadastro} onClick={() => {
+                <Botao variante={mostrarCadastro ? 'secundario' : 'primario'}
+                    disabled={salvando || cadastroParcial || (!mostrarCadastro && (carregando || !arenas.length))} aria-expanded={mostrarCadastro} onClick={() => {
                     setErro(''); setAvisoExclusao(''); setCadastroIncerto(false); setArenaCadastroId(filtroArena); setMostrarCadastro(!mostrarCadastro)
                 }}>{mostrarCadastro ? 'Cancelar cadastro' : '+ Cadastrar quadra'}</Botao>
             </div>
@@ -922,7 +923,7 @@ function Quadra({ arenaInicial, acaoInicial }) {
                             <td data-rotulo="Modalidade">{quadra.modalidade || 'Não informada'}</td>
                             <td data-rotulo="Status"><Status valor={quadra.status?.descricao} /></td>
                             <td data-rotulo="Ações"><div className="quadra-acoes-lista">
-                                <Botao variante="secundario" onClick={() => abrirDetalhes(quadra, acaoInicial === 'horarios' ||
+                                <Botao variante="destaque" onClick={() => abrirDetalhes(quadra, acaoInicial === 'horarios' ||
                                     acaoInicial === 'bloqueios' ? acaoInicial : '')}>Visualizar</Botao>
                                 <Botao variante="secundario" onClick={() => abrirDetalhes(quadra, 'editar')}>Editar</Botao>
                                 <button type="button" className="quadra-link" onClick={() => abrirDetalhes(quadra, 'horarios')}>Horários</button>

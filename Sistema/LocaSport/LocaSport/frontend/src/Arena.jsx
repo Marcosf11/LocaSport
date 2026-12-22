@@ -516,7 +516,7 @@ function Arena({ abrirQuadras, cadastroInicial = false, global = false }) {
                             <Status valor={arena.status?.descricao} />
                             {contagemQuadras[arena.id] != null && <p>{contagemQuadras[arena.id]} {contagemQuadras[arena.id] === 1 ? 'quadra' : 'quadras'}</p>}
                             <div className="gestao-acoes">
-                                <Botao variante="secundario" onClick={() => visualizarArena(arena)}>Visualizar</Botao>
+                                <Botao variante="destaque" onClick={() => visualizarArena(arena)}>Visualizar</Botao>
                                 <Botao variante="secundario" onClick={() => editar(arena)}>Editar arena</Botao>
                                 <Botao onClick={() => abrirQuadras(arena.id)}>Ver quadras</Botao>
                             </div>

@@ -33,3 +33,13 @@
 .notificacao-marcar:hover { background: #d7eee3; }
 .notificacoes-historico { display: grid; gap: .75rem; }
 .notificacoes-historico > footer { padding: 0; }
+
+.notificacoes-painel { max-height: calc(100dvh - 160px); overflow-y: auto; }
+.notificacoes-painel header small { display: block; color: #476259; margin-top: 4px; }
+.notificacoes-lista .notificacao-nao-lida { box-shadow: inset 4px 0 var(--ls-acao); }
+.notificacao-abrir { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.notificacao-abrir > span:not(.notificacao-indicacao) { color: #39574f; font-size: .9rem; }
+.notificacao-indicacao { display: flex; align-items: center; gap: 6px; }
+.notificacao-indicacao::before { content: ""; width: 7px; height: 7px; background: var(--ls-acao); border-radius: 50%; }
+.notificacao-marcar { min-width: 42px; min-height: 42px; border: 1px solid #add8c8; background: white; }
+.notificacoes-painel .gestao-vazio { margin: 12px; }

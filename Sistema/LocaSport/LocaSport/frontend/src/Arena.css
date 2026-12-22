@@ -13,7 +13,7 @@
 }
 
 .pagina-arena p {
-  color: #718096;
+  color: #475569;
   font-size: 14px;
 }
 
@@ -87,22 +87,19 @@
   margin-top: 5px;
 }
 
-.card-arena button {
-  display: block;
+.card-arena .gestao-acoes {
   width: 100%;
-  margin-top: 20px;
-  padding: 11px;
-  background: #f1f5f9;
-  color: #172337;
-  border: 1px solid #dce3eb;
-  border-radius: 8px;
-  font-weight: 600;
-  cursor: pointer;
+  margin: 3px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
 }
-
-.card-arena button:hover {
-  background: #e2e8f0;
+.card-arena .gestao-botao {
+  flex: 1 1 auto;
+  margin: 0;
+  padding-inline: 9px;
+  font-size: .875rem;
 }
+.card-arena .gestao-botao.primario { flex-basis: 100%; }
 
 /* Estado vazio */
 
@@ -423,9 +420,6 @@
 .pagina-arena .card-arena p,
 .pagina-arena .card-arena h3 {
   margin: 0;
-}
-.pagina-arena .card-arena .gestao-acoes {
-  margin: 3px 0 0;
 }
 .pagina-arena .formulario-arena {
   display: grid;

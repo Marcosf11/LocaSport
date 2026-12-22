@@ -1,43 +1,43 @@
 .pagina-relatorios { width: 100%; color: #172337; }
 .cabecalho-relatorios { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 26px; }
 .cabecalho-relatorios h1 { margin: 5px 0 7px; font-size: 29px; color: #172337; }
-.cabecalho-relatorios p { margin: 0 0 8px; color: #718096; font-size: 14px; }
-.cabecalho-relatorios small { color: #8490a1; font-size: 11px; }
-.subtitulo-relatorios { color: #20a875; font-size: 10px; font-weight: 800; letter-spacing: 1.2px; }
+.cabecalho-relatorios p { margin: 0 0 8px; color: #526176; font-size: 14px; }
+.cabecalho-relatorios small { color: #526176; font-size: 11px; }
+.subtitulo-relatorios { color: var(--ls-acao); font-size: 10px; font-weight: 800; letter-spacing: 1.2px; }
 .acoes-relatorios { display: flex; flex-wrap: wrap; gap: 10px; }
 .acoes-relatorios button { border: 0; border-radius: 8px; padding: 11px 16px; font-size: 12px; font-weight: 700; cursor: pointer; transition: .2s; }
 .acoes-relatorios button:disabled { opacity: .55; cursor: wait; }
-.botao-principal-relatorio { color: #fff; background: #20a875; }
-.botao-principal-relatorio:hover { background: #16875d; }
+.pagina-relatorios .botao-principal-relatorio { width: auto; margin: 0; color: #fff; background: var(--ls-acao); }
+.pagina-relatorios .botao-principal-relatorio:enabled:hover { background: #065f46; }
 .botao-secundario-relatorio { color: #172337; background: #fff; border: 1px solid #dce3ec !important; }
 .botao-secundario-relatorio:hover { background: #f0f4f8; }
 .indicadores-relatorios { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 20px; }
 .indicador-relatorio { min-width: 0; padding: 20px; background: #fff; border: 1px solid #e1e7ef; border-radius: 12px; display: flex; flex-direction: column; gap: 9px; }
-.indicador-relatorio span { color: #718096; font-size: 12px; }
+.indicador-relatorio span { color: #526176; font-size: 12px; }
 .indicador-relatorio strong { color: #172337; font-size: 29px; line-height: 1.1; }
 .indicador-relatorio small { color: #8a96a6; font-size: 10px; }
 .grade-relatorios { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-bottom: 18px; }
 .painel-relatorio { min-width: 0; padding: 22px; background: #fff; border: 1px solid #e1e7ef; border-radius: 12px; margin-bottom: 18px; }
 .titulo-painel-relatorio { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 17px; }
 .titulo-painel-relatorio h2 { margin: 0 0 6px; font-size: 16px; color: #172337; }
-.titulo-painel-relatorio p { margin: 0; color: #8490a1; font-size: 11px; line-height: 1.5; }
-.total-semana-relatorio { padding: 7px 10px; border-radius: 7px; background: #eaf8f1; color: #16875d; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.titulo-painel-relatorio p { margin: 0; color: #526176; font-size: 11px; line-height: 1.5; }
+.total-semana-relatorio { padding: 7px 10px; border-radius: 7px; background: #eaf8f1; color: #065f46; font-size: 11px; font-weight: 800; white-space: nowrap; }
 .grafico-relatorio { display: flex; align-items: flex-end; justify-content: space-around; gap: 13px; height: 220px; padding: 8px 5px 0; }
 .coluna-dia-relatorio { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; }
 .coluna-dia-relatorio strong { font-size: 11px; color: #526176; }
-.coluna-dia-relatorio > span { color: #718096; font-size: 11px; }
+.coluna-dia-relatorio > span { color: #526176; font-size: 11px; }
 .trilho-barra-relatorio { width: 100%; max-width: 48px; height: 155px; writing-mode: vertical-lr; direction: rtl; appearance: none; }
 .trilho-barra-relatorio::-webkit-meter-bar { background: #f0f3f7; border: 0; border-radius: 7px; height: 100%; }
 .trilho-barra-relatorio::-webkit-meter-optimum-value { background: #20b879; border-radius: 7px; }
 .trilho-barra-relatorio::-moz-meter-bar { background: #20b879; border-radius: 7px; }
 .tabela-responsiva-relatorio { width: 100%; overflow-x: auto; }
 .tabela-relatorio { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
-.tabela-relatorio th { padding: 11px 12px; color: #718096; font-size: 10px; font-weight: 700; background: #f7f9fc; white-space: nowrap; }
+.tabela-relatorio th { padding: 11px 12px; color: #526176; font-size: 10px; font-weight: 700; background: #f7f9fc; white-space: nowrap; }
 .tabela-relatorio td { padding: 13px 12px; color: #465469; border-bottom: 1px solid #edf0f4; white-space: nowrap; }
 .tabela-relatorio tbody tr:last-child td { border-bottom: 0; }
 .status-relatorio { display: inline-block; padding: 5px 8px; border-radius: 20px; background: #eef3f8; color: #526176; font-size: 10px; }
 .valor-tarifa-relatorio { color: #16875d !important; font-weight: 800; }
-.estado-relatorio { padding: 22px 5px; color: #8490a1; font-size: 12px; text-align: center; }
+.estado-relatorio { padding: 22px 5px; color: #526176; font-size: 12px; text-align: center; }
 .mensagem-erro-relatorio, .avisos-relatorio { padding: 13px 15px; margin-bottom: 15px; border-radius: 9px; font-size: 12px; line-height: 1.6; }
 .mensagem-erro-relatorio { color: #9b2c2c; background: #fff0f0; border: 1px solid #f5caca; }
 .avisos-relatorio { color: #795b1c; background: #fff9e9; border: 1px solid #f1e2b8; }
@@ -50,7 +50,7 @@
 .pagina-relatorios { min-width: 0; }
 .cabecalho-relatorios { margin-bottom: 16px; }
 .pagina-relatorios .indicadores-relatorios { gap: 8px; margin-bottom: 10px; }
-.pagina-relatorios .indicador-relatorio { padding: 10px 12px; gap: 4px; }
+.pagina-relatorios .indicador-relatorio { border-top: 3px solid #0b8965; padding: 14px; gap: 4px; }
 .pagina-relatorios .indicador-relatorio strong { font-size: clamp(1rem, 1.8vw, 1.4rem); overflow-wrap: anywhere; }
 
 .painel-lista-reservas { padding: 0; }
@@ -65,7 +65,7 @@
 
 .barra-relatorio-reservas h2 { margin: 0; font-size: 1rem; }
 .barra-relatorio-reservas .acoes-relatorios { gap: 6px; }
-.painel-lista-reservas .acoes-relatorios button { min-height: 36px; padding: 7px 10px; }
+.painel-lista-reservas .acoes-relatorios button { min-height: 40px; padding: 7px 10px; }
 .exportacoes-relatorio { display: flex; flex-wrap: wrap; gap: 4px; }
 .botao-filtros-relatorio { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .botao-filtros-relatorio[aria-expanded="true"] { background: #eaf8f1; color: #146344; }
@@ -94,8 +94,8 @@
 }
 .filtros-relatorio-reservas {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
 }
 .filtros-relatorio-reservas label {
   display: grid;
@@ -146,4 +146,17 @@
   .pagina-relatorios .indicadores-relatorios { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .barra-relatorio-reservas, .paginacao-relatorio { padding-inline: 10px; }
   .painel-filtros-relatorio { margin-inline: 10px; }
+}
+
+.pagina-relatorios [hidden] { display: none; }
+.pagina-relatorios .gestao-abas { gap: 6px; margin-block: 0 18px; }
+.pagina-relatorios .gestao-abas button { flex: 1; }
+.pagina-relatorios .indicador-relatorio :is(small, span) { color: #475569; font-size: .82rem; }
+.pagina-relatorios .tabela-relatorio th { font-size: .8rem; }
+.pagina-relatorios .tabela-relatorio td { font-size: .86rem; }
+.pagina-relatorios .painel-relatorio nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+@media (max-width: 620px) {
+  .pagina-relatorios .gestao-abas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pagina-relatorios .gestao-abas button { padding-inline: 5px; }
+  .pagina-relatorios .indicador-relatorio { padding: 10px; }
 }

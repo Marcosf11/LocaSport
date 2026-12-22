@@ -1,3 +1,4 @@
+import { Abas, Aviso, Botao, Estados } from './GestaoUI'
 import { useCallback, useState } from 'react'
 import { consultarRelatorio, consultarReserva } from './dadosReserva'
 import { useConsultaAdministrativa } from './reservasAdministrativo'
@@ -43,6 +44,8 @@ async function consultarResumo(signal) {
 }
 
 function Relatorios({ global }) {
+  const [categoria, setCategoria] = useState('Visão geral')
+  const geral = categoria === 'Visão geral'
   const [pagina, setPagina] = useState(0)
   const [versao, setVersao] = useState(0)
   const resumo = useConsultaAdministrativa(versao, consultarResumo)
@@ -124,17 +127,18 @@ function Relatorios({ global }) {
         <div>
           <span className="subtitulo-relatorios">GESTÃO E ACOMPANHAMENTO</span>
           <h1>Relatórios</h1>
-          <p>Acompanhe reservas, movimento semanal e preços cadastrados nas quadras.</p>
+          <p>Consulte reservas, valores e tarifas por quadra.</p>
           {atualizadoEm && <small>Última atualização: {atualizadoEm.toLocaleString('pt-BR')}</small>}
         </div>
       </header>
 
-      {erroGeral && <div role="alert" className="mensagem-erro-relatorio">Resumo indisponível. {erroGeral}</div>}
-      <div className="indicadores-relatorios" aria-busy={carregando}>
+      <Abas itens={['Visão geral', 'Reservas', 'Financeiro', 'Quadras']} atual={categoria} selecionar={setCategoria} />
+      {erroGeral && <Aviso erro>Resumo indisponível. {erroGeral}</Aviso>}
+      <div hidden={!geral} className="indicadores-relatorios" aria-busy={carregando}>
         <article className="indicador-relatorio">
           <span>Reservas hoje</span>
           <strong>{carregando && reservasHoje === null ? '...' : reservasHoje ?? '--'}</strong>
-          <small>Quantidade informada</small>
+          <small>Total do dia</small>
         </article>
         <article className="indicador-relatorio">
           <span>Reservas pendentes</span>
@@ -144,7 +148,7 @@ function Relatorios({ global }) {
         <article className="indicador-relatorio">
           <span>Reservas na semana</span>
           <strong>{carregando ? '...' : erroGeral ? '--' : totalSemana}</strong>
-          <small>Soma dos registros semanais retornados</small>
+          <small>De segunda a domingo</small>
         </article>
         <article className="indicador-relatorio">
           <span>Tarifas cadastradas</span>
@@ -152,18 +156,19 @@ function Relatorios({ global }) {
           <small>Preços configurados por horário</small>
         </article>
       </div>
+      <div hidden={geral || categoria === 'Quadras'}>
+        <RelatorioReservas financeiro={categoria === 'Financeiro'} global={global} url={API_URL}
+          atualizarResumo={() => setVersao(v => v + 1)} exportarCSV={exportarCSV}
+          carregandoResumo={carregando} />
+      </div>
 
-      <RelatorioReservas global={global} url={API_URL} atualizarResumo={() => setVersao(v => v + 1)} exportarCSV={exportarCSV}
-        carregandoResumo={carregando} />
-
-
-      <div className="grade-relatorios">
+      <div hidden={!geral} className="grade-relatorios">
         <section className="painel-relatorio painel-grafico-relatorio">
           <div className="titulo-painel-relatorio">
             <div><h2>Reservas da semana</h2><p>Segunda-feira a domingo da semana atual</p></div>
             {indicadores && <span className="total-semana-relatorio">{totalSemana} no total</span>}
           </div>
-          {erroGeral ? <p className="estado-relatorio">Dados da semana indisponíveis.</p> : carregando ? <p className="estado-relatorio">Carregando gráfico...</p> : (
+          {erroGeral ? <p className="estado-relatorio">Dados da semana indisponíveis.</p> : carregando ? <Estados carregando /> : (
             <div className="grafico-relatorio">
               {dadosSemana.map(item => (
                 <div className="coluna-dia-relatorio" key={item.chave}>
@@ -178,12 +183,12 @@ function Relatorios({ global }) {
         </section>
 
         <section className="painel-relatorio">
-          <div className="titulo-painel-relatorio"><div><h2>Próximas reservas</h2><p>Reservas retornadas pelo painel da API</p></div></div>
-          {proximas.erro ? <p role="alert">{proximas.erro}</p> :
-            proximas.carregando ? <p className="estado-relatorio">Carregando reservas...</p> : proximasReservas.length === 0 ? (
-            <p className="estado-relatorio">Nenhuma próxima reserva foi retornada.</p>
+          <div className="titulo-painel-relatorio"><div><h2>Próximas reservas</h2><p>Horários, clientes e situação das reservas</p></div></div>
+          {proximas.erro ? <Aviso erro>{proximas.erro}</Aviso> :
+            proximas.carregando ? <Estados carregando /> : proximasReservas.length === 0 ? (
+            <Estados vazio="Nenhuma reserva futura." />
           ) : (
-            <div className="tabela-responsiva-relatorio">
+            <div className="tabela-responsiva-relatorio" tabIndex={0}>
               <table className="tabela-relatorio">
                 <thead><tr><th>Horário</th><th>Cliente</th><th>Quadra</th><th>Status</th></tr></thead>
                 <tbody>{proximasReservas.map((reserva, indice) => (
@@ -198,21 +203,21 @@ function Relatorios({ global }) {
             </div>
           )}
           {(pagina > 0 || proximasReservas.length === 25) && <nav aria-label="Próximas reservas">
-            <button disabled={!pagina || proximas.carregando} onClick={() => setPagina(pagina - 1)}>Anterior</button>
+            <Botao variante="secundario" disabled={!pagina || proximas.carregando} onClick={() => setPagina(pagina - 1)}>Anterior</Botao>
             <span> Página {pagina + 1} </span>
-            <button disabled={proximasReservas.length < 25} onClick={() => setPagina(pagina + 1)}>Próxima</button>
+            <Botao variante="secundario" disabled={proximasReservas.length < 25} onClick={() => setPagina(pagina + 1)}>Próxima</Botao>
           </nav>}
         </section>
       </div>
 
-      <section className="painel-relatorio painel-tarifas-relatorio">
+      <section hidden={categoria !== 'Quadras'} className="painel-relatorio painel-tarifas-relatorio">
         <div className="titulo-painel-relatorio">
           <div><h2>Tarifas cadastradas</h2><p>Preços configurados para os horários de cada quadra. Não são valores efetivamente recebidos.</p></div>
         </div>
-        {erroGeral ? <p className="estado-relatorio">Tarifas indisponíveis.</p> : carregando ? <p className="estado-relatorio">Carregando tarifas...</p> : tarifasQuadras.length === 0 ? (
-          <p className="estado-relatorio">Não há tarifas cadastradas.</p>
+        {erroGeral ? <p className="estado-relatorio">Tarifas indisponíveis.</p> : carregando ? <Estados carregando /> : tarifasQuadras.length === 0 ? (
+          <Estados vazio="Não há tarifas cadastradas." />
         ) : (
-          <div className="tabela-responsiva-relatorio">
+          <div className="tabela-responsiva-relatorio" tabIndex={0}>
             <table className="tabela-relatorio">
               <thead><tr><th>Arena</th><th>Quadra</th><th>Dia</th><th>Horário</th><th>Preço cadastrado</th></tr></thead>
               <tbody>{tarifasQuadras.map((tarifa, indice) => (

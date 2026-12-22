@@ -1,3 +1,4 @@
+import { Aviso, Estados } from './GestaoUI'
 import { requisicaoConta } from './auth'
 import { consultaRelatorio, validarExportacao } from './paginacaoReservas'
 import { useEffect, useRef, useState } from 'react'
@@ -80,7 +81,7 @@ function Tabela({ registros, abrir }) {
   </table>
 }
 
-export default function RelatorioReservas({ global, url, atualizarResumo, exportarCSV, carregandoResumo }) {
+export default function RelatorioReservas({ financeiro: mostrarValores, global, url, atualizarResumo, exportarCSV, carregandoResumo }) {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const botaoFiltros = useRef(null)
   const [rascunho, setRascunho] = useState(vazio)
@@ -190,14 +191,14 @@ export default function RelatorioReservas({ global, url, atualizarResumo, export
 
   return <section className="relatorio-reservas">
     <div className="indicadores-relatorios" aria-label="Indicadores do relatório">
-      {indicadores.map(([chave, titulo, monetario]) => <article className="indicador-relatorio" key={chave}>
+      {indicadores.filter(([, , valor]) => Boolean(valor) === mostrarValores).map(([chave, titulo, monetario]) => <article className="indicador-relatorio" key={chave}>
         <span>{titulo}</span>
         <strong>{dados ? (monetario ? moedaReserva(dados.indicadores[chave]) : dados.indicadores[chave]) : '—'}</strong>
       </article>)}
     </div>
     <div className="painel-relatorio painel-lista-reservas">
       <header className="barra-relatorio-reservas">
-        <h2>Relatório de reservas</h2>
+        <h2>{mostrarValores ? 'Valores das reservas' : 'Relatório de reservas'}</h2>
         <div className="acoes-relatorios">
           <button ref={botaoFiltros} className="botao-secundario-relatorio botao-filtros-relatorio" type="button"
             aria-expanded={filtrosAbertos} aria-controls="filtros-relatorio-reservas"
@@ -252,17 +253,17 @@ export default function RelatorioReservas({ global, url, atualizarResumo, export
       <p className="filtros-aplicados-relatorio" aria-live="polite">
         {periodoAplicado} · {arenaAplicada?.nome ?? (filtros.arena ? 'Arena selecionada' : 'Todas as arenas')}
       </p>
-      {erroOpcoes && <p role="alert">Filtros indisponíveis. {erroOpcoes}</p>}
-      {atual?.erro && <p role="alert">{atual.erro}</p>}
-      {erroExportacao && <p role="alert">{erroExportacao}</p>}
+      {erroOpcoes && <Aviso erro>Filtros indisponíveis. {erroOpcoes}</Aviso>}
+      {atual?.erro && <Aviso erro>{atual.erro}</Aviso>}
+      {erroExportacao && <Aviso erro>{erroExportacao}</Aviso>}
       {excedido && <p role="status">Há {dados.indicadores.total} reservas. Para exportar em PDF ou Excel,
         restrinja o período ou os filtros a até {dados.limiteExportacao} reservas.</p>}
       {exportando && <p role="status">Preparando exportação…</p>}
-      {!atual && <p role="status">Carregando reservas…</p>}
+      {!atual && <Estados carregando />}
       {dados && <>
         {dados.registros.length ? <div className="tabela-responsiva-relatorio" tabIndex={0}
           role="region" aria-label="Tabela de reservas"><Tabela registros={dados.registros} abrir={setDetalhes} /></div>
-          : <p className="estado-relatorio">Nenhuma reserva encontrada.</p>}
+          : <Estados vazio="Nenhuma reserva encontrada para os filtros selecionados." />}
         <div className="paginacao-relatorio acoes-relatorios">
           <button className="botao-secundario-relatorio" type="button" onClick={() => { setCrescente(!crescente); setPagina(0) }}>Data {crescente ? 'crescente' : 'decrescente'}</button>
           <button className="botao-secundario-relatorio" type="button" disabled={!pagina} onClick={() => setPagina(pagina - 1)}>Anterior</button>

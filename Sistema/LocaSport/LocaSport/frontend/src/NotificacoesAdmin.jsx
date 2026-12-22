@@ -119,7 +119,13 @@ export default function NotificacoesAdmin({ url, abrirReserva }) {
       {naoLidas > 0 && <span aria-hidden="true">{naoLidas > 99 ? '99+' : naoLidas}</span>}
     </button>
     {aberto && <section id="notificacoes-recentes" className="notificacoes-painel" aria-label="Notificações recentes">
-      <header><h2>Notificações</h2>{marcarTodas}</header>
+      <header>
+        <div>
+          <h2>Notificações</h2>
+          {recentes.dados && <small>{naoLidas === 1 ? '1 não lida' : naoLidas + ' não lidas'}</small>}
+        </div>
+        {marcarTodas}
+      </header>
       <Aviso erro>{erro}</Aviso>
       <Lista resultado={recentes} selecionar={selecionar} marcar={marcar} salvando={salvando} />
       <footer><Botao variante="secundario" onClick={() => {

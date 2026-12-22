@@ -164,3 +164,43 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.reservas-painel { container-type: inline-size; }
+.reservas-busca .gestao-botao { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.reservas-filtros { margin-block: 12px; }
+.reservas-filtros .gestao-filtros { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.reservas-filtros-ativos button { min-height: 36px; overflow-wrap: anywhere; }
+.reservas-filtros-ativos button:hover { background: #c9efdf; }
+.reservas-tabela td { padding-block: 12px; overflow-wrap: anywhere; }
+.reservas-tabela .gestao-status { display: inline-flex; align-items: center; gap: 6px; }
+.reservas-tabela .gestao-status::before {
+  content: ""; flex: none; width: 7px; height: 7px; background: currentColor; border-radius: 50%;
+}
+.reservas-tabela .reservas-valor { font-variant-numeric: tabular-nums; font-weight: 650; }
+@container (max-width: 800px) {
+  .reservas-tabela-rolagem { max-height: none; overflow: visible; border: 0; background: transparent; }
+  .reservas-tabela { display: block; min-width: 0; }
+  .reservas-tabela thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .reservas-tabela tbody { display: grid; gap: 12px; }
+  .reservas-tabela tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    background: white;
+    border: 1px solid #dbe5eb;
+    border-radius: 12px;
+    padding: 6px;
+  }
+  .reservas-tabela tbody td { border: 0; padding: 8px; }
+  .reservas-tabela td:nth-child(even) { text-align: right; }
+  .reservas-tabela .reservas-valor { white-space: normal; }
+  .reservas-tabela .gestao-botao { min-height: 42px; padding-inline: 14px; }
+  .reservas-tabela .gestao-status { white-space: normal; }
+  .reservas-tabela .reservas-mes th { grid-column: 1/-1; border: 0; }
+}
+@container (max-width: 470px) {
+  .reservas-painel .reservas-busca { grid-template-columns: minmax(0, 1fr); }
+  .reservas-abas { gap: 6px; }
+  .reservas-abas .gestao-botao { flex: 1; padding-inline: 4px; font-size: .82rem; }
+  .reservas-contador { display: block; width: fit-content; margin: 4px auto 0; }
+}

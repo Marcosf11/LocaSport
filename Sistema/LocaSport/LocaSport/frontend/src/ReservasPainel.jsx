@@ -91,8 +91,11 @@ export default function ReservasPainel({ url, arenaInicial = '' }) {
       <Campo rotulo="Pesquisar reservas"><input type="search" value={busca}
         placeholder="Cliente, quadra, arena ou número da reserva"
         onChange={evento => { setBusca(evento.target.value); setPagina(1) }} /></Campo>
-      <Botao variante="secundario" aria-expanded={filtrosAbertos} aria-controls="filtros-reservas"
-        onClick={() => setFiltrosAbertos(!filtrosAbertos)}>Filtros{filtrosAtivos.length > 0 && ' (' + filtrosAtivos.length + ')'}</Botao>
+      <Botao variante={filtrosAbertos || filtrosAtivos.length ? "destaque" : "secundario"} aria-expanded={filtrosAbertos} aria-controls="filtros-reservas"
+        onClick={() => setFiltrosAbertos(!filtrosAbertos)}>
+        <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" strokeWidth="2">
+          <path d="M1 4h18M4 10h12M7 16h6" />
+        </svg> Filtros{filtrosAtivos.length > 0 && ' (' + filtrosAtivos.length + ')'}</Botao>
     </div>
 
     <form id="filtros-reservas" className="reservas-filtros" hidden={!filtrosAbertos} onSubmit={evento => {
@@ -145,7 +148,7 @@ export default function ReservasPainel({ url, arenaInicial = '' }) {
       <Estados carregando={resultado.carregando} vazio={!total && 'Nenhuma reserva encontrada para esta aba e os filtros selecionados.'}>
         <div className="reservas-tabela-rolagem" role="region" aria-label="Lista de reservas" tabIndex={0}>
           <table className="reservas-tabela" aria-label={'Reservas — ' + aba}>
-            <thead><tr><th>Data e horário</th><th>Quadra e arena</th><th>Cliente</th><th>Valor total</th><th>Status</th><th>Ação</th></tr></thead>
+            <thead><tr><th scope="col">Data e horário</th><th scope="col">Quadra e arena</th><th scope="col">Cliente</th><th scope="col">Valor total</th><th scope="col">Status</th><th scope="col">Ação</th></tr></thead>
             <tbody>{visiveis.map((reserva, indice) => <Fragment key={reserva.id}>
               {aba === 'Histórico' && (indice === 0 || reserva.data?.slice(0, 7) !== visiveis[indice - 1].data?.slice(0, 7)) &&
                 <tr className="reservas-mes"><th colSpan="6" scope="colgroup">{nomeMes(reserva.data)}</th></tr>}
@@ -155,7 +158,7 @@ export default function ReservasPainel({ url, arenaInicial = '' }) {
                 <td>{reserva.cliente || '—'}<small>#{reserva.id}</small></td>
                 <td className="reservas-valor">{moedaReserva(reserva.valorTotal)}</td>
                 <td className={'reserva-status reserva-status-' + normalizar(reserva.rotulo).split(' ')[0]}><Status valor={reserva.rotulo} /></td>
-                <td><Botao variante="secundario" onClick={() => setDetalhes(reserva.id)}
+                <td><Botao variante="destaque" onClick={() => setDetalhes(reserva.id)}
                   aria-label={'Ver detalhes da reserva ' + reserva.id}>Detalhes</Botao></td>
               </tr>
             </Fragment>)}</tbody>
