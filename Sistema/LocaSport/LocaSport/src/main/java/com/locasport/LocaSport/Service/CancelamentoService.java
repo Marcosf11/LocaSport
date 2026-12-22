@@ -103,12 +103,30 @@ public class CancelamentoService {
         if (quantidade == null || quantidade != afetadas.size()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A quantidade de reservas mudou. Consulte o impacto novamente.");
         }
-        Instant agora = relogio.instant();
-        afetadas.forEach(reserva -> registrar(reserva, usuario, texto, "ADMINISTRADOR", true, agora));
+        cancelarPorInterdicao(afetadas, usuario, texto);
     }
 
-    private void registrar(Reserva reserva, Usuario usuario, String motivo, String origem, boolean direito, Instant instante) {
+    public record Pendencias(int estornosSolicitados, int cobrancasEmCancelamento, int revisoes) {
+        Pendencias somar(Pendencias outra) {
+            return new Pendencias(estornosSolicitados + outra.estornosSolicitados,
+                    cobrancasEmCancelamento + outra.cobrancasEmCancelamento, revisoes + outra.revisoes);
+        }
+    }
+
+    // A transação chamadora já bloqueou a quadra e as reservas e conferiu a prévia.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Pendencias cancelarPorInterdicao(List<Reserva> afetadas, Usuario usuario, String texto) {
+        Instant agora = relogio.instant();
+        var total = new Pendencias(0, 0, 0);
+        for (Reserva reserva : afetadas) {
+            total = total.somar(registrar(reserva, usuario, texto, "ADMINISTRADOR", true, agora));
+        }
+        return total;
+    }
+
+    private Pendencias registrar(Reserva reserva, Usuario usuario, String motivo, String origem, boolean direito, Instant instante) {
         var agora = HorarioLocaSport.emUtc(instante);
+        int estornos = 0, cobrancas = 0, revisoes = 0;
         String anterior = RegistroLog.status(reserva);
         reserva.setStatus(status.findByDescricaoIgnoreCase("Cancelada").orElseThrow());
         banco.update("""
@@ -142,16 +160,22 @@ public class CancelamentoService {
             if (decisao == DecisaoEstorno.ESTORNAR) {
                 boolean solicitou = enfileirarEstorno(pagamento, RegistroLog.SISTEMA,
                         "CLIENTE".equals(origem) ? "PEDIDO_CLIENTE" : "INTERDICAO");
-                if (solicitou) valorSolicitado = valorSolicitado.add(pagamento.getValorTaxa());
+                if (solicitou) {
+                    estornos++;
+                    valorSolicitado = valorSolicitado.add(pagamento.getValorTaxa());
+                }
             } else if (decisao == DecisaoEstorno.RETER) {
                 valorRetido = valorRetido.add(reterTaxa(pagamento, usuario));
             } else if (decisao == DecisaoEstorno.REVISAR) {
                 registrarRevisao(pagamento, RegistroLog.SISTEMA);
+                revisoes++;
             } else if (pagamento.getMercadoPagoOrderId() != null && pagamento.getDataEstorno() == null
                     && !pagamento.isAprovacaoSimulada() && !aprovado(pagamento)
                     && pagamento.getValorTaxa() != null && pagamento.getValorTaxa().signum() > 0) {
-                enfileirar(pagamento, "CANCELAR", RegistroLog.SISTEMA,
-                        "CLIENTE".equals(origem) ? "PEDIDO_CLIENTE" : "INTERDICAO");
+                if (enfileirar(pagamento, "CANCELAR", RegistroLog.SISTEMA,
+                        "CLIENTE".equals(origem) ? "PEDIDO_CLIENTE" : "INTERDICAO")) {
+                    cobrancas++;
+                }
             }
         }
         var detalhes = RegistroLog.reserva(reserva);
@@ -162,6 +186,7 @@ public class CancelamentoService {
                 "CLIENTE".equals(origem) ? "Reserva cancelada a pedido do cliente." : "Reserva cancelada por interdição da quadra.",
                 anterior, RegistroLog.status(reserva), "Sucesso", detalhes);
         logs.save(log);
+        return new Pendencias(estornos, cobrancas, revisoes);
     }
 
     public void solicitarCancelamentoCobranca(Pagamento pagamento) {

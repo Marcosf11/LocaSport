@@ -97,7 +97,7 @@ class HorariosReservasMySqlTest {
         var reservas = repos.getRepository(ReservaRepository.class);
         var tarifas = new TarifaService(repos.getRepository(TarifaRepository.class),null,quadras);
         var horarios = new DisponibilidadeService(repos.getRepository(DisponibilidadeRepository.class),null,quadras);
-        var bloqueios = new BloqueioQuadraService(repos.getRepository(BloqueioQuadraRepository.class),quadras,reservas,null);
+        var bloqueios = new BloqueioQuadraService(repos.getRepository(BloqueioQuadraRepository.class),quadras,reservas,null,null);
         servico = new ReservaService(reservas,null,tarifas,horarios,null,quadras,null,null,bloqueios,
                 Clock.fixed(Instant.parse("2030-01-07T10:00:00Z"),ZoneOffset.UTC),null);
         var usuarios = mock(UsuarioRepository.class);

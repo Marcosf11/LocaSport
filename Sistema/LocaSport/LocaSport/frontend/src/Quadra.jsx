@@ -649,7 +649,7 @@ function Quadra({ arenaInicial, acaoInicial }) {
                         else abrirDetalhes(quadraSelecionada, 'status')
                     }}>Editar status</Botao>
                 </header>
-                <BloqueioQuadra quadra={quadraSelecionada} embutido />
+                <BloqueioQuadra key={quadraSelecionada.id} quadra={quadraSelecionada} embutido />
             </section>
         </div>
     }

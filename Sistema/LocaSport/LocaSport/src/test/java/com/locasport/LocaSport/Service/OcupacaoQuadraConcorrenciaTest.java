@@ -33,7 +33,7 @@ class OcupacaoQuadraConcorrenciaTest {
     private final TarifaService tarifas = mock(TarifaService.class);
     private final CancelamentoService cancelamentos = mock(CancelamentoService.class);
     private final LogQuadraRepository logsQuadra = mock(LogQuadraRepository.class);
-    private final BloqueioQuadraService bloquear = new BloqueioQuadraService(bloqueios, quadras, reservas, logsQuadra);
+    private final BloqueioQuadraService bloquear = new BloqueioQuadraService(bloqueios, quadras, reservas, logsQuadra, cancelamentos);
     private final DisponibilidadeService disponibilidade = new DisponibilidadeService(
             horarios, mock(LogDisponibilidadeRepository.class), quadras);
     private final ReservaService reservar = new ReservaService(reservas, mock(LogReservaRepository.class),
@@ -102,6 +102,14 @@ class OcupacaoQuadraConcorrenciaTest {
         when(tarifas.listarPorQuadraEDia(anyLong(), any())).thenReturn(List.of(tarifa));
         when(reservas.existeConflito(anyLong(), eq(data), eq(INICIO), eq(FIM))).thenAnswer(
                 chamada -> reservasGravadas.contains(chamada.<Long>getArgument(0)));
+        when(reservas.afetadasComBloqueio(anyLong(), eq(data), eq(INICIO), eq(FIM))).thenAnswer(chamada -> {
+            Long id = chamada.getArgument(0);
+            if (!reservasGravadas.contains(id)) return List.of();
+            var afetada = reserva(id);
+            afetada.setId(7L);
+            afetada.setStatus(pendente);
+            return List.of(afetada);
+        });
         when(bloqueios.existeConflito(anyLong(), eq(data), eq(INICIO), eq(FIM))).thenAnswer(
                 chamada -> bloqueiosGravados.contains(chamada.<Long>getArgument(0)));
         when(reservas.save(any(Reserva.class))).thenAnswer(chamada -> {
@@ -207,9 +215,39 @@ class OcupacaoQuadraConcorrenciaTest {
     }
 
     @Test
+    void falhaNaAuditoriaAposCancelamentosSolicitaRollback() {
+        var transacoes = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var tx = mock(org.springframework.transaction.TransactionStatus.class);
+        when(transacoes.getTransaction(any())).thenReturn(tx);
+        var interceptor = new org.springframework.transaction.interceptor.TransactionInterceptor();
+        interceptor.setTransactionManager(transacoes);
+        interceptor.setTransactionAttributeSource(
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource());
+        var factory = new org.springframework.aop.framework.ProxyFactory(bloquear);
+        factory.addAdvice(interceptor);
+        var servico = (BloqueioQuadraService) factory.getProxy();
+        var primeira = reserva(1L);
+        var segunda = reserva(1L);
+        primeira.setId(7L);
+        segunda.setId(8L);
+        var status = new ReservaStatus();
+        status.setDescricao("Pendente");
+        primeira.setStatus(status);
+        segunda.setStatus(status);
+        var afetadas = List.of(primeira, segunda);
+        when(reservas.afetadasComBloqueio(1L, data, INICIO, FIM)).thenReturn(afetadas);
+        when(logsQuadra.save(any())).thenThrow(new IllegalStateException("Falha simulada"));
+        var previa = afetadas.stream().map(BloqueioQuadraService.Afetada::de).toList();
+        assertThrows(IllegalStateException.class, () -> servico.salvar(bloqueio(1L), administrador, previa));
+        verify(cancelamentos).cancelarPorInterdicao(afetadas, administrador, "Manutenção");
+        verify(transacoes).rollback(tx);
+        verify(transacoes, never()).commit(any());
+    }
+
+    @Test
     void bloqueioConcorrenteRevalidaReservaAposEsperar() throws Exception {
-        concorrer(() -> reservar.salvar(reserva(1L), cliente), () -> bloquear.salvar(bloqueio(1L), administrador),
-                "já existe uma reserva");
+        concorrer(() -> reservar.salvar(reserva(1L), cliente), () -> bloquear.salvar(bloqueio(1L), administrador, null),
+                "Confira as reservas afetadas");
         verify(bloqueios, never()).save(any());
     }
 

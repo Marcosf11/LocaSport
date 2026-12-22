@@ -5,6 +5,7 @@ import com.locasport.LocaSport.dto.IntervaloAgenda;
 import com.locasport.LocaSport.config.HorarioLocaSport;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -24,6 +25,28 @@ import com.locasport.LocaSport.repository.ReservaRepository;
 @Service
 public class BloqueioQuadraService {
 
+    public static final class BloqueioInvalido extends IllegalArgumentException {
+        private BloqueioInvalido(String mensagem) {
+            super(mensagem);
+        }
+    }
+
+    public record Afetada(Long id, LocalTime inicio, LocalTime fim, String status) {
+        static Afetada de(Reserva r) {
+            return new Afetada(r.getId(), r.getHora_Inicio(), r.getHora_Fim(), r.getStatus().getDescricao());
+        }
+    }
+
+    public static final class ConfirmacaoNecessaria extends IllegalArgumentException {
+        public final List<Afetada> reservas;
+
+        private ConfirmacaoNecessaria(List<Afetada> reservas) {
+            super("Confira as reservas afetadas antes de bloquear.");
+            this.reservas = reservas;
+        }
+    }
+
+    private final CancelamentoService cancelamentos;
     private final BloqueioQuadraRepository bloqueioRepository;
     private final QuadraRepository quadraRepository;
     private final ReservaRepository reservaRepository;
@@ -33,7 +56,8 @@ public class BloqueioQuadraService {
             BloqueioQuadraRepository bloqueioRepository,
             QuadraRepository quadraRepository,
             ReservaRepository reservaRepository,
-            LogQuadraRepository logs) {
+            LogQuadraRepository logs, CancelamentoService cancelamentos) {
+        this.cancelamentos = cancelamentos;
         this.logs = logs;
 
         this.bloqueioRepository = bloqueioRepository;
@@ -41,41 +65,47 @@ public class BloqueioQuadraService {
         this.reservaRepository = reservaRepository;
     }
 
+    public record Resultado(@com.fasterxml.jackson.annotation.JsonUnwrapped BloqueioQuadra bloqueio,
+                            int canceladas, CancelamentoService.Pendencias pendencias) {}
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public BloqueioQuadra salvar(
-            BloqueioQuadra bloqueio,
-            Usuario usuario) {
+    public Resultado salvar(
+            BloqueioQuadra bloqueio, Usuario usuario, List<Afetada> confirmadas) {
 
         validarAdministrador(usuario);
 
         if (bloqueio == null
                 || bloqueio.getQuadra() == null
                 || bloqueio.getQuadra().getId() == null) {
-            throw new IllegalArgumentException(
+            throw new BloqueioInvalido(
                     "Informe a quadra do bloqueio.");
         }
 
         if (bloqueio.getData() == null
                 || bloqueio.getHoraInicio() == null
                 || bloqueio.getHoraFim() == null) {
-            throw new IllegalArgumentException(
+            throw new BloqueioInvalido(
                     "Informe a data e os horários do bloqueio.");
         }
 
         if (!bloqueio.getHoraFim().isAfter(bloqueio.getHoraInicio())) {
-            throw new IllegalArgumentException(
+            throw new BloqueioInvalido(
                     "O horário final deve ser posterior ao inicial.");
         }
 
         if (bloqueio.getData().isBefore(HorarioLocaSport.hoje())) {
-            throw new IllegalArgumentException(
+            throw new BloqueioInvalido(
                     "Não é possível cadastrar bloqueios em datas passadas.");
         }
 
         if (bloqueio.getMotivo() == null
                 || bloqueio.getMotivo().isBlank()) {
-            throw new IllegalArgumentException(
+            throw new BloqueioInvalido(
                     "Informe o motivo do bloqueio.");
+        }
+
+        if (bloqueio.getMotivo().length() > 255) {
+            throw new BloqueioInvalido("O motivo deve ter no máximo 255 caracteres.");
         }
 
         Quadra quadra = bloquearQuadraDoAdministrador(bloqueio.getQuadra().getId(), usuario);
@@ -92,27 +122,24 @@ public class BloqueioQuadraService {
                 bloqueio.getHoraFim());
 
         if (existeBloqueio) {
-            throw new IllegalArgumentException(
+            throw new BloqueioInvalido(
                     "Já existe um bloqueio nesse período.");
         }
 
-        boolean existeReserva = reservaRepository.existeConflito(
-                quadraId,
-                bloqueio.getData(),
-                bloqueio.getHoraInicio(),
-                bloqueio.getHoraFim());
-
-        if (existeReserva) {
-            throw new IllegalArgumentException(
-                    "Não é possível bloquear esse período: "
-                    + "já existe uma reserva.");
+        var afetadas = reservaRepository.afetadasComBloqueio(quadraId, bloqueio.getData(),
+                bloqueio.getHoraInicio(), bloqueio.getHoraFim());
+        var atual = afetadas.stream().map(Afetada::de).toList();
+        if (!atual.equals(confirmadas == null ? List.of() : confirmadas)) {
+            throw new ConfirmacaoNecessaria(atual);
         }
+        var pendencias = afetadas.isEmpty() ? new CancelamentoService.Pendencias(0, 0, 0)
+                : cancelamentos.cancelarPorInterdicao(afetadas, usuario, bloqueio.getMotivo().strip());
 
         bloqueio.setFlAtivo(true);
 
         BloqueioQuadra salvo = bloqueioRepository.save(bloqueio);
-        registrarLog(salvo, usuario, true);
-        return salvo;
+        registrarLog(salvo, usuario, true, afetadas.size());
+        return new Resultado(salvo, afetadas.size(), pendencias);
     }
 
     public List<BloqueioQuadra> listarPorQuadra(
@@ -147,10 +174,10 @@ public class BloqueioQuadraService {
 
         bloqueio.setFlAtivo(false);
         bloqueioRepository.save(bloqueio);
-        registrarLog(bloqueio, usuario, false);
+        registrarLog(bloqueio, usuario, false, 0);
     }
 
-    private void registrarLog(BloqueioQuadra bloqueio, Usuario usuario, boolean criou) {
+    private void registrarLog(BloqueioQuadra bloqueio, Usuario usuario, boolean criou, int canceladas) {
         Quadra quadra = bloqueio.getQuadra();
         var log = new LogQuadra();
         log.setQuadra(quadra);
@@ -160,6 +187,7 @@ public class BloqueioQuadraService {
         log.setAcao(criou ? "BloqueioHorario" : "DesbloqueioHorario");
         log.setData_hora(HorarioLocaSport.agoraUtc());
         var detalhes = RegistroLog.quadra(quadra);
+        if (criou) detalhes.put("reservasCanceladas", canceladas);
         detalhes.putAll(RegistroLog.dados("bloqueioId", bloqueio.getId(), "data", bloqueio.getData(),
                 "inicio", bloqueio.getHoraInicio(), "fim", bloqueio.getHoraFim(),
                 "motivo", criou ? "BLOQUEIO_HORARIO" : "REMOCAO_BLOQUEIO",

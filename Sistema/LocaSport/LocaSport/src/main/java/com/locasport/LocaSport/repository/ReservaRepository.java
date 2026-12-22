@@ -56,6 +56,18 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       @Param("fim") LocalDate fim,
       @Param("quadraId") Long quadraId, org.springframework.data.domain.Pageable pagina);
 
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("""
+      SELECT r FROM Reserva r
+      WHERE r.quadra.id = :quadraId AND r.data = :data
+        AND r.Hora_Inicio < :horaFim AND r.Hora_Fim > :horaInicio
+        AND r.status.id IN (SELECT s.id FROM ReservaStatus s
+                            WHERE LOWER(s.descricao) IN ('pendente', 'confirmada', 'ativo', 'ativa'))
+      ORDER BY r.id
+      """)
+  List<Reserva> afetadasComBloqueio(@Param("quadraId") Long quadraId, @Param("data") LocalDate data,
+      @Param("horaInicio") LocalTime horaInicio, @Param("horaFim") LocalTime horaFim);
+
   @Query("""
       SELECT COUNT(r) > 0
       FROM Reserva r
@@ -63,7 +75,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
         AND r.data = :data
         AND r.Hora_Inicio < :horaFim
         AND r.Hora_Fim > :horaInicio
-        AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo')
+        AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo', 'ativa')
       """)
   boolean existeConflito(
       @Param("quadraId") Long quadraId,
@@ -76,7 +88,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
       FROM Reserva r
       WHERE r.quadra.id = :quadraId AND r.data = :data
         AND r.Hora_Inicio IS NOT NULL AND r.Hora_Fim IS NOT NULL
-        AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo')
+        AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo', 'ativa')
       """)
   List<IntervaloAgenda> ocupacoesDoDia(@Param("quadraId") Long quadraId, @Param("data") LocalDate data);
 
@@ -165,7 +177,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
   @Query("""
       SELECT COUNT(r) > 0 FROM Reserva r
       WHERE r.quadra.id = :quadraId
-        AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo')
+        AND LOWER(r.status.descricao) IN ('pendente', 'confirmada', 'ativo', 'ativa')
         AND (r.data > :hoje OR (r.data = :hoje AND r.Hora_Fim > :horaAtual))
       """)
   boolean existeReservaEmAberto(

@@ -6,7 +6,15 @@ import com.locasport.LocaSport.model.Usuario;
 import com.locasport.LocaSport.repository.UsuarioRepository;
 import com.locasport.LocaSport.Service.BloqueioQuadraService;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+import com.locasport.LocaSport.model.Quadra;
+import com.locasport.LocaSport.Service.BloqueioQuadraService.Afetada;
+import com.locasport.LocaSport.Service.BloqueioQuadraService.ConfirmacaoNecessaria;
+import com.locasport.LocaSport.Service.BloqueioQuadraService.BloqueioInvalido;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,19 +37,57 @@ public class BloqueioQuadraController {
         this.usuarioRepository = usuarioRepository;
     }
 
+    public record QuadraRef(Long id) {}
+    public record Pedido(QuadraRef quadra, LocalDate data, LocalTime horaInicio, LocalTime horaFim,
+                         String motivo, Boolean confirmarCancelamento, List<Afetada> reservas) {
+        BloqueioQuadra entidade() {
+            var alvo = new Quadra();
+            alvo.setId(quadra == null ? null : quadra.id());
+            var bloqueio = new BloqueioQuadra();
+            bloqueio.setQuadra(alvo);
+            bloqueio.setData(data);
+            bloqueio.setHoraInicio(horaInicio);
+            bloqueio.setHoraFim(horaFim);
+            bloqueio.setMotivo(motivo);
+            return bloqueio;
+        }
+    }
+
+    public record Impacto(List<Afetada> reservas) {}
+
+    @ExceptionHandler(ConfirmacaoNecessaria.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    Impacto confirmar(ConfirmacaoNecessaria erro) {
+        return new Impacto(erro.reservas);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public BloqueioQuadra criar(
-            @RequestBody BloqueioQuadra bloqueio,
+    public BloqueioQuadraService.Resultado criar(
+            @RequestBody Pedido pedido,
             @AuthenticationPrincipal Jwt jwt) {
 
         Usuario usuario = buscarUsuarioAutenticado(jwt);
 
         try {
-            return bloqueioService.salvar(bloqueio, usuario);
+            return bloqueioService.salvar(pedido.entidade(), usuario,
+                    Boolean.TRUE.equals(pedido.confirmarCancelamento()) ? pedido.reservas() : null);
+        } catch (BloqueioInvalido | ConfirmacaoNecessaria e) {
+            throw e;
         } catch (IllegalArgumentException e) {
             throw tratarErro(e);
         }
+    }
+
+    @ExceptionHandler(BloqueioInvalido.class)
+    ProblemDetail bloqueioInvalido(BloqueioInvalido erro) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, erro.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail formatoInvalido() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Confira a quadra, a data e os horários informados.");
     }
 
     @GetMapping("/quadra/{quadraId}")

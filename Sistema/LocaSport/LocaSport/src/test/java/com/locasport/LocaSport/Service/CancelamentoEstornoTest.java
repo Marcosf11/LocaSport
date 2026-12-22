@@ -102,6 +102,24 @@ class CancelamentoEstornoTest {
         verify(banco, times(direito ? 0 : 1)).update(contains("SET valor_retido"), eq(TAXA), eq(5L));
     }
 
+    @ParameterizedTest
+    @CsvSource({"Pendente,PIX", "Confirmada,CARTAO", "Ativo,PIX"})
+    void bloqueioNotificaClienteEUsaEstornoAdministrativo(String situacao, String metodo) {
+        var admin = new Usuario();
+        admin.setId(2L);
+        admin.setPerfil("Administrador");
+        reserva.setStatus(statusReserva(situacao));
+        pagamento.setMetodoPagamento(metodo);
+        var pendencias = cancelamentos.cancelarPorInterdicao(List.of(reserva), admin, "Piso molhado");
+        assertEquals(new CancelamentoService.Pendencias(1, 0, 0), pendencias);
+        assertEquals("Cancelada", reserva.getStatus().getDescricao());
+        verify(banco).update(contains("INSERT INTO reserva_cancelamento"), eq(5L), eq(2L),
+                eq(CANCELADA_EM), eq("Piso molhado"), eq("ADMINISTRADOR"), eq(true));
+        verify(banco).update(contains("INSERT INTO notificacao_cliente"), eq(1L), eq(5L), eq(0L),
+                eq("CancelamentoInterdicao"), eq("Reserva cancelada"), contains("Piso molhado"));
+        verificarEstorno(true);
+    }
+
     @Test
     void interdicaoComMenosDe24HorasEnfileiraEstornoIntegral() {
         when(reservas.futurasComBloqueio(eq(3L), any(), any())).thenReturn(List.of(reserva));

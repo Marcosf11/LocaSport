@@ -1,5 +1,6 @@
+import { solicitarBloqueio } from './bloqueioApi'
 import { requisicaoApi } from './auth'
-import { Aviso, Confirmacao, Estados } from './GestaoUI'
+import { Aviso, Botao, Confirmacao, Dialogo, Estados } from './GestaoUI'
 
 import { useCallback, useEffect, useState } from 'react'
 import './Disponibilidade.css'
@@ -18,6 +19,7 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
     const [salvando, setSalvando] = useState(false)
     const [erro, setErro] = useState('')
     const [sucesso, setSucesso] = useState('')
+    const [impacto, setImpacto] = useState(null)
     const [confirmacao, setConfirmacao] = useState(null)
 
     const carregarBloqueios = useCallback(async () => {
@@ -54,35 +56,28 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
 
     async function salvarBloqueio(event) {
         event.preventDefault()
+        setSucesso('')
+        if (horaFim <= horaInicio) {
+            setErro('O horário final deve ser posterior ao inicial.')
+            return
+        }
+        if (!motivo.trim()) {
+            setErro('Informe o motivo do bloqueio.')
+            return
+        }
 
+        await enviarBloqueio({ data, horaInicio, horaFim, motivo: motivo.trim(), quadra: { id: quadra.id } })
+    }
+
+    async function enviarBloqueio(pedido, reservas) {
+        if (salvando || pedido.quadra.id !== quadra.id) return
+        setSalvando(true)
+        setErro('')
+        setImpacto(null)
         try {
-            setSalvando(true)
-            setErro('')
-
-
-            const resposta = await requisicaoApi(`${url}/bloqueios`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    data,
-                    horaInicio,
-                    horaFim,
-                    motivo,
-                    quadra: {
-                        id: quadra.id
-                    }
-                })
-            })
-
-            if (!resposta.ok) {
-                const mensagem = await resposta.text()
-                throw new Error(
-                    mensagem || 'Não foi possível cadastrar o bloqueio.'
-                )
-            }
-
+            const resultado = await solicitarBloqueio(requisicaoApi, pedido, reservas)
+            if (resultado.impacto) return setImpacto(resultado.impacto)
+            if (resultado.erro) return setErro(resultado.erro)
             setData('')
             setHoraInicio('08:00')
             setHoraFim('22:00')
@@ -90,10 +85,9 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
 
             await carregarBloqueios()
 
-            setSucesso('Bloqueio cadastrado com sucesso!')
-
-        } catch (error) {
-            setErro(error.message)
+            setSucesso(resultado.sucesso)
+        } catch {
+            setErro('Não foi possível confirmar o resultado. Atualize a agenda antes de tentar novamente.')
         } finally {
             setSalvando(false)
         }
@@ -113,10 +107,8 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
             })
 
             if (!resposta.ok) {
-                const mensagem = await resposta.text()
-                throw new Error(
-                    mensagem || 'Não foi possível excluir o bloqueio.'
-                )
+                setErro('Não foi possível excluir o bloqueio. Atualize a agenda e tente novamente.')
+                return
             }
 
             await carregarBloqueios()
@@ -140,6 +132,29 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
                 <button className="disponibilidade-secundario" type="button" onClick={voltar}>‹ Voltar para quadras</button>
             </header>}
             <Aviso>{sucesso}</Aviso>
+            {impacto && impacto.pedido.quadra.id === quadra.id && (
+                <Dialogo titulo="Cancelar reservas e bloquear horário?" cancelar={() => setImpacto(null)}>
+                    {impacto.mudou && <p role="alert">A agenda mudou. Confira a nova lista antes de confirmar.</p>}
+                    <p><strong>{quadra.descricao}</strong> · {impacto.pedido.data.split('-').reverse().join('/')}
+                        {' '}das {impacto.pedido.horaInicio} às {impacto.pedido.horaFim}</p>
+                    <p>Motivo enviado aos clientes: {impacto.pedido.motivo}</p>
+                    <p>Reservas que serão canceladas integralmente ({impacto.reservas.length})</p>
+                    <ul>
+                        {impacto.reservas.map(r => (
+                            <li key={r.id}>#{r.id} · {r.inicio.slice(0, 5)} às {r.fim.slice(0, 5)} · {r.status}</li>
+                        ))}
+                    </ul>
+                    <p>Os clientes serão notificados. Estornos aplicáveis seguirão o fluxo de interdição.
+                        Remover o bloqueio depois não restaura as reservas.</p>
+                    <div className="gestao-acoes">
+                        <Botao variante="secundario" autoFocus onClick={() => setImpacto(null)}>Voltar</Botao>
+                        <Botao variante="perigo" disabled={salvando}
+                            onClick={() => enviarBloqueio(impacto.pedido, impacto.reservas)}>
+                            Cancelar reservas e bloquear
+                        </Botao>
+                    </div>
+                </Dialogo>
+            )}
             {confirmacao != null && <Confirmacao titulo="Excluir bloqueio?" mensagem="Deseja remover este bloqueio da agenda da quadra?" rotulo="Excluir bloqueio"
                 cancelar={() => setConfirmacao(null)} confirmar={() => {
                     const alvo = confirmacao
@@ -150,10 +165,11 @@ function BloqueioQuadra({ quadra, voltar, embutido }) {
             <div className="paineis-disponibilidade">
                 <form className="formulario-disponibilidade" onSubmit={salvarBloqueio}>
                     <h3>Novo bloqueio</h3>
+                    <p>Se houver reservas no período, você poderá revisá-las antes de confirmar o cancelamento.</p>
                     <label className="campo-disponibilidade">
                         Data
                         <input type="date" value={data} onChange={e => setData(e.target.value)}
-                            min={new Date().toLocaleDateString('en-CA')} required />
+                            min={new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })} required />
                     </label>
                     <div className="horarios-disponibilidade">
                         <label className="campo-disponibilidade">
