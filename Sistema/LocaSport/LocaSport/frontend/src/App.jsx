@@ -80,10 +80,10 @@ function App() {
         onUsuarioAtualizado={setUsuario}
       />
       {confirmarSaida && <Dialogo titulo="Sair da conta?" cancelar={cancelarSaida}>
-        <p>Isso encerra todas as sessões da conta, incluindo as do aplicativo.</p>
+        <p>Você sairá desta conta em todos os dispositivos, inclusive no aplicativo.</p>
         <Aviso erro>{erroSaida}</Aviso>
         <div className="gestao-acoes" aria-busy={saindo}>
-          <Botao variante="secundario" autoFocus disabled={saindo} onClick={cancelarSaida}>Cancelar</Botao>
+          <Botao variante="secundario" autoFocus disabled={saindo} onClick={cancelarSaida}>Continuar conectado</Botao>
           <Botao variante="perigo" disabled={saindo} onClick={() => sair()}>
             {saindo ? 'Saindo…' : 'Sair da conta'}
           </Botao>

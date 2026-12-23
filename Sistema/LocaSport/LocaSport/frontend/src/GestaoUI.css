@@ -109,6 +109,10 @@
   color: #334155;
 }
 .gestao-dialogo {
+  margin: auto;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-shadow: 0 20px 60px rgb(15 44 57 / 25%);
   border: 1px solid var(--ls-borda);
   border-radius: 16px;
   width: min(460px,calc(100% - 32px));
@@ -120,6 +124,11 @@
 }
 .gestao-dialogo h2 {
   margin-top: 0;
+}
+.gestao-dialogo h2 + p {
+  margin-top: 10px;
+  line-height: 1.55;
+  color: #475569;
 }
 .gestao-dialogo .gestao-acoes {
   justify-content: flex-end;
