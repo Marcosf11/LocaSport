@@ -32,9 +32,95 @@ Projeto acadêmico desenvolvido durante a graduação em **Sistemas de Informaç
 
 ---
 
-## Administração global
+## 📸 LocaSport em ação
+
+Selecione uma imagem para abrir a captura em tamanho original.
+
+### 📱 Aplicativo do jogador
+
+**Da busca à confirmação** · Encontre uma quadra, escolha o horário e confirme a reserva.
+
+<p align="center">
+  <a href="docs/imagens/aplicativo/buscar-quadras.jpeg"><img src="docs/imagens/aplicativo/buscar-quadras.jpeg" width="30%" alt="Busca de quadras por modalidade e proximidade"></a>
+  <a href="docs/imagens/aplicativo/escolher-horario.jpeg"><img src="docs/imagens/aplicativo/escolher-horario.jpeg" width="30%" alt="Seleção da data, duração e horário da partida"></a>
+  <a href="docs/imagens/aplicativo/reserva-confirmada.jpeg"><img src="docs/imagens/aplicativo/reserva-confirmada.jpeg" width="30%" alt="Confirmação da reserva após o pagamento da taxa por Pix"></a>
+</p>
+
+<details>
+<summary><strong>Explorar o mapa, consultar preços e salvar favoritos</strong></summary>
+
+<p align="center">
+  <a href="docs/imagens/aplicativo/mapa.jpeg"><img src="docs/imagens/aplicativo/mapa.jpeg" width="30%" alt="Mapa com a localização das arenas"></a>
+  <a href="docs/imagens/aplicativo/detalhes-quadra.jpeg"><img src="docs/imagens/aplicativo/detalhes-quadra.jpeg" width="30%" alt="Detalhes da quadra de vôlei de praia e preço por hora"></a>
+  <a href="docs/imagens/aplicativo/favoritos.jpeg"><img src="docs/imagens/aplicativo/favoritos.jpeg" width="30%" alt="Quadras salvas em Meus favoritos"></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>Escolher o pagamento, acompanhar reservas e receber notificações</strong></summary>
+
+<p align="center">
+  <a href="docs/imagens/aplicativo/pagamento.jpeg"><img src="docs/imagens/aplicativo/pagamento.jpeg" width="30%" alt="Escolha entre Pix e cartão com o valor da taxa e o saldo a pagar na arena"></a>
+  <a href="docs/imagens/aplicativo/minhas-reservas.jpeg"><img src="docs/imagens/aplicativo/minhas-reservas.jpeg" width="30%" alt="Próximas reservas, pendências e histórico do jogador"></a>
+  <a href="docs/imagens/aplicativo/notificacoes.jpeg"><img src="docs/imagens/aplicativo/notificacoes.jpeg" width="30%" alt="Notificações de cancelamento e solicitação de estorno"></a>
+</p>
+
+</details>
+
+### 💻 Painel do gestor
+
+A visão geral reúne as reservas da semana, a situação das quadras e os atalhos de gestão.
+
+[![Visão geral das reservas da semana, situação das quadras e ações rápidas](docs/imagens/painel/visao-geral.png)](docs/imagens/painel/visao-geral.png)
+
+<details>
+<summary><strong>Arenas, quadras e horários</strong></summary>
+
+**Minhas arenas**
+
+[![Lista de arenas com filtros de localização e status](docs/imagens/painel/arenas.png)](docs/imagens/painel/arenas.png)
+
+**Quadras**
+
+[![Quadras por arena, modalidade e situação, com acesso aos horários e bloqueios](docs/imagens/painel/quadras.png)](docs/imagens/painel/quadras.png)
+
+**Horários, preços e bloqueios**
+
+[![Configuração de horários, preços e bloqueios de uma quadra](docs/imagens/painel/horarios.png)](docs/imagens/painel/horarios.png)
+
+</details>
+
+<details>
+<summary><strong>Agenda e reservas</strong></summary>
+
+**Agenda por quadra**
+
+[![Agenda diária com os horários disponíveis e ocupados por quadra](docs/imagens/painel/agenda.png)](docs/imagens/painel/agenda.png)
+
+**Consulta de reservas**
+
+[![Busca e filtros de reservas por situação](docs/imagens/painel/reservas.png)](docs/imagens/painel/reservas.png)
+
+</details>
+
+<details>
+<summary><strong>Relatórios e indicadores</strong></summary>
+
+[![Indicadores de reservas, tarifas e movimento semanal](docs/imagens/painel/relatorios.png)](docs/imagens/painel/relatorios.png)
+
+</details>
+
+### 🛡️ Administração global
 
 O perfil **SuperAdmin** permite gerenciar contas de administradores e acompanhar reservas e dados financeiros de diferentes arenas pelo painel web.
+
+<details>
+<summary><strong>Ver o painel do SuperAdmin</strong></summary>
+
+[![Visão consolidada de administradores, arenas, reservas e taxas da plataforma](docs/imagens/painel/administracao-global.png)](docs/imagens/painel/administracao-global.png)
+
+</details>
 
 ---
 
